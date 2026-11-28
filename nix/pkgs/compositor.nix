@@ -17,11 +17,11 @@
 }:
 stdenvNoCC.mkDerivation (finalAttrs: {
   pname = "compositor";
-  version = "1.8.0";
+  version = "1.8.1";
 
   src = fetchurl {
     url = "https://github.com/robbietilton/Compositor/releases/download/v${finalAttrs.version}/Compositor.dmg";
-    hash = "sha256-tiaWRg/6CyL8twaVU8p10eUzZQcMWIlli+RFZg21jjQ=";
+    hash = "sha256-GAnaUHk0HRqZVy6QUClEQgolkogbYAqp7Y64NvbRMTg=";
   };
 
   nativeBuildInputs = [ _7zz ];
