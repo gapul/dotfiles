@@ -160,15 +160,15 @@ map mkCraft [
   }
   {
     name = "FilmCraft";
-    version = "0.20.1";
-    hash = "sha256-VyLw8hypZYPuJ9/Yi64j4KSmq4eGKmwACCyIxcdZ514=";
-    linuxHash = "sha256-Pk/qPLjUc+aPGJoKh5K6RhYPq1B62rOriSAHP9QfJPo=";
+    version = "0.21.0";
+    hash = "sha256-ndKV1Hlv2mG98e5ESG7oq5N/eNlyCHkC4GIRAJ595I4=";
+    linuxHash = "sha256-QCP4yGTuK/m2YxnNW25xnmbF9JuJJyCueL9iJTr4050=";
   }
   {
     name = "LightCraft";
-    version = "0.21.1";
-    hash = "sha256-tw9GysATkBVMmt+gaCLmaRuV/CcMUHsO0iCgDcWIux4=";
-    linuxHash = "sha256-sSPeFpFYCaeeZLpO467p4c3tbvI7c3wG+Bzcfi8obWI=";
+    version = "0.22.0";
+    hash = "sha256-KWWDqXcdXBRSXTKkP3AnVpkwOmkQd09J8U5NyvMajCQ=";
+    linuxHash = "sha256-EDsxeAR752jSn4hhYwhgSjR0wwVXW9QvkiEDk58VJGw=";
   }
   {
     name = "PdfCraft";
@@ -184,9 +184,9 @@ map mkCraft [
   }
   {
     name = "DesignCraft";
-    version = "0.21.1";
-    hash = "sha256-mWTRNVbH4PA6v29Ksgveip1snbdE1NPMbGd1OGIGTwA=";
-    linuxHash = "sha256-IR50ufXO5b/DzbRpg9C9sf29CRZL/YB/T/cHBpNdQK4=";
+    version = "0.22.0";
+    hash = "sha256-Rq2cmCbsWRXUaC0ita3W2rluNLSxrne9rsIoRBLdNEM=";
+    linuxHash = "sha256-zvOVbLvU3xCHvIRSAOWeXEeGZqQLGCnUuWWS4Af9m6Y=";
   }
   {
     name = "WordCraft";
@@ -202,9 +202,9 @@ map mkCraft [
   }
   {
     name = "DeckCraft";
-    version = "0.19.1";
-    hash = "sha256-pSM/KLAxt07cSgffKgBo1DuCzK39rIZfFFdl0oss50Y=";
-    linuxHash = "sha256-7HWqrvEKbcSBP36/D3/Y+YBSDFs9BRuj12IEyeXXb+o=";
+    version = "0.20.0";
+    hash = "sha256-6CDujw1M+TjeHnWWB6ReY2ERHJOOyhSRx5bVgl1urYY=";
+    linuxHash = "sha256-O6J2y5lLWYqiDfw9MqqjmgJd7qxZrquixVwSCwfZIMg=";
   }
   {
     name = "SoundCraft";
@@ -214,8 +214,8 @@ map mkCraft [
   }
   {
     name = "CADCraft";
-    version = "0.20.1";
-    hash = "sha256-ye8c8CI05qXoVCh6ZP4xStbVMieRXDxmZPpBYeKh/nA=";
-    linuxHash = "sha256-V7bxtBtPPFQqgvEDIC7Rp3lEDl/40lwI72ar2hqMsbk=";
+    version = "0.21.0";
+    hash = "sha256-5bZDITk65NLdOiTDIOV7fY1Jd8Cxt+xifuEaQwgBnBw=";
+    linuxHash = "sha256-tjan5+WkF/PzQlFnATuEipgpuWHyE3JgNlSlUjUk3/Q=";
   }
 ]
