@@ -178,9 +178,9 @@ map mkCraft [
   }
   {
     name = "EffectCraft";
-    version = "0.25.1";
-    hash = "sha256-xUV5Mypm2LDzueAdinEgOVFu7Z9iS96c7+bRNLPK7Cg=";
-    linuxHash = "sha256-byn/fgNZkJ/h2/b9PP2EMKA2I0m2EsXrLPyP7nueJ2A=";
+    version = "0.26.0";
+    hash = "sha256-DlIvUkFovgVtV1whb4/wyU7PkX87H4BuNSyCr2AgkXk=";
+    linuxHash = "sha256-0XYDXv1auwqLVeOHUEqpz3HQC0+9Vi0g9o+t9v7HN1c=";
   }
   {
     name = "DesignCraft";
