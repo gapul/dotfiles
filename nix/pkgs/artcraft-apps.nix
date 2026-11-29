@@ -196,9 +196,9 @@ map mkCraft [
   }
   {
     name = "GridCraft";
-    version = "0.19.1";
-    hash = "sha256-1QFl54uONau+aKp8bzbCkAI97GUNiqeXrCNHqTD2wZc=";
-    linuxHash = "sha256-jZe7otW7AP1p7VUGSFLB/ZFN5A1ezVXKAcjfgbgolG0=";
+    version = "0.20.0";
+    hash = "sha256-IZu3fKjc0aMtBdskHD/+9dz6JjdAxT291EojXkxZoJg=";
+    linuxHash = "sha256-yZC7gRaNUDgqxRlLCcuT20zTeiHM1RfBkPVVf1cjMWU=";
   }
   {
     name = "DeckCraft";
@@ -208,9 +208,9 @@ map mkCraft [
   }
   {
     name = "SoundCraft";
-    version = "0.20.1";
-    hash = "sha256-6x3TktfDhntWmqngjAFkJwloAAFv8z+PTgGS5D2ebAs=";
-    linuxHash = "sha256-yu/PhcTxE4cX1ZLTHOW+B/L8phbsNtY/rGdgze++KKk=";
+    version = "0.21.0";
+    hash = "sha256-aGmfZBynT/BSFyV7EWREpnLUqdRHWXiOtx1oVUu851I=";
+    linuxHash = "sha256-hlwAQwX4cE/FVouUoo229s5cKAmgo840oC9iwH/az5g=";
   }
   {
     name = "CADCraft";
