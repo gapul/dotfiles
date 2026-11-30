@@ -234,6 +234,7 @@
   .rc-pf { font: 600 10.5px/1 system-ui; color: var(--fg); border: 1px solid var(--muted); border-radius: 4px; padding: 2px 4px; white-space: nowrap; }
   .rc-rail { position: relative; display: flex; flex-direction: column; align-items: center; }
   .rc-code { width: 26px; height: 26px; border-radius: 50%; background: #fff; border: 4px solid var(--lc); color: #111; font: 800 12px/18px system-ui; text-align: center; z-index: 1; flex: none; box-sizing: border-box; }
+  .rc-code.ic { display: grid; place-items: center; } .rc-code.ic svg { width: 13px; height: 13px; }
   .rc-bar { flex: 1; width: 7px; margin-top: -2px; background: var(--lc); border-radius: 0 0 4px 4px; }
   .rc-walkic { width: 26px; height: 26px; border-radius: 50%; background: var(--field); color: var(--muted); display: grid; place-items: center; flex: none; }
   .rc-walkic svg { width: 17px; height: 17px; }
@@ -408,6 +409,8 @@ const ICON_PATHS = {
   circle: '<circle cx="12" cy="12" r="9"/>',
   walk: '<circle cx="13" cy="4" r="2"/><path d="m9 20 3-6 3 3v4"/><path d="m6 12 2-4 4-1 3 3 3 1"/><path d="m12 14-1.5-4"/>',
   nav: '<path d="m3 11 19-9-9 19-2-8-8-2z"/>',
+  bus: '<path d="M8 6v6M15 6v6M2 12h19.6M18 18h3s.5-1.7.8-2.8c.1-.4.2-.8.2-1.2 0-.4-.1-.8-.2-1.2l-1.4-5C20.1 6.8 19.1 6 18 6H4a2 2 0 0 0-2 2v10h3"/><circle cx="7" cy="18" r="2"/><path d="M9 18h5"/><circle cx="16" cy="18" r="2"/>',
+  bike: '<circle cx="5.5" cy="17.5" r="3.5"/><circle cx="18.5" cy="17.5" r="3.5"/><circle cx="15" cy="5" r="1"/><path d="M12 17.5V14l-3-3 4-3 2 3h2"/>',
   photo: '<rect x="3" y="3" width="18" height="18" rx="2"/><circle cx="9" cy="9" r="2"/><path d="m21 15-3.1-3.1a2 2 0 0 0-2.8 0L6 21"/>',
 };
 const icon = (name, sw = 2) => `<svg class="i" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="${sw}" stroke-linecap="round" stroke-linejoin="round">${ICON_PATHS[name]}</svg>`;
@@ -451,7 +454,7 @@ const STR = {
     tip1: "地図を長押し(PC は右クリック)でピン A, B, C… を立てる", tip2: "「ここ」は最後に立てたピン、なければ地図の中心",
     tip3: "写真を添付すると、写っている場所も読み取ります", tip4: "右上のボタンで背景地図・3D・描いたものの一覧",
     more: " ほか", failed: "(失敗 {n})", listSep: "、", photoAlt: "添付写真", running: " ・実行中", confirmDelete: "このチャットを削除しますか？",
-    sendFailed: "送れませんでした: {e}", photoMax: "写真は4枚までです", photoBad: "この画像は読めませんでした", photoGps: "撮影地点あり", walkDist: "{d}歩く", nthStop: "{n}駅目で降りる", fromPlace: "出発", toPlace: "到着", moveDist: "移動距離 {d}", yen: "{n}円", mapBtn: "地図", exitTo: "出口", bestCar: "乗り換えやすい号車", carStairs: "階段", carEsc: "エスカレーター", carElev: "エレベーター", carN: "{n}号車", crowd: "混雑予測", crowdL: ["座れる", "立つ人が少し", "やや混雑", "混雑"], source: "出典", close: "閉じる", imgFailed: "画像を読み込めませんでした",
+    sendFailed: "送れませんでした: {e}", photoMax: "写真は4枚までです", photoBad: "この画像は読めませんでした", photoGps: "撮影地点あり", walkDist: "{d}歩く", nthStop: "{n}駅目で降りる", fromPlace: "出発", toPlace: "到着", moveDist: "移動距離 {d}", yen: "{n}円", mapBtn: "地図", bikeRide: "自転車", passLabel: "定期", m1: "1か月", m3: "3か月", m6: "6か月", cash: "現金", ic: "IC", exitTo: "出口", bestCar: "乗り換えやすい号車", carStairs: "階段", carEsc: "エスカレーター", carElev: "エレベーター", carN: "{n}号車", crowd: "混雑予測", crowdL: ["座れる", "立つ人が少し", "やや混雑", "混雑"], source: "出典", close: "閉じる", imgFailed: "画像を読み込めませんでした",
   },
   en: {
     layersEmpty: "Nothing drawn yet", drawn: "On the map", basemap: "Base map", chat: "Chat", chats: "Chats",
@@ -470,7 +473,7 @@ const STR = {
     tip1: "Long-press the map (right-click on a computer) to drop pins A, B, C…", tip2: "\"Here\" means the last pin, or the map centre",
     tip3: "Attach a photo and the agent reads the place from it", tip4: "The buttons at the top right switch the base map, 3D and the list of drawn items",
     more: " and more", failed: " ({n} failed)", listSep: ", ", photoAlt: "Attached photo", running: " · running", confirmDelete: "Delete this chat?",
-    sendFailed: "Could not send: {e}", photoMax: "Up to 4 photos", photoBad: "Could not read this image", photoGps: "Has a location", walkDist: "Walk {d}", nthStop: "Get off at stop {n}", fromPlace: "From", toPlace: "To", moveDist: "Distance {d}", yen: "¥{n}", mapBtn: "Map", exitTo: "Exit", bestCar: "Best car", carStairs: "stairs", carEsc: "escalator", carElev: "elevator", carN: "car {n}", crowd: "Crowding", crowdL: ["seats free", "some standing", "busy", "crowded"], source: "Source", close: "Close", imgFailed: "Could not load the image",
+    sendFailed: "Could not send: {e}", photoMax: "Up to 4 photos", photoBad: "Could not read this image", photoGps: "Has a location", walkDist: "Walk {d}", nthStop: "Get off at stop {n}", fromPlace: "From", toPlace: "To", moveDist: "Distance {d}", yen: "¥{n}", mapBtn: "Map", bikeRide: "Bike", passLabel: "Commuter pass", m1: "1 mo", m3: "3 mo", m6: "6 mo", cash: "cash", ic: "IC", exitTo: "Exit", bestCar: "Best car", carStairs: "stairs", carEsc: "escalator", carElev: "elevator", carN: "car {n}", crowd: "Crowding", crowdL: ["seats free", "some standing", "busy", "crowded"], source: "Source", close: "Close", imgFailed: "Could not load the image",
   },
 };
 const t = (k, v = {}) => String(STR[LANG][k] ?? STR.ja[k] ?? k).replace(/\{(\w+)\}/g, (_, x) => v[x] ?? "");
@@ -479,7 +482,8 @@ const tTransfers = (n) => n === 1 && LANG === "en" ? t("transfers1") : t("transf
 // Place, line and headsign names: the romanised copy on the English page when the server kept one.
 const nm = (p) => (LANG === "en" && p?.name_en) || p?.name || "";
 const lineName = (l) => (LANG === "en" && l?.line_en) || l?.line || "";
-const headsign = (l) => (LANG === "en" && l?.headsign_en) || l?.headsign || "";
+// navi_route already ends its destinations in 行 ("東京駅丸の内北口 行"); the card adds 行き itself.
+const headsign = (l) => ((LANG === "en" && l?.headsign_en) || l?.headsign || "").replace(/\s*(行き?|ゆき)$/, "");
 // No emoji anywhere on the page, including in what the agent writes.
 const noEmoji = (x) => String(x ?? "").replace(/\p{Extended_Pictographic}\uFE0F?|\u200D|[\u{1F1E6}-\u{1F1FF}]/gu, "");
 for (const el of document.querySelectorAll("[data-i18n]")) el.textContent = t(el.dataset.i18n);
@@ -764,14 +768,15 @@ function circle(lat, lon, r) {
   for (let i = 0; i <= n; i++) { const a = (i / n) * 2 * Math.PI; pts.push([lon + dLon * Math.cos(a), lat + dLat * Math.sin(a)]); }
   return { type: "Feature", geometry: { type: "Polygon", coordinates: [pts] }, properties: {} };
 }
-const MODE_EN = { WALK: "Walk", walking: "Walk", driving: "Car", cycling: "Bike", BUS: "Bus", COACH: "Coach", SUBWAY: "Subway", METRO: "Subway",
+const MODE_EN = { BICYCLE: "Bike share", WALK: "Walk", walking: "Walk", driving: "Car", cycling: "Bike", BUS: "Bus", COACH: "Coach", SUBWAY: "Subway", METRO: "Subway",
   RAIL: "Train", REGIONAL_RAIL: "Train", REGIONAL_FAST_RAIL: "Rapid", SUBURBAN: "Train", HIGHSPEED_RAIL: "Shinkansen", LONG_DISTANCE: "Limited express", NIGHT_RAIL: "Night train",
   TRAM: "Tram", FERRY: "Ferry", AIRPLANE: "Flight", FUNICULAR: "Cable car", AERIAL_LIFT: "Ropeway", line: "Straight line", transit: "Train" };
-const MODE_JA = { WALK: "徒歩", walking: "徒歩", driving: "車", cycling: "自転車", BUS: "バス", COACH: "バス", SUBWAY: "地下鉄", METRO: "地下鉄",
+const MODE_JA = { BICYCLE: "シェアサイクル", WALK: "徒歩", walking: "徒歩", driving: "車", cycling: "自転車", BUS: "バス", COACH: "バス", SUBWAY: "地下鉄", METRO: "地下鉄",
   RAIL: "電車", REGIONAL_RAIL: "電車", REGIONAL_FAST_RAIL: "快速", SUBURBAN: "電車", HIGHSPEED_RAIL: "新幹線", LONG_DISTANCE: "特急", NIGHT_RAIL: "夜行",
   TRAM: "路面電車", FERRY: "フェリー", AIRPLANE: "飛行機", FUNICULAR: "ケーブルカー", AERIAL_LIFT: "ロープウェイ", line: "直線", transit: "電車" };
 const MODE_LABEL = LANG === "en" ? MODE_EN : MODE_JA;
 const isWalk = (m) => m === "WALK" || m === "walking";
+const isBike = (m) => m === "BICYCLE";
 const isRoad = (m) => m === "walking" || m === "driving" || m === "cycling";
 const hhmm = (t) => { if (!t) return ""; const d = new Date(t); return isNaN(d) ? String(t) : d.toLocaleTimeString("ja-JP", { timeZone: "Asia/Tokyo", hour: "2-digit", minute: "2-digit" }); };
 const fmtM = (m) => (m == null || !m) ? "" : m >= 1000 ? (m / 1000).toFixed(1) + "km" : Math.round(m) + "m";
@@ -783,7 +788,7 @@ function routeOptions(layer) {
   return [{ legs: [{ mode: d.mode, from: pts[0] || {}, to: pts[pts.length - 1] || {}, stops: pts.slice(1, -1), coords: d.coords || [] }] }];
 }
 const selectedOf = (layer) => { const o = routeOptions(layer); return Math.min(Math.max(0, layer.data.selected || 0), o.length - 1); };
-function legColor(leg, layer) { return leg.color || (isWalk(leg.mode) ? ROUTE_COLORS.walking : ROUTE_COLORS[leg.mode] || ROUTE_COLORS[layer.data.mode] || ROUTE_COLORS.transit); }
+function legColor(leg, layer) { return leg.color || (isBike(leg.mode) ? ROUTE_COLORS.cycling : isWalk(leg.mode) ? ROUTE_COLORS.walking : ROUTE_COLORS[leg.mode] || ROUTE_COLORS[layer.data.mode] || ROUTE_COLORS.transit); }
 
 function popupHtml(p) {
   const link = p.url ? `<div><a href="${esc(p.url)}" target="_blank" rel="noopener">${t("link")}</a></div>` : "";
@@ -847,7 +852,7 @@ function routeGeojson(layer) {
   });
   for (const leg of opts[sel].legs || []) {
     if ((leg.coords || []).length > 1)
-      feats.push({ type: "Feature", geometry: { type: "LineString", coordinates: leg.coords }, properties: { kind: isWalk(leg.mode) ? "walk" : "leg", color: legColor(leg, layer), dash: leg.mode === "line" ? 1 : 0 } });
+      feats.push({ type: "Feature", geometry: { type: "LineString", coordinates: leg.coords }, properties: { kind: isWalk(leg.mode) || isBike(leg.mode) ? "walk" : "leg", color: legColor(leg, layer), dash: leg.mode === "line" ? 1 : 0 } });
     for (const st of leg.stops || []) if (Number.isFinite(st.lat))
       feats.push({ type: "Feature", geometry: { type: "Point", coordinates: [st.lon, st.lat] }, properties: { kind: "stop", color: legColor(leg, layer), name: st.name || "" } });
   }
@@ -971,9 +976,10 @@ function rcStation(li, p, extra = "") {
   return `<div class="rc-station" data-leg="${li}" data-ll="${ll}"><b>${esc(nm(p))}</b>${extra}</div>`;
 }
 function rcWalk(li, l) {
-  const head = l.m ? t("walkDist", { d: fmtM(l.m) }) : t("walk");
+  const bike = isBike(l.mode);
+  const head = bike ? [t("bikeRide"), fmtM(l.m)].filter(Boolean).join(" ") : l.m ? t("walkDist", { d: fmtM(l.m) }) : t("walk");
   return `<div class="rc-row rc-walk" data-leg="${li}"><div class="rc-times"><span>${hhmm(l.depart)}</span><span>${hhmm(l.arrive)}</span></div>` +
-    `<div class="rc-rail"><span class="rc-walkic">${icon("walk")}</span><i class="rc-dots"></i></div>` +
+    `<div class="rc-rail"><span class="rc-walkic">${icon(bike ? "bike" : "walk")}</span><i class="rc-dots"></i></div>` +
     `<div class="rc-body"><b class="rc-big">${esc(head)}</b>${l.minutes != null ? `<div class="meta">${esc(t("min", { n: l.minutes }))}</div>` : ""}${stepsHtml(l, li)}</div>` +
     `<button type="button" class="rc-mapbtn" data-legmap="${li}">${esc(t("mapBtn"))}${icon("nav")}</button></div>`;
 }
@@ -993,15 +999,16 @@ function rcInfo(l) {
 }
 function rcRide(li, l, layer) {
   const c = legColor(l, layer), name = lineName(l) || MODE_LABEL[l.mode] || l.mode;
-  const code = l.code || (name.replace(/^(東京メトロ|都営|JR|ＪＲ)/, "")[0] || "");
+  const code = l.code || (l.mode === "BUS" ? "" : name.replace(/^(東京メトロ|都営|JR|ＪＲ)/, "")[0] || "");
   const stops = (l.stops || []).filter((x) => x.name);
+  const nth = (l.stop_count || stops.length + 1);
   return `<div class="rc-row rc-ride" data-leg="${li}" style="--lc:${c}">` +
     `<div class="rc-times"><div><span class="rc-tm">${hhmm(l.depart)}</span>${pfBadge(l.platform)}</div><div><span class="rc-tm">${hhmm(l.arrive)}</span>${pfBadge(l.platform_to)}</div></div>` +
-    `<div class="rc-rail"><span class="rc-code">${esc(code)}</span><i class="rc-bar"></i></div>` +
+    `<div class="rc-rail"><span class="rc-code${code ? "" : " ic"}">${code ? esc(code) : icon(l.mode === "BUS" ? "bus" : "route", 2.4)}</span><i class="rc-bar"></i></div>` +
     `<div class="rc-body"><div class="rc-line">${esc(name)}</div>${headsign(l) ? `<div class="rc-dir">${esc(t("bound", { h: headsign(l) }))}</div>` : ""}` +
     `<div class="meta">${esc([MODE_LABEL[l.mode] || "", l.minutes != null ? t("min", { n: l.minutes }) : "", l.cars || ""].filter(Boolean).join(" · "))}</div>` +
     rcInfo(l) +
-    `<details class="steps rc-stops"><summary>${esc(t("nthStop", { n: stops.length + 1 }))}</summary>${stops.length ? `<div class="stops">${stops.map((x) => esc(nm(x))).join("<span>·</span>")}</div>` : ""}</details></div></div>`;
+    `<details class="steps rc-stops"><summary>${esc(t("nthStop", { n: nth }))}</summary>${stops.length ? `<div class="stops">${stops.map((x) => esc(nm(x))).join("<span>·</span>")}</div>` : ""}</details></div></div>`;
 }
 function cardHtml(layer) {
   const opts = routeOptions(layer), sel = selectedOf(layer), o = opts[sel], legs = o.legs || [];
@@ -1009,7 +1016,9 @@ function cardHtml(layer) {
   const big = o.depart ? `${hhmm(o.depart)}<span class="arrow">→</span>${hhmm(o.arrive)}` : o.minutes != null ? esc(t("min", { n: o.minutes })) : "";
   const sub = [o.depart && o.minutes != null ? t("min", { n: o.minutes }) : "",
     transit ? (o.transfers ? tTransfers(o.transfers) : o.transfers === 0 ? t("noTransfer") : "") : MODE_LABEL[layer.data.mode] || "",
-    o.fare ? t("yen", { n: o.fare.toLocaleString() }) : ""].filter(Boolean).join("　");
+    o.fare ? (o.fare_cash && o.fare_cash !== o.fare ? `${t("ic")} ${t("yen", { n: o.fare.toLocaleString() })} / ${t("cash")} ${t("yen", { n: o.fare_cash.toLocaleString() })}` : t("yen", { n: o.fare.toLocaleString() })) : ""].filter(Boolean).join("　");
+  const cp = o.commuter_pass || {};
+  const pass = ["one_month", "three_months", "six_months"].filter((k) => cp[k]).map((k, i) => `${t({ one_month: "m1", three_months: "m3", six_months: "m6" }[k])} ${t("yen", { n: cp[k].toLocaleString() })}`).join(" · ");
   const dist = routeMetres(o) || o.m;
   const tabs = opts.length > 1 ? `<div class="tabs">${opts.map((x, i) =>
     `<button type="button" data-opt="${i}" class="${i === sel ? "on" : ""}"><b>${x.minutes != null ? esc(t("min", { n: x.minutes })) : "?"}</b>` +
@@ -1031,21 +1040,22 @@ function cardHtml(layer) {
     let boardingShown = false;
     legs.forEach((l, li) => {
       const prev = legs[li - 1], next = legs[li + 1], after = legs[li + 2];
-      if (isWalk(l.mode)) {
-        if (prev && next && !isWalk(prev.mode) && !isWalk(next.mode)) return; // a transfer: shown on the station row
+      const ride = (x) => x && !isWalk(x.mode) && !isBike(x.mode);
+      if (isWalk(l.mode) || isBike(l.mode)) {
+        if (isWalk(l.mode) && ride(prev) && ride(next)) return; // a transfer: shown on the station row
         rows += rcWalk(li, l);
         boardingShown = false;
         return;
       }
       if (!boardingShown) rows += rcStation(li, l.from);
       rows += rcRide(li, l, layer);
-      if (next && isWalk(next.mode) && after && !isWalk(after.mode)) {
+      if (next && isWalk(next.mode) && ride(after)) {
         const other = nm(after.from) && nm(after.from) !== nm(l.to) ? `<span class="rc-to">→ ${esc(nm(after.from))}</span>` : "";
         rows += rcStation(li, l.to, `${exitBadge(l)}${other}<span class="rc-xfer">${icon("walk")}${next.minutes != null ? esc(t("min", { n: next.minutes })) : ""}</span>`);
         boardingShown = true;
       } else {
         rows += rcStation(li, l.to, exitBadge(l));
-        boardingShown = !!(next && !isWalk(next.mode));
+        boardingShown = ride(next);
       }
     });
     rows += `<div class="rc-place end" data-leg="${legs.length - 1}"><span class="rc-tag">${esc(t("toPlace"))}</span><b>${esc(nm(last?.to) || t("end"))}</b></div>`;
@@ -1054,7 +1064,7 @@ function cardHtml(layer) {
   const apple = appleDirectionsUrl(layer, o);
   const date = routeDate(o.depart);
   return `<div class="card-head rc-head"><div class="card-title">${esc([date, layer.title].filter(Boolean).join("　"))}</div><div class="card-big">${big}</div>` +
-    `${sub ? `<div class="card-sub rc-sub">${esc(sub)}</div>` : ""}${dist ? `<div class="card-sub">${esc(t("moveDist", { d: fmtM(dist) }))}</div>` : ""}</div>` +
+    `${sub ? `<div class="card-sub rc-sub">${esc(sub)}</div>` : ""}${pass ? `<div class="card-sub">${esc(t("passLabel"))}　${esc(pass)}</div>` : ""}${dist ? `<div class="card-sub">${esc(t("moveDist", { d: fmtM(dist) }))}</div>` : ""}</div>` +
     `${tabs}${rows}` +
     (apple ? `<div class="card-foot"><a href="${apple}" target="_blank" rel="noopener">${t("openApple")} ↗</a></div>` : "");
 }
