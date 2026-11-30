@@ -14,64 +14,133 @@
     --bg: #f6f6f3; --panel: #ffffff; --fg: #1b1b1b; --muted: #6b6b6b; --line: #e2e2dc;
     --accent: #2f6fdf; --user: #e8effc; --tool: #f1f1ec; --err: #c0392b; --ok: #2e8b57;
     --card: #ffffff; --accent-soft: #edf3fd; --hover: rgba(0,0,0,.035); --pin: #334155;
+    --glass: rgba(255,255,255,.86); --shadow: 0 10px 40px rgba(20,24,32,.16), 0 1px 3px rgba(20,24,32,.08);
+    --field: #f3f3f0; --errbg: #fdecea;
   }
   @media (prefers-color-scheme: dark) {
     :root { --bg: #141414; --panel: #1d1d1d; --fg: #ececec; --muted: #9a9a9a; --line: #2e2e2e;
             --accent: #6a9cff; --user: #22304a; --tool: #262626; --err: #ff6b5b; --ok: #5cc98a;
-            --card: #202020; --accent-soft: #1d2a44; --hover: rgba(255,255,255,.05); --pin: #a9b4c6; }
+            --card: #202020; --accent-soft: #1d2a44; --hover: rgba(255,255,255,.05); --pin: #a9b4c6;
+            --glass: rgba(28,28,30,.86); --shadow: 0 10px 40px rgba(0,0,0,.5), 0 0 0 1px rgba(255,255,255,.06);
+            --field: #2a2a2c; --errbg: #3a2220; }
   }
   * { box-sizing: border-box; }
+  [hidden] { display: none !important; }
   html, body { height: 100%; margin: 0; }
-  body { font: 15px/1.55 system-ui, -apple-system, "Hiragino Sans", sans-serif; background: var(--bg); color: var(--fg);
-         display: grid; grid-template-columns: minmax(0, 1fr) 440px; height: 100dvh; overflow: hidden; }
-  #map { position: relative; min-height: 0; }
-  #chat { display: flex; flex-direction: column; min-height: 0; min-width: 0; background: var(--panel); border-left: 1px solid var(--line); }
-  @media (max-width: 820px) {
-    body { grid-template-columns: minmax(0, 1fr); grid-template-rows: 46dvh minmax(0, 1fr); }
-    #chat { border-left: 0; border-top: 1px solid var(--line); }
+  body { font: 15px/1.6 system-ui, -apple-system, "Hiragino Sans", "Noto Sans JP", sans-serif; background: var(--bg); color: var(--fg);
+         height: 100dvh; overflow: hidden; -webkit-font-smoothing: antialiased; }
+  svg.i { width: 18px; height: 18px; flex: none; display: block; }
+  #map { position: fixed; inset: 0; }
+  select, button, textarea, input { font: inherit; color: var(--fg); }
+  button { cursor: pointer; background: none; border: 0; padding: 0; }
+  button:disabled { opacity: .4; cursor: default; }
+  .icon { width: 36px; height: 36px; border-radius: 10px; display: grid; place-items: center; color: var(--muted); flex: none; }
+  .icon:hover { background: var(--hover); color: var(--fg); }
+
+  /* the chat: a floating panel on wide screens, a bottom sheet on phones */
+  #chat { position: fixed; z-index: 5; display: flex; flex-direction: column; min-width: 0; background: var(--glass);
+          -webkit-backdrop-filter: blur(18px) saturate(1.5); backdrop-filter: blur(18px) saturate(1.5); box-shadow: var(--shadow); }
+  @media (min-width: 821px) {
+    #chat { top: 12px; left: 12px; bottom: 12px; width: 410px; border-radius: 20px; transition: transform .25s, opacity .25s; }
+    body.chat-closed #chat { transform: translateX(-110%); opacity: 0; pointer-events: none; }
+    #grab, .phone-only { display: none !important; }
   }
-  header { display: flex; gap: 6px; align-items: center; padding: 8px 10px; border-bottom: 1px solid var(--line); }
-  header select { flex: 1 1 0; min-width: 0; width: 0; }
-  header #agent { flex: 0 1 auto; width: auto; max-width: 40%; }
-  select, button, textarea { font: inherit; color: var(--fg); background: var(--panel); border: 1px solid var(--line); border-radius: 8px; }
-  select { padding: 5px 6px; }
-  button { padding: 5px 10px; cursor: pointer; white-space: nowrap; }
-  button:disabled { opacity: .45; cursor: default; }
-  button.primary { background: var(--accent); border-color: var(--accent); color: #fff; }
-  #log { flex: 1; overflow-y: auto; padding: 12px 12px 4px; overscroll-behavior: contain; }
-  .msg { margin: 0 0 10px; word-wrap: break-word; }
-  .msg.user { background: var(--user); padding: 8px 11px; border-radius: 12px; margin-left: 32px; white-space: pre-wrap; }
+  @media (max-width: 820px) {
+    #chat { left: 0; right: 0; bottom: 0; height: 50dvh; border-radius: 20px 20px 0 0; transition: height .28s cubic-bezier(.2,.8,.2,1); }
+    #chat.dragging { transition: none; }
+    #chat[data-sheet="peek"] #log, #chat[data-sheet="peek"] #ctx { display: none; }
+    .desk-only { display: none !important; }
+  }
+  #grab { display: grid; place-items: center; height: 18px; flex: none; cursor: grab; touch-action: none; }
+  #grab i { width: 40px; height: 5px; border-radius: 3px; background: var(--muted); opacity: .7; }
+  header { display: flex; gap: 4px; align-items: center; padding: 8px 8px 8px 14px; position: relative; touch-action: none; }
+  @media (max-width: 820px) { header { padding-top: 0; } }
+  .title-wrap { flex: 1; min-width: 0; display: flex; flex-direction: column; }
+  .title-row { position: relative; display: flex; align-items: center; gap: 2px; min-width: 0; }
+  #sessions { appearance: none; -webkit-appearance: none; border: 0; background: none; font-weight: 700; font-size: 15.5px; padding: 0 18px 0 0;
+              min-width: 0; max-width: 100%; text-overflow: ellipsis; white-space: nowrap; overflow: hidden; cursor: pointer; outline: none; }
+  .title-row svg { position: absolute; right: 0; width: 15px; height: 15px; color: var(--muted); pointer-events: none; }
+  #agent-chip { font-size: 11.5px; color: var(--muted); display: flex; align-items: center; gap: 6px; }
+  .busy { width: 7px; height: 7px; border-radius: 50%; background: var(--accent); animation: pulse 1.2s infinite; }
+  @keyframes pulse { 50% { opacity: .25; transform: scale(.7); } }
+  .menu { position: absolute; top: 46px; right: 8px; z-index: 10; min-width: 210px; background: var(--panel); border-radius: 14px;
+          box-shadow: var(--shadow); padding: 6px; }
+  .menu .mtitle { font-size: 11.5px; color: var(--muted); padding: 6px 10px 4px; }
+  .menu button { display: flex; width: 100%; align-items: center; gap: 10px; padding: 8px 10px; border-radius: 9px; text-align: left; font-size: 14px; }
+  .menu button:hover { background: var(--hover); }
+  .menu button small { color: var(--muted); margin-left: auto; font-size: 11.5px; }
+  .menu button.danger { color: var(--err); }
+  .menu hr { border: 0; border-top: 1px solid var(--line); margin: 4px 6px; }
+  #open-chat { position: fixed; top: 12px; left: 12px; z-index: 5; display: flex; align-items: center; gap: 8px; padding: 9px 14px 9px 12px;
+               border-radius: 999px; background: var(--glass); -webkit-backdrop-filter: blur(18px); backdrop-filter: blur(18px); box-shadow: var(--shadow); font-weight: 600; font-size: 14px; }
+  body:not(.chat-closed) #open-chat { display: none; }
+
+  #log { flex: 1; overflow-y: auto; padding: 6px 16px 8px; overscroll-behavior: contain; min-height: 0; }
+  .msg { margin: 0 0 14px; word-wrap: break-word; }
+  .msg.user { margin-left: auto; width: fit-content; max-width: 86%; background: var(--accent); color: #fff; padding: 9px 14px;
+              border-radius: 20px 20px 6px 20px; white-space: pre-wrap; }
+  .msg.user .thumbs a { display: block; }
+  .msg.assistant { line-height: 1.7; }
   .msg.assistant > :first-child { margin-top: 0; } .msg.assistant > :last-child { margin-bottom: 0; }
+  .msg.assistant p { margin: 0 0 .7em; } .msg.assistant ul, .msg.assistant ol { padding-left: 1.3em; margin: 0 0 .7em; }
+  .msg.assistant li { margin: .15em 0; }
   .msg.assistant table { border-collapse: collapse; font-size: 13px; display: block; overflow-x: auto; }
-  .msg.assistant th, .msg.assistant td { border: 1px solid var(--line); padding: 3px 6px; }
-  .msg.assistant code { font: 12.5px ui-monospace, monospace; background: var(--tool); padding: 1px 4px; border-radius: 4px; }
-  .msg.assistant pre { background: var(--tool); padding: 8px; border-radius: 8px; overflow-x: auto; }
+  .msg.assistant th, .msg.assistant td { border-bottom: 1px solid var(--line); padding: 4px 8px; text-align: left; }
+  .msg.assistant code { font: 12.5px ui-monospace, monospace; background: var(--field); padding: 1px 5px; border-radius: 5px; }
+  .msg.assistant pre { background: var(--field); padding: 10px; border-radius: 10px; overflow-x: auto; }
   .msg.assistant pre code { background: none; padding: 0; }
-  .msg.assistant a { color: var(--accent); }
-  .msg.error { color: var(--err); white-space: pre-wrap; font-size: 13px; }
-  .msg.done { color: var(--muted); font-size: 12px; text-align: right; }
-  details.tool { background: var(--tool); border-radius: 8px; margin: 0 0 6px; font-size: 12.5px; }
-  details.tool summary { padding: 4px 9px; cursor: pointer; list-style: none; color: var(--muted); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-  details.tool summary::before { content: "● "; color: var(--muted); }
-  details.tool.running summary::before { color: var(--accent); animation: blink 1s infinite; }
-  details.tool.done summary::before { color: var(--ok); }
-  details.tool.error summary::before { color: var(--err); }
-  details.tool pre { margin: 0; padding: 4px 9px 8px; white-space: pre-wrap; word-break: break-all; font: 11.5px ui-monospace, monospace; }
-  @keyframes blink { 50% { opacity: .2; } }
-  #ctx { padding: 4px 12px; font-size: 12px; color: var(--muted); display: flex; gap: 8px; align-items: center; flex-wrap: wrap; }
-  #ctx .chip { background: var(--tool); border-radius: 999px; padding: 1px 8px; }
-  #ctx .chip button { border: 0; background: none; padding: 0 0 0 4px; color: var(--muted); }
-  form { display: flex; gap: 6px; padding: 6px 10px calc(10px + env(safe-area-inset-bottom)); }
-  textarea { flex: 1; resize: none; padding: 8px 10px; max-height: 160px; min-height: 40px; }
-  #attach { padding: 5px 8px; }
-  #pending { display: flex; gap: 6px; padding: 0 10px; flex-wrap: wrap; }
+  .msg.assistant a { color: var(--accent); text-decoration: none; } .msg.assistant a:hover { text-decoration: underline; }
+  .msg.error { color: var(--err); background: var(--errbg); white-space: pre-wrap; font-size: 13px; padding: 8px 12px; border-radius: 12px; }
+  .msg.done { color: var(--muted); font-size: 11.5px; margin-top: -8px; opacity: .8; }
+  .msg.done:empty { display: none; }
+
+  /* what the agent is doing: one line per turn, details on demand */
+  details.activity { margin: 0 0 12px; font-size: 13px; }
+  details.activity > summary { list-style: none; display: inline-flex; align-items: center; gap: 8px; cursor: pointer; color: var(--muted);
+                               padding: 5px 12px 5px 10px; border-radius: 999px; background: var(--field); max-width: 100%; }
+  details.activity > summary::-webkit-details-marker { display: none; }
+  details.activity > summary .txt { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  details.activity > summary svg { width: 15px; height: 15px; }
+  details.activity > summary .chev { transition: transform .15s; }
+  details.activity[open] > summary .chev { transform: rotate(180deg); }
+  .spin { width: 13px; height: 13px; border-radius: 50%; border: 2px solid var(--line); border-top-color: var(--accent); animation: spin .8s linear infinite; flex: none; }
+  @keyframes spin { to { transform: rotate(360deg); } }
+  .act-items { margin: 6px 0 0 6px; padding-left: 12px; border-left: 2px solid var(--line); }
+  details.act-item > summary { list-style: none; display: flex; gap: 8px; align-items: baseline; padding: 3px 0; cursor: pointer; color: var(--fg); }
+  details.act-item > summary::-webkit-details-marker { display: none; }
+  details.act-item .st { width: 7px; height: 7px; border-radius: 50%; background: var(--ok); flex: none; transform: translateY(-1px); }
+  details.act-item.running .st { background: var(--accent); animation: pulse 1.2s infinite; }
+  details.act-item.error .st { background: var(--err); }
+  details.act-item .arg { color: var(--muted); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; min-width: 0; }
+  details.act-item pre { margin: 2px 0 6px 15px; padding: 6px 8px; background: var(--field); border-radius: 8px; white-space: pre-wrap; word-break: break-all; font: 11px/1.45 ui-monospace, monospace; color: var(--muted); max-height: 220px; overflow: auto; }
+
+  /* composer */
+  .composer { padding: 6px 12px calc(12px + env(safe-area-inset-bottom)); flex: none; }
+  #ctx { padding: 0 2px 6px; font-size: 12px; color: var(--muted); display: flex; gap: 6px; align-items: center; flex-wrap: wrap; max-height: 64px; overflow-y: auto; }
+  #ctx:empty { display: none; }
+  #thinking { display: flex; align-items: center; gap: 8px; color: var(--muted); font-size: 13px; padding: 0 4px 8px; }
+  #ctx .chip { display: inline-flex; align-items: center; gap: 5px; background: var(--field); border-radius: 999px; padding: 2px 4px 2px 9px; color: var(--fg); }
+  #ctx .chip svg { width: 13px; height: 13px; color: var(--muted); }
+  #ctx .chip button { color: var(--muted); width: 18px; height: 18px; display: grid; place-items: center; border-radius: 50%; }
+  #ctx .chip button:hover { background: var(--hover); }
+  #ctx .hint { display: inline-flex; align-items: center; gap: 4px; }
+  #ctx .hint svg { width: 13px; height: 13px; }
+  .inputbox { background: var(--panel); border-radius: 22px; box-shadow: 0 0 0 1px var(--line), 0 2px 8px rgba(0,0,0,.05); padding: 4px; }
+  .inputbox:focus-within { box-shadow: 0 0 0 2px var(--accent), 0 2px 8px rgba(0,0,0,.05); }
+  form { display: flex; gap: 2px; align-items: flex-end; }
+  textarea { flex: 1; resize: none; border: 0; background: none; outline: none; padding: 8px 6px; max-height: 160px; min-height: 36px; line-height: 1.45; font-size: 15px; }
+  .send { width: 36px; height: 36px; border-radius: 50%; background: var(--accent); color: #fff; display: grid; place-items: center; flex: none; }
+  .send.stop { background: var(--fg); color: var(--panel); }
+  .send svg { width: 18px; height: 18px; }
+  #pending { display: flex; gap: 8px; padding: 6px 6px 2px; flex-wrap: wrap; }
   #pending:empty { display: none; }
   .pthumb { position: relative; }
-  .pthumb img { width: 56px; height: 56px; object-fit: cover; border-radius: 8px; display: block; }
-  .pthumb button { position: absolute; top: -6px; right: -6px; border-radius: 50%; padding: 0 5px; font-size: 11px; }
+  .pthumb img { width: 58px; height: 58px; object-fit: cover; border-radius: 12px; display: block; }
+  .pthumb button { position: absolute; top: -6px; right: -6px; width: 20px; height: 20px; border-radius: 50%; background: var(--fg); color: var(--panel);
+                   display: grid; place-items: center; font-size: 11px; box-shadow: 0 1px 3px rgba(0,0,0,.3); }
   .pthumb span { position: absolute; bottom: 2px; left: 2px; font-size: 11px; }
   .thumbs { display: flex; gap: 6px; flex-wrap: wrap; margin-bottom: 6px; }
-  .thumbs img { max-width: 140px; max-height: 140px; border-radius: 8px; display: block; }
+  .thumbs img { max-width: 160px; max-height: 160px; border-radius: 14px; display: block; }
   .card { border-radius: 14px; margin: 2px 0 12px; padding: 12px 14px 10px; font-size: 13.5px; background: var(--card);
           box-shadow: 0 0 0 1px var(--line), 0 6px 18px rgba(0,0,0,.06); }
   .card.gone { opacity: .55; }
@@ -119,19 +188,45 @@
   .card-foot { margin-top: 8px; padding-top: 8px; border-top: 1px solid var(--line); font-size: 12.5px; }
   .card-foot a { color: var(--accent); text-decoration: none; font-weight: 600; }
   .stop-dot.big { width: 16px; height: 16px; }
-  .empty { color: var(--muted); font-size: 13.5px; padding: 8px 2px; }
-  .empty li { margin: 4px 0; cursor: pointer; } .empty li:hover { color: var(--accent); }
+  .empty { padding: 18px 2px 6px; }
+  .empty h2 { font-size: 19px; margin: 0 0 4px; }
+  .empty p { margin: 0 0 14px; color: var(--muted); font-size: 13px; }
+  .sugg { display: grid; gap: 8px; }
+  .sugg button { text-align: left; padding: 10px 14px; border-radius: 14px; background: var(--panel); box-shadow: 0 0 0 1px var(--line); font-size: 14px; display: flex; gap: 10px; align-items: center; }
+  .sugg button:hover { box-shadow: 0 0 0 1px var(--accent); }
+  .sugg button svg { color: var(--accent); width: 16px; height: 16px; }
+  .tips { margin-top: 16px; display: grid; gap: 6px; font-size: 12.5px; color: var(--muted); }
+  .tips div { display: flex; gap: 8px; align-items: center; } .tips svg { width: 15px; height: 15px; }
   /* map overlays */
-  #layers { position: absolute; top: 10px; left: 10px; z-index: 2; background: var(--panel); border-radius: 12px; font-size: 12.5px;
-            max-width: min(280px, 62vw); max-height: 40%; overflow-y: auto; box-shadow: 0 2px 12px rgba(0,0,0,.14), 0 0 0 1px var(--line); }
-  #layers:empty { display: none; }
+  .pop { position: fixed; top: 12px; right: 60px; z-index: 6; width: min(290px, calc(100vw - 80px)); max-height: 60dvh; overflow-y: auto;
+         background: var(--panel); border-radius: 16px; box-shadow: var(--shadow); padding: 6px; font-size: 13px; }
+  .pop-title { font-size: 11.5px; color: var(--muted); padding: 6px 10px 4px; }
+  #layers:empty::after { content: "まだ何も描いていません"; display: block; padding: 6px 10px 10px; color: var(--muted); }
+  .bm { display: flex; width: 100%; gap: 10px; align-items: center; padding: 8px 10px; border-radius: 10px; font-size: 14px; text-align: left; }
+  .bm span { flex: 1; min-width: 0; line-height: 1.35; }
+  .bm:hover { background: var(--hover); }
+  .bm i { width: 34px; height: 34px; border-radius: 9px; flex: none; background-size: cover; box-shadow: inset 0 0 0 1px rgba(0,0,0,.08); }
+  .bm.on { background: var(--accent-soft); font-weight: 600; }
+  .bm svg { margin-left: auto; color: var(--accent); opacity: 0; } .bm.on svg { opacity: 1; }
+  .maplibregl-ctrl-top-right { top: 4px; right: 4px; }
+  .maplibregl-ctrl-group { border-radius: 12px !important; box-shadow: var(--shadow) !important; background: var(--panel) !important; overflow: hidden; }
+  .maplibregl-ctrl-group button { width: 38px !important; height: 38px !important; }
+  .maplibregl-ctrl-group button + button { border-top: 1px solid var(--line) !important; }
+  .maplibregl-ctrl-group button .maplibregl-ctrl-icon { filter: var(--ctrl-filter, none); }
+  @media (prefers-color-scheme: dark) { :root { --ctrl-filter: invert(1) hue-rotate(180deg); } }
+  .tools button { display: grid !important; place-items: center; color: var(--fg); position: relative; }
+  .tools button svg { width: 19px; height: 19px; }
+  .tools button.on { background: var(--accent) !important; color: #fff; }
+  .tools .badge-n { position: absolute; top: 4px; right: 4px; min-width: 15px; height: 15px; border-radius: 8px; background: var(--accent); color: #fff;
+                    font: 700 10px/15px system-ui; padding: 0 4px; }
+  .tools .badge-n:empty { display: none; }
   #layers .row { display: flex; align-items: center; gap: 8px; padding: 6px 10px; }
   #layers .row small { color: var(--muted); }
   #layers .row + .row { border-top: 1px solid var(--line); }
   #layers .row span { flex: 1; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; cursor: pointer; }
   #layers .row button { border: 0; padding: 0 2px; background: none; color: var(--muted); }
-  #basemap { position: absolute; bottom: 28px; left: 10px; z-index: 2; border: 0; border-radius: 10px; padding: 6px 8px;
-             box-shadow: 0 2px 10px rgba(0,0,0,.16), 0 0 0 1px var(--line); }
+  .maplibregl-ctrl-bottom-right { right: 4px; }
+  @media (max-width: 820px) { .maplibregl-ctrl-bottom-right, .maplibregl-ctrl-bottom-left { display: none; } }
   /* markers */
   .pm-root { position: relative; width: 30px; height: 40px; cursor: pointer; }
   .pm { position: absolute; left: 1px; top: 1px; width: 28px; height: 28px; border-radius: 50% 50% 50% 0; transform: rotate(-45deg) translate(-3px, 3px);
@@ -150,8 +245,7 @@
   .rs-label small { color: var(--muted); font-weight: 500; margin-left: 3px; }
   .rs-root.mid .rs-label { font-weight: 500; }
   .lowzoom .pm-label, .lowzoom .rs-root.mid .rs-label { display: none; }
-  .tools button { font: 600 12px system-ui; color: #333; }
-  .tools button.on { background: #2f6fdf; color: #fff; }
+
   .pin-name { width: 100%; margin: 4px 0; padding: 3px 6px; font: inherit; font-size: 13px; border: 1px solid var(--line); border-radius: 6px; background: var(--panel); color: var(--fg); }
   .maplibregl-popup-content .coord { color: var(--muted); font-size: 11.5px; }
   .pinchip b { color: var(--pin); cursor: pointer; } .pinchip span { cursor: pointer; }
@@ -172,41 +266,72 @@
 </style>
 </head>
 <body>
-<div id="map">
-  <div id="layers"></div>
-  <select id="basemap" aria-label="背景地図">
-    <option value="simple">シンプル</option>
-    <option value="ofm">詳細 (OSM)</option>
-    <option value="gsi">地理院 標準</option>
-    <option value="pale">地理院 淡色</option>
-    <option value="photo">航空写真</option>
-  </select>
-</div>
-<section id="chat">
+<div id="map"></div>
+<div id="layers-pop" class="pop" hidden><div class="pop-title">地図に描いたもの</div><div id="layers"></div></div>
+<div id="basemap-pop" class="pop" hidden><div class="pop-title">背景地図</div><div id="basemaps"></div></div>
+<button id="open-chat" class="desk-only" type="button"><svg class="i" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M21 15a2 2 0 0 1-2 2H7l-4 4V5a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2z"/></svg>チャット</button>
+<section id="chat" data-sheet="half">
+  <div id="grab" title="ドラッグで高さを変える"><i></i></div>
   <header>
-    <select id="sessions" aria-label="チャット"></select>
-    <select id="agent" aria-label="新規チャットのエージェント" title="新規チャットのエージェント">
-      <option value="claude:">Claude</option>
-      <option value="claude:sonnet">Claude Sonnet</option>
-      <option value="codex:">Codex</option>
-    </select>
-    <button id="new" title="新しいチャット">＋</button>
-    <button id="del" title="このチャットを削除">🗑</button>
+    <div class="title-wrap">
+      <div class="title-row"><select id="sessions" aria-label="チャット"></select><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><path d="m6 9 6 6 6-6"/></svg></div>
+      <div id="agent-chip"></div>
+    </div>
+    <button id="new" class="icon" type="button" title="新しいチャット"></button>
+    <button id="more" class="icon" type="button" title="メニュー"></button>
+    <button id="collapse" class="icon desk-only" type="button" title="パネルを閉じる"></button>
+    <div id="new-menu" class="menu" hidden>
+      <div class="mtitle">新しいチャット</div>
+      <button type="button" data-agent="claude:">Claude<small>標準</small></button>
+      <button type="button" data-agent="claude:sonnet">Claude Sonnet<small>速い</small></button>
+      <button type="button" data-agent="codex:">Codex</button>
+    </div>
+    <div id="more-menu" class="menu" hidden>
+      <button type="button" id="del" class="danger">このチャットを削除</button>
+    </div>
   </header>
   <div id="log"></div>
-  <div id="ctx"></div>
-  <div id="pending"></div>
-  <form id="form">
-    <button id="attach" type="button" title="写真を添付">📎</button>
-    <input id="file" type="file" accept="image/*" multiple hidden>
-    <textarea id="input" rows="1" placeholder="地図で調べたいこと"></textarea>
-    <button id="send" class="primary" type="submit">送信</button>
-    <button id="stop" type="button" hidden>停止</button>
-  </form>
+  <div class="composer">
+    <div id="thinking" hidden><span class="spin"></span>考えています…</div>
+    <div id="ctx"></div>
+    <div class="inputbox">
+      <div id="pending"></div>
+      <form id="form">
+        <button id="attach" class="icon" type="button" title="写真を添付"></button>
+        <input id="file" type="file" accept="image/*" multiple hidden>
+        <textarea id="input" rows="1" placeholder="地図で調べたいことを入力"></textarea>
+        <button id="send" class="send" type="submit" title="送信"></button>
+        <button id="stop" class="send stop" type="button" title="止める" hidden></button>
+      </form>
+    </div>
+  </div>
 </section>
 <script>
 "use strict";
 const $ = (id) => document.getElementById(id);
+// Line icons (Lucide-style paths, drawn inline so nothing else has to load).
+const ICON_PATHS = {
+  plus: '<path d="M5 12h14M12 5v14"/>',
+  more: '<circle cx="5" cy="12" r="1.2"/><circle cx="12" cy="12" r="1.2"/><circle cx="19" cy="12" r="1.2"/>',
+  clip: '<path d="m21.44 11.05-9.19 9.19a6 6 0 0 1-8.49-8.49l8.57-8.57A4 4 0 1 1 18 8.84l-8.59 8.57a2 2 0 0 1-2.83-2.83l8.49-8.48"/>',
+  up: '<path d="M12 19V5M5 12l7-7 7 7"/>',
+  stop: '<rect x="7" y="7" width="10" height="10" rx="2" fill="currentColor" stroke="none"/>',
+  layers: '<path d="m12 2 10 5-10 5L2 7l10-5z"/><path d="m2 17 10 5 10-5"/><path d="m2 12 10 5 10-5"/>',
+  list: '<path d="M8 6h13M8 12h13M8 18h13M3 6h.01M3 12h.01M3 18h.01"/>',
+  cube: '<path d="M21 8 12 3 3 8v8l9 5 9-5V8z"/><path d="m3 8 9 5 9-5M12 13v8"/>',
+  pin: '<path d="M20 10c0 6-8 12-8 12S4 16 4 10a8 8 0 0 1 16 0z"/><circle cx="12" cy="10" r="3"/>',
+  chevDown: '<path d="m6 9 6 6 6-6"/>',
+  chevLeft: '<path d="m15 18-6-6 6-6"/>',
+  check: '<path d="M20 6 9 17l-5-5"/>',
+  x: '<path d="M18 6 6 18M6 6l12 12"/>',
+  search: '<circle cx="11" cy="11" r="7"/><path d="m21 21-4.3-4.3"/>',
+  hand: '<path d="M18 11V6a2 2 0 0 0-4 0M14 10V4a2 2 0 0 0-4 0v2M10 10.5V6a2 2 0 0 0-4 0v8"/><path d="M18 8a2 2 0 1 1 4 0v6a8 8 0 0 1-8 8h-2c-2.8 0-4.5-.86-5.99-2.34l-3.6-3.6a2 2 0 0 1 2.83-2.82L7 15"/>',
+  locate: '<circle cx="12" cy="12" r="3"/><path d="M12 2v3M12 19v3M2 12h3M19 12h3"/><circle cx="12" cy="12" r="7"/>',
+  photo: '<rect x="3" y="3" width="18" height="18" rx="2"/><circle cx="9" cy="9" r="2"/><path d="m21 15-3.1-3.1a2 2 0 0 0-2.8 0L6 21"/>',
+};
+const icon = (name, sw = 2) => `<svg class="i" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="${sw}" stroke-linecap="round" stroke-linejoin="round">${ICON_PATHS[name]}</svg>`;
+$("new").innerHTML = icon("plus"); $("more").innerHTML = icon("more"); $("collapse").innerHTML = icon("chevLeft");
+$("attach").innerHTML = icon("clip"); $("send").innerHTML = icon("up", 2.4); $("stop").innerHTML = icon("stop");
 const esc = (s) => String(s ?? "").replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" })[c]);
 const md = (s) => DOMPurify.sanitize(marked.parse(String(s ?? ""), { breaks: true, gfm: true }), { ADD_ATTR: ["target"] });
 const COLORS = ["#2f6fdf", "#e0457b", "#1f9d6b", "#e08a1e", "#8a4fd8", "#0f9bb5", "#c2410c"];
@@ -242,7 +367,6 @@ const startView = JSON.parse(store.get("mapchat.view") || "null") || { center: [
 if (!store.get("mapchat.style2")) { store.set("mapchat.style2", "1"); store.set("mapchat.basemap", "simple"); }
 let basemap = store.get("mapchat.basemap") || "simple";
 let earth3d = store.get("mapchat.3d") === "1";
-$("basemap").value = basemap;
 const map = new maplibregl.Map({
   container: "map", style: { version: 8, sources: {}, layers: [{ id: "bg", type: "background", paint: { "background-color": darkQuery.matches ? "#1b1d22" : "#f2f1ee" } }] },
   center: startView.center, zoom: startView.zoom,
@@ -259,12 +383,22 @@ let pinMode = false;
 class ToolControl {
   onAdd() {
     const box = document.createElement("div"); box.className = "maplibregl-ctrl maplibregl-ctrl-group tools";
-    box.innerHTML = `<button type="button" id="t3d" title="3D(地形と傾き)">3D</button><button type="button" id="tpin" title="ピンを立てる(長押しでも立てられます)">📍</button>`;
+    box.innerHTML = `<button type="button" id="tbm" title="背景地図">${icon("layers")}</button>` +
+      `<button type="button" id="tlayers" title="地図に描いたもの">${icon("list")}<span class="badge-n" id="nlayers"></span></button>` +
+      `<button type="button" id="t3d" title="3D(地形と傾き)">${icon("cube")}</button>` +
+      `<button type="button" id="tpin" title="ピンを立てる(長押しでも立てられます)">${icon("pin")}</button>`;
     box.querySelector("#t3d").onclick = () => setEarth3d(!earth3d);
     box.querySelector("#tpin").onclick = () => setPinMode(!pinMode);
+    box.querySelector("#tbm").onclick = () => togglePop("basemap-pop");
+    box.querySelector("#tlayers").onclick = () => togglePop("layers-pop");
     return box;
   }
   onRemove() {}
+}
+function togglePop(id) {
+  for (const p of ["basemap-pop", "layers-pop"]) $(p).hidden = p === id ? !$(p).hidden : true;
+  $("tbm")?.classList.toggle("on", !$("basemap-pop").hidden);
+  $("tlayers")?.classList.toggle("on", !$("layers-pop").hidden);
 }
 map.addControl(new ToolControl(), "top-right");
 function setPinMode(on) {
@@ -332,7 +466,19 @@ async function setBasemap(key) {
   document.body.classList.toggle("darkmap", isDarkMap());
   map.setStyle(st, { diff: false });
 }
-$("basemap").onchange = () => { basemap = $("basemap").value; store.set("mapchat.basemap", basemap); setBasemap(basemap); };
+const BASEMAP_LABELS = [
+  ["simple", "シンプル", "昼は淡色、夜は暗色", "#ecebe7"], ["ofm", "詳細", "OpenStreetMap", "#f3e6c8"],
+  ["gsi", "地理院 標準", "国土地理院", "#e9eef0"], ["pale", "地理院 淡色", "国土地理院", "#f4f4f2"], ["photo", "航空写真", "国土地理院", "#5d6b4f"],
+];
+function renderBasemaps() {
+  $("basemaps").innerHTML = BASEMAP_LABELS.map(([k, name, sub, c]) =>
+    `<button type="button" class="bm${k === basemap ? " on" : ""}" data-bm="${k}"><i style="background:${c}"></i><span><div>${name}</div><small style="color:var(--muted)">${sub}</small></span>${icon("check", 2.4)}</button>`).join("");
+}
+$("basemaps").addEventListener("click", (e) => {
+  const b = e.target.closest("[data-bm]"); if (!b) return;
+  basemap = b.dataset.bm; store.set("mapchat.basemap", basemap); setBasemap(basemap); renderBasemaps();
+});
+renderBasemaps();
 darkQuery.addEventListener?.("change", () => { if (basemap === "simple") setBasemap(basemap); });
 setBasemap(basemap);
 map.on("zoom", () => $("map").classList.toggle("lowzoom", map.getZoom() < 12.5));
@@ -397,6 +543,8 @@ function renderPins() {
   }
   renderCtx();
 }
+map.on("mousedown", () => togglePop(null));
+map.on("touchstart", () => togglePop(null));
 map.on("click", (e) => {
   if (!pinMode || e.originalEvent.target.closest(".maplibregl-marker")) return;
   addPin(e.lngLat.lat, e.lngLat.lng);
@@ -576,7 +724,7 @@ function layerBounds(layer) {
 }
 function fitBounds(b) {
   if (b.isEmpty()) return;
-  const pad = window.innerWidth < 820 ? 40 : 70;
+  const pad = 50;
   const ne = b.getNorthEast(), sw = b.getSouthWest();
   if (ne.lng === sw.lng && ne.lat === sw.lat) map.flyTo({ center: ne, zoom: Math.max(map.getZoom(), 16) });
   else map.fitBounds(b, { padding: { top: pad + 20, bottom: pad, left: pad, right: pad }, maxZoom: 17, duration: 800 });
@@ -593,6 +741,7 @@ function renderLayers() {
   layers.forEach((l, i) => drawMarkers(l, i));
   for (const [id, list] of markers) if (!layers.some((l) => l.id === id)) { list.forEach((m) => m.remove()); markers.delete(id); }
   drawVectorLayers();
+  if ($("nlayers")) $("nlayers").textContent = layers.length || "";
   $("layers").innerHTML = layers.map((l, i) => {
     const sw = l.type === "route" ? legColor(routeOptions(l)[selectedOf(l)].legs?.[0] || {}, l) : layerColor(i);
     const icon = { places: "📍", route: "〰", area: "◯" }[l.type];
@@ -724,13 +873,57 @@ const EXAMPLES = [
 ];
 function renderEmpty() {
   if (log.children.length) return;
-  log.innerHTML = `<div class="empty">地図を長押し(PCは右クリック)するか📍を押してからタップすると、ピン A, B, C… を立てられます。「ここ」は最後に立てたピン、なければ地図の中心です。3D を押すと地形と傾きが付きます。<ul>${EXAMPLES.map((x) => `<li data-ask="${esc(x)}">${esc(x)}</li>`).join("")}</ul></div>`;
+  log.innerHTML = `<div class="empty"><h2>地図で何を調べますか？</h2><p>調べた場所や経路は、そのまま地図に描きます。</p>` +
+    `<div class="sugg">${EXAMPLES.map((x) => `<button type="button" data-ask="${esc(x)}">${icon("search")}<span>${esc(x)}</span></button>`).join("")}</div>` +
+    `<div class="tips"><div>${icon("hand")}地図を長押し(PC は右クリック)でピン A, B, C… を立てる</div>` +
+    `<div>${icon("pin")}「ここ」は最後に立てたピン、なければ地図の中心</div>` +
+    `<div>${icon("photo")}写真を添付すると、写っている場所も読み取ります</div>` +
+    `<div>${icon("cube")}右上のボタンで背景地図・3D・描いたものの一覧</div></div></div>`;
 }
 function scrollDown(force) {
   const near = log.scrollHeight - log.scrollTop - log.clientHeight < 120;
   if (force || near) log.scrollTop = log.scrollHeight;
 }
-const TOOL_LABEL = (name) => name.replace(/^mcp__/, "").replace(/__/, ".");
+const TOOL_JA = {
+  geocode: "場所を検索", reverse_geocode: "住所を調べる", nearby_places: "周辺の施設を検索", apple_search: "Apple マップで検索",
+  apple_route: "経路を計算", map_image: "地図の画像を作る", transit_route: "乗換を検索", transit_route_jp: "乗換を検索", jre_route: "JR の乗換を検索",
+  station_departures: "発車時刻を確認", rail_status: "運行情報を確認", station_guide: "駅の案内を確認", nearby_stations: "最寄り駅を検索",
+  reachable_stations: "行ける駅を検索", osm_features: "OpenStreetMap を検索", elevation: "標高を確認", web_search: "ウェブを検索",
+  WebSearch: "ウェブを検索", WebFetch: "ページを読む", hotpepper: "お店の情報を確認", weather: "天気を確認",
+  show_places: "地図に地点を表示", show_route: "地図に経路を表示", show_transit: "地図に経路を表示", show_area: "地図に範囲を表示",
+  focus_map: "地図を移動", clear_map: "地図を消去", get_map_view: "地図の状態を確認",
+  get_timeline: "行動履歴を確認", get_latest_location: "最新の位置を確認", search_visits: "訪問履歴を検索",
+};
+const toolLabel = (name) => { const k = String(name).split("__").pop(); return TOOL_JA[k] || k; };
+function toolArg(input) {
+  const a = input || {};
+  const nm = (p) => p && (p.name || (Number.isFinite(p.lat) ? `${(+p.lat).toFixed(3)},${(+p.lon).toFixed(3)}` : ""));
+  if (a.from && a.to) return `${nm(a.from) || ""} → ${nm(a.to) || ""}`;
+  if (a.url) { try { return new URL(a.url).hostname; } catch { return a.url; } }
+  return a.query || a.title || a.name || a.keyword || a.station || a.category || "";
+}
+// Consecutive tool calls share one activity line: a spinner with what is running now, or a
+// summary once everything finished. The list underneath opens on tap.
+function activityGroup() {
+  const last = partialEl ? partialEl.previousElementSibling : log.lastElementChild;
+  if (last?.classList.contains("activity")) return last;
+  const g = document.createElement("details"); g.className = "activity";
+  g.innerHTML = `<summary></summary><div class="act-items"></div>`;
+  if (partialEl) log.insertBefore(g, partialEl); else log.appendChild(g);
+  return g;
+}
+function updateActivity(g) {
+  const items = [...g.querySelectorAll(".act-item")];
+  const running = items.filter((x) => x.classList.contains("running"));
+  const errs = items.filter((x) => x.classList.contains("error")).length;
+  let head;
+  if (running.length && isRunning) head = `<span class="spin"></span><span class="txt">${esc(running[running.length - 1].dataset.label)}…</span>`;
+  else {
+    const labels = [...new Set(items.map((x) => x.dataset.label))];
+    head = `${icon("check", 2.4)}<span class="txt">${esc(labels.slice(0, 3).join("、"))}${labels.length > 3 ? " ほか" : ""}${errs ? `(失敗 ${errs})` : ""}</span>`;
+  }
+  g.querySelector(":scope > summary").innerHTML = head + `<svg class="i chev" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round">${ICON_PATHS.chevDown}</svg>`;
+}
 function addItem(it) {
   log.querySelector(".empty")?.remove();
   let el;
@@ -751,16 +944,31 @@ function addItem(it) {
     el = document.createElement("div"); el.className = "msg assistant"; el.innerHTML = md(it.text);
     el.querySelectorAll("a").forEach((a) => { a.target = "_blank"; a.rel = "noopener"; });
   } else if (it.kind === "tool") {
-    el = document.createElement("details"); el.className = `tool ${it.status}`; el.dataset.id = it.id;
-    const args = it.input && Object.keys(it.input).length ? JSON.stringify(it.input) : "";
-    el.innerHTML = `<summary>${esc(TOOL_LABEL(it.name))} ${esc(args.slice(0, 80))}</summary><pre>${esc(JSON.stringify(it.input, null, 1))}</pre><pre class="res">${esc(it.summary || "")}</pre>`;
+    const g = activityGroup();
+    const item = document.createElement("details"); item.className = `act-item ${it.status}`; item.dataset.id = it.id;
+    item.dataset.label = toolLabel(it.name);
+    item.innerHTML = `<summary><i class="st"></i><span>${esc(item.dataset.label)}</span><span class="arg">${esc(toolArg(it.input))}</span></summary>` +
+      `<pre>${esc(JSON.stringify(it.input, null, 1))}</pre><pre class="res">${esc(it.summary || "")}</pre>`;
+    g.querySelector(".act-items").appendChild(item);
+    updateActivity(g);
+    updateThinking();
+    return;
   } else if (it.kind === "error") { el = document.createElement("div"); el.className = "msg error"; el.textContent = it.text; }
   else if (it.kind === "done") { el = document.createElement("div"); el.className = "msg done"; el.textContent = it.info || ""; }
   if (el) { if (partialEl) log.insertBefore(el, partialEl); else log.appendChild(el); }
+  updateThinking();
+}
+// "Thinking" while a turn runs and nothing else shows progress (no streamed text, no running tool).
+function updateThinking() {
+  const busyTool = log.querySelector(".act-item.running");
+  $("thinking").hidden = !(isRunning && !partialEl && !busyTool);
 }
 function setRunning(r) {
   isRunning = r;
   $("send").hidden = r; $("stop").hidden = !r;
+  $("agent-chip").querySelector(".busy")?.toggleAttribute("hidden", !r);
+  log.querySelectorAll(".activity").forEach(updateActivity);
+  updateThinking();
   if (!r && partialEl) { partialEl.remove(); partialEl = null; partialText = ""; }
 }
 
@@ -779,18 +987,19 @@ function connect(id) {
       renderLayers();
       if (layers.length && fittedFor !== id) fitTo(layers);
       fittedFor = id;
-      setRunning(ev.session.running);
       renderEmpty(); scrollDown(true);
       $("sessions").value = id;
-      $("agent").title = `このチャット: ${ev.session.provider}${ev.session.model ? " " + ev.session.model : ""}`;
+      setRunning(ev.session.running);
+      const agentName = ev.session.provider === "codex" ? "Codex" : `Claude${ev.session.model ? " " + ev.session.model[0].toUpperCase() + ev.session.model.slice(1) : ""}`;
+      $("agent-chip").innerHTML = `<span>${esc(agentName)}</span><span class="busy"${ev.session.running ? "" : " hidden"}></span>`;
       postView();
     } else if (ev.type === "log") { addItem(ev.item); scrollDown(); if (ev.item.kind === "user") refreshSessions(); }
     else if (ev.type === "delta") { onDelta(ev.text); scrollDown(); }
     else if (ev.type === "tool_update") {
-      const el = log.querySelector(`details.tool[data-id="${CSS.escape(ev.id)}"]`);
-      if (el) { el.className = `tool ${ev.status}`; el.querySelector(".res").textContent = ev.summary || ""; }
+      const el = log.querySelector(`details.act-item[data-id="${CSS.escape(ev.id)}"]`);
+      if (el) { el.className = `act-item ${ev.status}`; el.querySelector(".res").textContent = ev.summary || ""; updateActivity(el.closest(".activity")); updateThinking(); }
     } else if (ev.type === "status") { setRunning(ev.running); if (!ev.running) refreshSessions(); }
-    else if (ev.type === "layer") { layers.push(ev.layer); renderLayers(); if (ev.fit) fitTo(ev.layer); }
+    else if (ev.type === "layer") { layers.push(ev.layer); renderLayers(); if (sheet === "full" && isPhone()) setSheet("half"); if (ev.fit) fitTo(ev.layer); }
     else if (ev.type === "layer_update") { layers = layers.map((l) => l.id === ev.layer.id ? ev.layer : l); renderLayers(); }
     else if (ev.type === "remove") { layers = layers.filter((l) => l.id !== ev.id); renderLayers(); }
     else if (ev.type === "clear") { layers = []; renderLayers(); }
@@ -801,23 +1010,31 @@ function onDelta(t) {
   partialText += t;
   if (!partialEl) { partialEl = document.createElement("div"); partialEl.className = "msg assistant"; log.appendChild(partialEl); }
   partialEl.innerHTML = md(partialText);
+  updateThinking();
 }
 
 async function refreshSessions() {
   const list = await (await fetch("api/sessions")).json();
-  $("sessions").innerHTML = list.map((s) => `<option value="${s.id}">${s.running ? "⏳ " : ""}${esc(s.title)}${s.provider === "codex" ? " · Codex" : ""}</option>`).join("");
+  $("sessions").innerHTML = list.map((s) => `<option value="${s.id}">${esc(s.title)}${s.running && s.id !== session ? " ・実行中" : ""}</option>`).join("");
   if (session) $("sessions").value = session;
   return list;
 }
-async function newSession() {
-  const [provider, model] = $("agent").value.split(":");
-  store.set("mapchat.agent", $("agent").value);
+async function newSession(agent = store.get("mapchat.agent") || "claude:") {
+  const [provider, model] = agent.split(":");
+  store.set("mapchat.agent", agent);
   const s = await (await fetch("api/sessions", { method: "POST", body: JSON.stringify({ provider, model: model || null }) })).json();
   await refreshSessions(); connect(s.id);
 }
-$("new").onclick = newSession;
+function toggleMenu(id) {
+  for (const m of ["new-menu", "more-menu"]) $(m).hidden = m === id ? !$(m).hidden : true;
+}
+$("new").onclick = (e) => { e.stopPropagation(); toggleMenu("new-menu"); };
+$("more").onclick = (e) => { e.stopPropagation(); toggleMenu("more-menu"); };
+$("new-menu").addEventListener("click", (e) => { const b = e.target.closest("[data-agent]"); if (b) { toggleMenu(null); newSession(b.dataset.agent); } });
+document.addEventListener("click", (e) => { if (!e.target.closest(".menu") && !e.target.closest("#new, #more")) toggleMenu(null); });
 $("sessions").onchange = () => connect($("sessions").value);
 $("del").onclick = async () => {
+  toggleMenu(null);
   if (!session || !confirm("このチャットを削除しますか？")) return;
   await fetch(`api/sessions/${session}`, { method: "DELETE" });
   session = null;
@@ -828,10 +1045,9 @@ $("stop").onclick = () => fetch(`api/sessions/${session}/stop`, { method: "POST"
 
 function renderCtx() {
   const chips = [];
-  for (const p of pins) chips.push(`<span class="chip pinchip"><b data-pin-go="${p.id}">${p.label}</b> <span data-pin-go="${p.id}">${esc(p.name || `${p.lat.toFixed(4)}, ${p.lon.toFixed(4)}`)}</span><button data-unpin="${p.id}" title="外す">✕</button></span>`);
+  for (const p of pins) chips.push(`<span class="chip pinchip"><b data-pin-go="${p.id}">${p.label}</b><span data-pin-go="${p.id}">${esc(p.name || `${p.lat.toFixed(4)}, ${p.lon.toFixed(4)}`)}</span><button data-unpin="${p.id}" title="外す">${icon("x", 2.4).replace('class="i"', 'class="i" style="width:12px;height:12px"')}</button></span>`);
   if (pins.length > 1) chips.push(`<button class="linkish" data-unpin-all>全部外す</button>`);
-  if (!pins.length) chips.push(`<span>「ここ」= 地図の中心 · 長押しか📍でピン</span>`);
-  if (here) chips.push(`<span class="chip">現在地あり</span>`);
+  if (here) chips.push(`<span class="chip" style="padding-right:9px">${icon("locate")}現在地</span>`);
   $("ctx").innerHTML = chips.join("");
 }
 function autosize() { const t = $("input"); t.style.height = "auto"; t.style.height = Math.min(t.scrollHeight, 160) + "px"; }
@@ -849,7 +1065,7 @@ $("form").onsubmit = async (e) => {
   const images = pending.map(({ data, mime }) => ({ data, mime }));
   const r = await fetch(`api/sessions/${session}/messages`, { method: "POST", body: JSON.stringify({ text, context, images }) });
   $("send").disabled = false;
-  if (r.ok) { $("input").value = ""; autosize(); scrollDown(true); pending = []; renderPending(); }
+  if (r.ok) { $("input").value = ""; autosize(); scrollDown(true); pending = []; renderPending(); if (isPhone() && sheet === "peek") setSheet("half"); }
   else { const j = await r.json().catch(() => ({})); alert(`送れませんでした: ${j.error || r.status}`); }
 };
 
@@ -918,8 +1134,67 @@ $("chat").addEventListener("drop", (e) => {
   if (files.length) { e.preventDefault(); files.reduce((p, f) => p.then(() => addFile(f)), Promise.resolve()); }
 });
 
+// ---- panel (wide screens) and bottom sheet (phones) ------------------------------
+const chat = $("chat");
+const phoneQuery = matchMedia("(max-width: 820px)");
+const isPhone = () => phoneQuery.matches;
+let sheet = ["peek", "half", "full"].includes(store.get("mapchat.sheet")) ? store.get("mapchat.sheet") : "half";
+const sheetPx = (k) => ({ peek: 128, half: Math.round(innerHeight * 0.5), full: innerHeight - 56 })[k];
+function setSheet(k) {
+  sheet = k; store.set("mapchat.sheet", k);
+  chat.dataset.sheet = k;
+  if (isPhone()) chat.style.height = `${sheetPx(k)}px`;
+  setTimeout(updatePadding, 300);
+}
+// Keep the camera's centre in the part of the map that is not under the chat.
+function updatePadding() {
+  const open = !document.body.classList.contains("chat-closed");
+  const p = isPhone()
+    ? { top: 10, left: 10, right: 52, bottom: chat.offsetHeight }
+    : { top: 10, bottom: 10, right: 56, left: open ? chat.offsetWidth + 24 : 10 };
+  try { map.setPadding(p); } catch {}
+}
+function layout() {
+  if (isPhone()) { chat.style.height = `${sheetPx(sheet)}px`; chat.dataset.sheet = sheet; }
+  else chat.style.height = "";
+  updatePadding();
+}
+phoneQuery.addEventListener?.("change", layout);
+addEventListener("resize", () => { clearTimeout(layout.t); layout.t = setTimeout(layout, 150); });
+$("collapse").onclick = () => { document.body.classList.add("chat-closed"); store.set("mapchat.closed", "1"); setTimeout(updatePadding, 260); };
+$("open-chat").onclick = () => { document.body.classList.remove("chat-closed"); store.set("mapchat.closed", "0"); setTimeout(updatePadding, 260); };
+if (store.get("mapchat.closed") === "1") document.body.classList.add("chat-closed");
+// Drag the sheet by its handle or header; a tap on the handle steps it up.
+(() => {
+  let y0 = null, h0 = 0, moved = false;
+  const down = (e) => {
+    if (!isPhone() || e.target.closest("button, select, .menu")) return;
+    y0 = e.clientY; h0 = chat.offsetHeight; moved = false;
+    chat.classList.add("dragging"); e.currentTarget.setPointerCapture?.(e.pointerId);
+  };
+  const move = (e) => {
+    if (y0 == null) return;
+    const dy = y0 - e.clientY;
+    if (Math.abs(dy) > 4) moved = true;
+    chat.style.height = `${Math.min(innerHeight - 40, Math.max(96, h0 + dy))}px`;
+  };
+  const up = () => {
+    if (y0 == null) return;
+    y0 = null; chat.classList.remove("dragging");
+    if (!moved) { setSheet(sheet === "peek" ? "half" : sheet === "half" ? "full" : "half"); return; }
+    const h = chat.offsetHeight;
+    const best = ["peek", "half", "full"].reduce((a, k) => Math.abs(sheetPx(k) - h) < Math.abs(sheetPx(a) - h) ? k : a, "half");
+    setSheet(best);
+  };
+  for (const el of [$("grab"), chat.querySelector("header")]) {
+    el.addEventListener("pointerdown", down); el.addEventListener("pointermove", move);
+    el.addEventListener("pointerup", up); el.addEventListener("pointercancel", up);
+  }
+})();
+layout();
+map.on("load", updatePadding);
+
 (async () => {
-  const a = store.get("mapchat.agent"); if (a) $("agent").value = a;
   renderPins();
   renderCtx();
   const list = await refreshSessions();
