@@ -218,6 +218,7 @@ type Leg = {
   cars?: string; // train length, e.g. 8両
   car_for?: Record<string, string>; // cars nearest the stairs / escalator / elevator at `to`
   congestion?: number; // 0 (seats free) .. 3 (very crowded), JR East app forecast
+  stop_count?: number; // stops ridden, when the tool gave a count but not the names
   from: Pt;
   to: Pt;
   depart?: string;
@@ -228,7 +229,18 @@ type Leg = {
   steps?: Step[];
   coords: number[][]; // [lon, lat], GeoJSON order
 };
-type RouteOption = { label?: string; minutes?: number; m?: number; transfers?: number; depart?: string; arrive?: string; fare?: number; legs: Leg[] };
+type RouteOption = {
+  label?: string;
+  minutes?: number;
+  m?: number;
+  transfers?: number;
+  depart?: string;
+  arrive?: string;
+  fare?: number; // IC
+  fare_cash?: number;
+  commuter_pass?: Record<string, number>; // 定期代: one_month / three_months / six_months
+  legs: Leg[];
+};
 
 // Apple directions between two points: up to three routes, each with its polyline ([lon, lat])
 // and the turn-by-turn steps that have an instruction.
@@ -419,6 +431,9 @@ function timeMs(t?: string): number {
 // The core of a Japanese line name, for matching against Transitous: 東京メトロ東西線 → 東西,
 // JR中央線快速 → 中央, 都営大江戸線 → 大江戸.
 function lineCore(name: string): string {
+  // A bus route: the system number in brackets is what matches (都営バス [東４３] → 東43).
+  const bus = name.match(/[\[［(（]([^\]］)）]+)[\]］)）]/);
+  if (bus) return fold(bus[1]).replace(/\s+/g, "");
   return fold(
     name
       .replace(/^(東京メトロ|都営地下鉄|都営|ＪＲ|JR|東急|京王|小田急|西武|東武|京急|京成|相鉄|りんかい線|東京臨海高速鉄道)/, "")
@@ -430,12 +445,20 @@ function lineCore(name: string): string {
 }
 // Case- and accent-insensitive form for matching (Tōzai = Tozai = tozai).
 function fold(x: string): string {
-  return x.normalize("NFD").replace(/[\u0300-\u036f]/g, "").toLowerCase();
+  // NFKC first so full-width digits and letters (東４３) match their ASCII forms.
+  return x.normalize("NFKC").normalize("NFD").replace(/[\u0300-\u036f]/g, "").toLowerCase();
 }
 
 // Borrow a leg's real track geometry, stops and colour from Transitous: plan the same
 // station-to-station trip and take the first transit leg running on the same line.
 type Snap = Pick<Leg, "coords" | "stops" | "color" | "line_en" | "code"> & { from?: Pt; to?: Pt };
+
+// "2番線" / "2" / "Platform 2" → "2": the card adds the word itself.
+function platformOf(v: Json): string | undefined {
+  if (v == null || v === "") return undefined;
+  const x = String(v).normalize("NFKC").replace(/番線|番のりば|のりば|platform|track/gi, "").trim();
+  return x ? x.slice(0, 12) : undefined;
+}
 
 // A line code worth drawing in a badge: short and Latin (E, T, G, JC, JY), not a full name.
 function shortCode(v: Json): string | undefined {
@@ -445,8 +468,18 @@ function shortCode(v: Json): string | undefined {
 
 // Planned at the leg's own time first; a line may not run then (before the first train), so
 // fall back to planning for now.
+// The system number of a bus route: 都営バス [東４３], 都営バス 東43, 東43 → 東43; 都02乙 → 都02乙.
+function busNumber(v?: string): string | undefined {
+  if (!v) return undefined;
+  const x = v.normalize("NFKC");
+  const m = x.match(/[\[(]([^\])]+)[\])]/) ?? x.match(/([\u3040-\u30ff\u4e00-\u9fffA-Za-z]{1,3}\d{1,3}[\u3040-\u30ff\u4e00-\u9fff]?)(?!.*\d)/);
+  return m ? m[1].trim() : undefined;
+}
+
 async function snapLeg(leg: Leg): Promise<Snap | null> {
-  const core = leg.line ? lineCore(leg.line) : "";
+  // Buses match by their system number (東43), whether it came in the line name or as the code.
+  const busNo = leg.mode === "BUS" ? busNumber(leg.line) ?? busNumber(leg.code) : undefined;
+  const core = busNo ? fold(busNo).replace(/\s+/g, "") : leg.line ? lineCore(leg.line) : "";
   if (!core) return null;
   const at = timeMs(leg.depart);
   return (
@@ -572,7 +605,9 @@ async function assembledOption(raw: Json[]): Promise<RouteOption> {
       let from = pt(l.from);
       let to = pt(l.to);
       const stops = (Array.isArray(l.stops) ? l.stops : []).filter(okPoint).map(pt);
-      const mode = String(l.mode ?? "RAIL").toUpperCase();
+      // navi_route says train / bus / bicycle / walk; jre_route and Transitous use GTFS-ish names.
+      const raw = String(l.mode ?? "RAIL").toUpperCase();
+      const mode = ({ TRAIN: "RAIL", BIKE: "BICYCLE", CYCLE: "BICYCLE", CYCLING: "BICYCLE", WALKING: "WALK" } as Record<string, string>)[raw] ?? raw;
       let coords = [from, ...stops, to].map((p) => [p.lon, p.lat]);
       let steps: Step[] | undefined;
       let walkMin: number | undefined;
@@ -581,9 +616,9 @@ async function assembledOption(raw: Json[]): Promise<RouteOption> {
       let snappedStops: Pt[] | undefined;
       let lineEn: string | undefined;
       let snapCode: string | undefined;
-      if (mode === "WALK") {
+      if (mode === "WALK" || mode === "BICYCLE") {
         try {
-          const [w] = await appleDirections(from, to, "walking", false);
+          const [w] = await appleDirections(from, to, mode === "WALK" ? "walking" : "cycling", false);
           coords = w.coords.length ? w.coords : coords;
           steps = w.steps;
           m = w.m;
@@ -592,7 +627,7 @@ async function assembledOption(raw: Json[]): Promise<RouteOption> {
           // keep the straight line
         }
       } else {
-        const snap = await snapLeg({ mode, line: l.line ? String(l.line) : undefined, from, to, depart: l.depart ? String(l.depart) : undefined, coords });
+        const snap = await snapLeg({ mode, line: l.line ? String(l.line) : undefined, code: l.code ? String(l.code) : undefined, from, to, depart: l.depart ? String(l.depart) : undefined, coords });
         if (snap) {
           coords = snap.coords;
           lineEn = snap.line_en;
@@ -609,8 +644,8 @@ async function assembledOption(raw: Json[]): Promise<RouteOption> {
         line_en: lineEn,
         color,
         headsign: l.headsign ? String(l.headsign) : undefined,
-        platform: l.platform ? String(l.platform) : undefined,
-        platform_to: l.platform_to ? String(l.platform_to) : undefined,
+        platform: platformOf(l.platform),
+        platform_to: platformOf(l.platform_to ?? l.arrival_platform),
         code: shortCode(l.code) ?? snapCode,
         exit: l.exit ? String(l.exit).slice(0, 40) : undefined,
         cars: l.cars ? String(l.cars).slice(0, 10) : undefined,
@@ -622,7 +657,8 @@ async function assembledOption(raw: Json[]): Promise<RouteOption> {
                   .map(([k, v]) => [k, String(v).slice(0, 20)]),
               )
             : undefined,
-        congestion: Number.isFinite(Number(l.congestion)) ? Math.max(0, Math.min(3, Math.round(Number(l.congestion)))) : undefined,
+        congestion: l.congestion != null && Number.isFinite(Number(l.congestion)) ? Math.max(0, Math.min(3, Math.round(Number(l.congestion)))) : undefined,
+        stop_count: Number(l.stop_count) > 0 ? Math.round(Number(l.stop_count)) : undefined,
         from,
         to,
         depart: l.depart ? String(l.depart) : undefined,
@@ -640,7 +676,7 @@ async function assembledOption(raw: Json[]): Promise<RouteOption> {
   const iso = (ms: number) => new Date(ms).toISOString();
   for (let k = 0; k < legs.length; k++) {
     const l = legs[k];
-    if (l.mode !== "WALK" || l.minutes == null) continue;
+    if ((l.mode !== "WALK" && l.mode !== "BICYCLE") || l.minutes == null) continue;
     const before = legs[k - 1], after = legs[k + 1];
     if (!Number.isFinite(timeMs(l.depart)) && before && Number.isFinite(timeMs(before.arrive))) l.depart = before.arrive;
     if (!Number.isFinite(timeMs(l.arrive)) && Number.isFinite(timeMs(l.depart))) l.arrive = iso(timeMs(l.depart) + l.minutes * 60000);
@@ -666,7 +702,7 @@ async function assembledOption(raw: Json[]): Promise<RouteOption> {
     depart: startI >= 0 ? legs[startI].depart : first?.depart,
     arrive: Number.isFinite(arriveMs) ? (tail ? new Date(arriveMs).toISOString() : legs[endI].arrive) : last?.arrive,
     minutes: Number.isFinite(span) && span > 0 ? span : mins || undefined,
-    transfers: Math.max(0, legs.filter((l) => l.mode !== "WALK").length - 1),
+    transfers: Math.max(0, legs.filter((l) => l.mode !== "WALK" && l.mode !== "BICYCLE").length - 1),
   };
 }
 
@@ -743,6 +779,7 @@ const UI_TOOLS = [
               cars: { type: "string", description: "train length from jre_route, e.g. 8両" },
               car_for: { type: "object", description: "jre_route car_for as given: cars nearest the stairs / escalator / elevator at `to`" },
               congestion: num,
+              stop_count: { type: "number", description: "number of stops ridden, if the tool gave a count (navi_route stops)" },
               from: point,
               to: point,
               depart: { type: "string", description: "ISO 8601 or HH:MM" },
@@ -754,6 +791,8 @@ const UI_TOOLS = [
           },
         },
         fare: { type: "number", description: "transit: total fare in yen (IC), if the transit tool gave one" },
+        fare_cash: { type: "number", description: "transit: cash fare in yen, if given" },
+        commuter_pass: { type: "object", description: "navi_route commuter_pass as given (one_month / three_months / six_months yen)" },
         fit: { type: "boolean" },
       },
       required: ["title", "mode"],
@@ -906,6 +945,13 @@ async function uiTool(s: Session, name: string, a: Json): Promise<string> {
       if (!legs.length) throw new Error("legs need from/to with lat/lon");
       options = [await assembledOption(legs)];
       if (Number.isFinite(Number(a.fare)) && Number(a.fare) > 0) options[0].fare = Math.round(Number(a.fare));
+      if (Number.isFinite(Number(a.fare_cash)) && Number(a.fare_cash) > 0) options[0].fare_cash = Math.round(Number(a.fare_cash));
+      if (a.commuter_pass && typeof a.commuter_pass === "object") {
+        const cp = Object.fromEntries(
+          ["one_month", "three_months", "six_months"].filter((k) => Number(a.commuter_pass[k]) > 0).map((k) => [k, Math.round(Number(a.commuter_pass[k]))]),
+        );
+        if (Object.keys(cp).length) options[0].commuter_pass = cp;
+      }
     } else {
       const pts: Pt[] = (Array.isArray(a.points) ? a.points : []).filter(okPoint).map(pt);
       if (pts.length < 2) throw new Error("need at least 2 points with lat/lon (or legs for transit)");
@@ -1005,7 +1051,7 @@ async function uiMcp(sessionId: string, msg: Json): Promise<Json> {
 const SYSTEM_PROMPT = `あなたは「地図付きチャット」の裏側で動くエージェントです。ユーザーはこのチャットの横に地図を開いて見ています。
 - 場所・経路を調べるときは maps MCP(と、本人の行動履歴なら dawarich MCP)を使ってください。
 - 回答で触れる場所は、必ず mapui の show_places で地図に出してください。マーカーは番号付きなので、本文では「①」のように番号で参照します。範囲は show_area で描きます。話題が変わったら clear_map で消してから描きます。
-- 経路は必ず地図に描きます。描いた経路はチャットに経路カード(候補・時刻・路線・番線・道順)として出るので、本文で道順を全部書き直さず、選んだ理由と注意点だけを書きます。徒歩・車・自転車は show_route を使います。日本の電車は jre_route で調べ、その経路を legs にして show_route(mode transit)で描きます(線形は自動で実際の線路に合わせ、カードに番線・運賃・号車・混雑・出口まで出せます)。jre_route で引けないとき(バスや海外など)だけ show_transit(Transitous)を使います。番線(発 platform・着 platform_to)、運賃(fare、IC)、jre_route の各区間の platform・arrival_platform(→platform_to)・cars・car_for・congestion は、あるものを全部そのまま legs に写します。電車の経路では、降りる駅(最後の乗車区間の降車駅、必要なら乗換駅も)の出口を station_guide で調べ、目的地に近い出口を legs の exit に入れます。出発地(現在地やピン)から最初の駅まで、最後の駅から目的地までの徒歩も、mode WALK の legs として先頭と末尾に入れます(座標は出発地・目的地そのもの)。
+- 経路は必ず地図に描きます。描いた経路はチャットに経路カード(候補・時刻・路線・番線・道順)として出るので、本文で道順を全部書き直さず、選んだ理由と注意点だけを書きます。徒歩・車・自転車は show_route を使います。日本の電車は jre_route で調べ、その経路を legs にして show_route(mode transit)で描きます(線形は自動で実際の線路に合わせ、カードに番線・運賃・号車・混雑・出口まで出せます)。路線バスやシェアサイクルを使う経路、定期代を知りたいときは navi_route で調べ、同じく legs にして show_route で描きます(navi_route は区間の座標を返さないので、駅やバス停の座標は geocode などで補います。運賃は fare・fare_cash、定期代は commuter_pass、停車駅数は stop_count、番線・混雑もそのまま渡します)。どちらでも引けないとき(海外など)だけ show_transit(Transitous)を使います。シェアサイクルの空きを聞かれたら bike_share で調べ、ポートを show_places で出して note に貸出台数・返却できる空き・報告時刻を書きます。運行情報(rail_status)で遅れや運休があれば本文で必ず触れます。番線(発 platform・着 platform_to)、運賃(fare、IC)、jre_route の各区間の platform・arrival_platform(→platform_to)・cars・car_for・congestion は、あるものを全部そのまま legs に写します。電車の経路では、降りる駅(最後の乗車区間の降車駅、必要なら乗換駅も)の出口を station_guide で調べ、目的地に近い出口を legs の exit に入れます。出発地(現在地やピン)から最初の駅まで、最後の駅から目的地までの徒歩も、mode WALK の legs として先頭と末尾に入れます(座標は出発地・目的地そのもの)。
 - ユーザーが写真を添付したら、写っているもの(看板・店・駅・景色)から場所や答えを読み取ります。[地図] 行に写真の撮影地点があれば手がかりにします。
 - ユーザーのメッセージ冒頭の [地図] 行は、ユーザーが今見ている地図の中心・範囲と、ユーザーが立てたピン(A, B, C… と名前・座標)です。「ピンA」「AとBの間」のようにピンを名指しされたらその座標を使います。「ここ」「この辺」は最後に立てたピン(なければ地図の中心)を指します。より新しい状態が要るときは get_map_view を呼びます。ユーザーのピンは地図に出ているので、show_places で描き直す必要はありません。
 - 答えはユーザーがメッセージを書いた言語で書きます(日本語なら日本語、英語なら英語)。結論から簡潔に書きます。地図に出したものは本文で全部を繰り返さず、要点と番号だけにします。出典(サイト名と日付)を添えます。
@@ -1018,7 +1064,7 @@ const SYSTEM_PROMPT = `あなたは「地図付きチャット」の裏側で動
 const SYSTEM_PROMPT_EN = `You are the agent behind a "map chat". The user has a map open next to this chat.
 - Use the maps MCP for places and routes (and the dawarich MCP for the user's own location history).
 - Put every place you mention on the map with mapui show_places. Markers are numbered, so refer to them as (1), (2) in your answer. Draw areas with show_area. When the topic changes, clear_map first.
-- Always draw routes. A drawn route also appears in the chat as a route card (options, times, lines, platforms, turn-by-turn steps), so do not repeat the directions; say why you chose it and what to watch out for. Use show_route for walking, driving and cycling. For trains in Japan, search with jre_route and pass its route as legs to show_route with mode transit (the track is matched automatically, and the card can show platforms, fare, best cars, crowding and the exit). Use show_transit (Transitous) only when jre_route cannot answer (buses, abroad). Pass the legs with platforms (platform, platform_to), the IC fare (fare) and copy every jre_route leg field it has (platform, arrival_platform as platform_to, cars, car_for, congestion) into the legs unchanged. For the station where the user gets off, look up its exits with station_guide and put the one toward the destination in that leg's exit. Include the walks from the starting point (the user's location or pin) to the first station and from the last station to the destination as WALK legs at both ends, with the real start and end coordinates.
+- Always draw routes. A drawn route also appears in the chat as a route card (options, times, lines, platforms, turn-by-turn steps), so do not repeat the directions; say why you chose it and what to watch out for. Use show_route for walking, driving and cycling. For trains in Japan, search with jre_route and pass its route as legs to show_route with mode transit (the track is matched automatically, and the card can show platforms, fare, best cars, crowding and the exit). For routes with buses or bike share, or when the user wants 定期代 (commuter pass prices), use navi_route and draw it the same way with show_route legs (it returns no leg coordinates, so fill station / stop coordinates with geocode; pass fare, fare_cash, commuter_pass, stop_count, platforms and congestion). Use show_transit (Transitous) only when neither can answer (abroad). For bike share availability use bike_share and show the ports with show_places, putting bikes available, free docks and the report time in note. If rail_status shows delays or suspensions, always mention them. Pass the legs with platforms (platform, platform_to), the IC fare (fare) and copy every jre_route leg field it has (platform, arrival_platform as platform_to, cars, car_for, congestion) into the legs unchanged. For the station where the user gets off, look up its exits with station_guide and put the one toward the destination in that leg's exit. Include the walks from the starting point (the user's location or pin) to the first station and from the last station to the destination as WALK legs at both ends, with the real start and end coordinates.
 - If the user attaches photos, read the place or the answer from what they show (signs, shops, stations, scenery). A photo location in the [地図] line is a hint.
 - The [地図] line at the start of each message is the map the user is looking at: centre, bounds, and the pins they dropped (A, B, C... with names and coordinates). Use a pin's coordinates when the user names it ("pin A", "between A and B"). "Here" means the last pin, or the map centre if there is none. Call get_map_view when you need a fresher state. The user's pins are already on the map; do not redraw them.
 - Answer in the language the user wrote the message in: Japanese if they write in Japanese, English if they write in English. Conclusion first, briefly. In English answers, give Japanese place names in their usual English / romanised form, with the Japanese in brackets when it helps. Do not list everything you drew; give the key points and the numbers. Cite sources (site and date).
