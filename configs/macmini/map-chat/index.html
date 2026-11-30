@@ -146,7 +146,7 @@
   .pthumb img { width: 58px; height: 58px; object-fit: cover; border-radius: 12px; display: block; }
   .pthumb button { position: absolute; top: -6px; right: -6px; width: 20px; height: 20px; border-radius: 50%; background: var(--fg); color: var(--panel);
                    display: grid; place-items: center; font-size: 11px; box-shadow: 0 1px 3px rgba(0,0,0,.3); }
-  .pthumb span { position: absolute; bottom: 2px; left: 2px; font-size: 11px; }
+  .pthumb .gps { position: absolute; bottom: 4px; left: 4px; width: 18px; height: 18px; border-radius: 50%; background: var(--panel); color: var(--accent); display: grid; place-items: center; }
   .thumbs { display: flex; gap: 6px; flex-wrap: wrap; margin-bottom: 6px; }
   .thumbs img { max-width: 160px; max-height: 160px; border-radius: 14px; display: block; }
   .card { border-radius: 14px; margin: 2px 0 12px; padding: 12px 14px 10px; font-size: 13.5px; background: var(--card);
@@ -209,7 +209,7 @@
   .pop { position: fixed; top: 12px; right: 60px; z-index: 6; width: min(290px, calc(100vw - 80px)); max-height: 60dvh; overflow-y: auto;
          background: var(--panel); border-radius: 16px; box-shadow: var(--shadow); padding: 6px; font-size: 13px; }
   .pop-title { font-size: 11.5px; color: var(--muted); padding: 6px 10px 4px; }
-  #layers:empty::after { content: "まだ何も描いていません"; display: block; padding: 6px 10px 10px; color: var(--muted); }
+  #layers:empty::after { content: attr(data-empty); display: block; padding: 6px 10px 10px; color: var(--muted); }
   .bm { display: flex; width: 100%; gap: 10px; align-items: center; padding: 8px 10px; border-radius: 10px; font-size: 14px; text-align: left; }
   .bm span { flex: 1; min-width: 0; line-height: 1.35; }
   .bm:hover { background: var(--hover); }
@@ -275,42 +275,44 @@
 </head>
 <body>
 <div id="map"></div>
-<div id="layers-pop" class="pop" hidden><div class="pop-title">地図に描いたもの</div><div id="layers"></div></div>
-<div id="basemap-pop" class="pop" hidden><div class="pop-title">背景地図</div><div id="basemaps"></div></div>
-<button id="open-chat" class="desk-only" type="button"><svg class="i" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M21 15a2 2 0 0 1-2 2H7l-4 4V5a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2z"/></svg>チャット</button>
-<button id="panel-tab" class="desk-only" type="button" title="パネルを出し入れ ( \ キー)"></button>
+<div id="layers-pop" class="pop" hidden><div class="pop-title" data-i18n="drawn"></div><div id="layers"></div></div>
+<div id="basemap-pop" class="pop" hidden><div class="pop-title" data-i18n="basemap"></div><div id="basemaps"></div></div>
+<button id="open-chat" class="desk-only" type="button"><svg class="i" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M21 15a2 2 0 0 1-2 2H7l-4 4V5a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2z"/></svg><span data-i18n="chat"></span></button>
+<button id="panel-tab" class="desk-only" type="button" data-i18n-title="panelToggle"></button>
 <section id="chat" data-sheet="half">
-  <div id="grab" title="ドラッグで高さを変える"><i></i></div>
+  <div id="grab" data-i18n-title="grab"><i></i></div>
   <header>
     <div class="title-wrap">
-      <div class="title-row"><select id="sessions" aria-label="チャット"></select><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><path d="m6 9 6 6 6-6"/></svg></div>
+      <div class="title-row"><select id="sessions" data-i18n-aria="chats"></select><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><path d="m6 9 6 6 6-6"/></svg></div>
       <div id="agent-chip"></div>
     </div>
-    <button id="new" class="icon" type="button" title="新しいチャット"></button>
-    <button id="more" class="icon" type="button" title="メニュー"></button>
-    <button id="collapse" class="icon desk-only" type="button" title="パネルを閉じる ( \ キー)"></button>
+    <button id="new" class="icon" type="button" data-i18n-title="newChat"></button>
+    <button id="more" class="icon" type="button" data-i18n-title="menu"></button>
+    <button id="collapse" class="icon desk-only" type="button" data-i18n-title="panelClose"></button>
     <div id="new-menu" class="menu" hidden>
-      <div class="mtitle">新しいチャット</div>
-      <button type="button" data-agent="claude:">Claude<small>標準</small></button>
-      <button type="button" data-agent="claude:sonnet">Claude Sonnet<small>速い</small></button>
+      <div class="mtitle" data-i18n="newChat"></div>
+      <button type="button" data-agent="claude:">Claude<small data-i18n="agentStd"></small></button>
+      <button type="button" data-agent="claude:sonnet">Claude Sonnet<small data-i18n="agentFast"></small></button>
       <button type="button" data-agent="codex:">Codex</button>
     </div>
     <div id="more-menu" class="menu" hidden>
-      <button type="button" id="del" class="danger">このチャットを削除</button>
+      <button type="button" id="lang" data-i18n="langSwitch"></button>
+      <hr>
+      <button type="button" id="del" class="danger" data-i18n="deleteChat"></button>
     </div>
   </header>
   <div id="log"></div>
   <div class="composer">
-    <div id="thinking" hidden><span class="spin"></span>考えています…</div>
+    <div id="thinking" hidden><span class="spin"></span><span data-i18n="thinking"></span></div>
     <div id="ctx"></div>
     <div class="inputbox">
       <div id="pending"></div>
       <form id="form">
-        <button id="attach" class="icon" type="button" title="写真を添付"></button>
+        <button id="attach" class="icon" type="button" data-i18n-title="attach"></button>
         <input id="file" type="file" accept="image/*" multiple hidden>
-        <textarea id="input" rows="1" placeholder="地図で調べたいことを入力"></textarea>
-        <button id="send" class="send" type="submit" title="送信"></button>
-        <button id="stop" class="send stop" type="button" title="止める" hidden></button>
+        <textarea id="input" rows="1" data-i18n-ph="placeholder"></textarea>
+        <button id="send" class="send" type="submit" data-i18n-title="send"></button>
+        <button id="stop" class="send stop" type="button" data-i18n-title="stop" hidden></button>
       </form>
     </div>
   </div>
@@ -336,19 +338,80 @@ const ICON_PATHS = {
   search: '<circle cx="11" cy="11" r="7"/><path d="m21 21-4.3-4.3"/>',
   hand: '<path d="M18 11V6a2 2 0 0 0-4 0M14 10V4a2 2 0 0 0-4 0v2M10 10.5V6a2 2 0 0 0-4 0v8"/><path d="M18 8a2 2 0 1 1 4 0v6a8 8 0 0 1-8 8h-2c-2.8 0-4.5-.86-5.99-2.34l-3.6-3.6a2 2 0 0 1 2.83-2.82L7 15"/>',
   locate: '<circle cx="12" cy="12" r="3"/><path d="M12 2v3M12 19v3M2 12h3M19 12h3"/><circle cx="12" cy="12" r="7"/>',
+  route: '<circle cx="6" cy="19" r="3"/><path d="M9 19h8.5a3.5 3.5 0 0 0 0-7h-11a3.5 3.5 0 0 1 0-7H15"/><circle cx="18" cy="5" r="3"/>',
+  circle: '<circle cx="12" cy="12" r="9"/>',
   photo: '<rect x="3" y="3" width="18" height="18" rx="2"/><circle cx="9" cy="9" r="2"/><path d="m21 15-3.1-3.1a2 2 0 0 0-2.8 0L6 21"/>',
 };
 const icon = (name, sw = 2) => `<svg class="i" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="${sw}" stroke-linecap="round" stroke-linejoin="round">${ICON_PATHS[name]}</svg>`;
 $("new").innerHTML = icon("plus"); $("more").innerHTML = icon("more"); $("collapse").innerHTML = icon("chevLeft");
 $("attach").innerHTML = icon("clip"); $("send").innerHTML = icon("up", 2.4); $("stop").innerHTML = icon("stop");
 const esc = (s) => String(s ?? "").replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" })[c]);
-const md = (s) => DOMPurify.sanitize(marked.parse(String(s ?? ""), { breaks: true, gfm: true }), { ADD_ATTR: ["target"] });
+const md = (s) => DOMPurify.sanitize(marked.parse(noEmoji(s), { breaks: true, gfm: true }), { ADD_ATTR: ["target"] });
 const COLORS = ["#2f6fdf", "#e0457b", "#1f9d6b", "#e08a1e", "#8a4fd8", "#0f9bb5", "#c2410c"];
 const ROUTE_COLORS = { walking: "#1f9d6b", driving: "#2f6fdf", cycling: "#e08a1e", transit: "#8a4fd8", line: "#555" };
 const store = { get(k) { try { return localStorage.getItem(k); } catch { return null; } }, set(k, v) { try { localStorage.setItem(k, v); } catch {} } };
 
+// ---- language -------------------------------------------------------------------
+// Japanese or English: the saved choice, else the browser's language. The agent answers in it too.
+const LANG = (() => { const v = store.get("mapchat.lang"); return v === "en" || v === "ja" ? v : /^ja\b/i.test(navigator.language || "") ? "ja" : "en"; })();
+document.documentElement.lang = LANG;
+const STR = {
+  ja: {
+    layersEmpty: "まだ何も描いていません", drawn: "地図に描いたもの", basemap: "背景地図", chat: "チャット", chats: "チャット",
+    panelToggle: "パネルを出し入れ ( \\ キー)", panelClose: "パネルを閉じる ( \\ キー)", grab: "ドラッグで高さを変える",
+    newChat: "新しいチャット", menu: "メニュー", agentStd: "標準", agentFast: "速い", deleteChat: "このチャットを削除", langSwitch: "English",
+    thinking: "考えています…", attach: "写真を添付", placeholder: "地図で調べたいことを入力", send: "送信", stop: "止める",
+    gsi: "国土地理院", t3d: "3D(地形と傾き)", tpin: "ピンを立てる(長押しでも立てられます)",
+    bmSimple: "シンプル", bmSimpleSub: "昼は淡色、夜は暗色", bmOfm: "詳細", bmGsi: "地理院 標準", bmPale: "地理院 淡色", bmPhoto: "航空写真",
+    pin: "ピン{l}", pinMax: "ピンは26本までです", pinNamePh: "名前", askAround: "{p}の周りに何がある？", aroundBtn: "周辺を聞く",
+    routeHere: "ここへの経路", remove: "外す", here: "現在地", mapCenter: "地図の中心", routeAsk: "{from}から「{to}」までの経路を出して",
+    unpinAllQ: "ピンを全部外しますか？", unpinAll: "全部外す", link: "リンク", askAbout: "「{n}」について詳しく教えて", askBtn: "これについて聞く",
+    appleMaps: "Apple マップ", start: "出発", end: "到着", via: "経由", arrAt: "{t}着", depAt: "{t}発", platform: "{p}番線", min: "{n}分",
+    transfers: "乗換{n}回", transfersShort: "乗換{n}", noTransfer: "乗換なし", stepsN: "道順を見る（{n}）", viaRoad: "{l}経由", walk: "徒歩",
+    bound: "{h} 行き", stopsN: "{n}駅", stopsList: "停車駅", openApple: "Apple マップで開く", removedRoute: "（地図から消した経路）",
+    emptyTitle: "地図で何を調べますか？", emptySub: "調べた場所や経路は、そのまま地図に描きます。",
+    tip1: "地図を長押し(PC は右クリック)でピン A, B, C… を立てる", tip2: "「ここ」は最後に立てたピン、なければ地図の中心",
+    tip3: "写真を添付すると、写っている場所も読み取ります", tip4: "右上のボタンで背景地図・3D・描いたものの一覧",
+    more: " ほか", failed: "(失敗 {n})", listSep: "、", photoAlt: "添付写真", running: " ・実行中", confirmDelete: "このチャットを削除しますか？",
+    sendFailed: "送れませんでした: {e}", photoMax: "写真は4枚までです", photoBad: "この画像は読めませんでした", photoGps: "撮影地点あり",
+  },
+  en: {
+    layersEmpty: "Nothing drawn yet", drawn: "On the map", basemap: "Base map", chat: "Chat", chats: "Chats",
+    panelToggle: "Show or hide the panel ( \\ key)", panelClose: "Hide the panel ( \\ key)", grab: "Drag to resize",
+    newChat: "New chat", menu: "Menu", agentStd: "Default", agentFast: "Faster", deleteChat: "Delete this chat", langSwitch: "日本語",
+    thinking: "Thinking…", attach: "Attach photos", placeholder: "Ask about places, routes, the map…", send: "Send", stop: "Stop",
+    gsi: "GSI Japan", t3d: "3D (terrain and tilt)", tpin: "Drop a pin (or long-press the map)",
+    bmSimple: "Simple", bmSimpleSub: "Light by day, dark at night", bmOfm: "Detailed", bmGsi: "GSI Standard", bmPale: "GSI Pale", bmPhoto: "Aerial photo",
+    pin: "Pin {l}", pinMax: "Up to 26 pins", pinNamePh: "Name", askAround: "What is around {p}?", aroundBtn: "Ask about the area",
+    routeHere: "Route here", remove: "Remove", here: "my location", mapCenter: "the map centre", routeAsk: "Show the route from {from} to {to}",
+    unpinAllQ: "Remove all pins?", unpinAll: "Remove all", link: "Link", askAbout: "Tell me more about {n}", askBtn: "Ask about this",
+    appleMaps: "Apple Maps", start: "Start", end: "Arrive", via: "Via", arrAt: "arr {t}", depAt: "dep {t}", platform: "Platform {p}", min: "{n} min",
+    transfers: "{n} transfers", transfers1: "1 transfer", transfersShort: "{n} transfers", noTransfer: "No transfers", stepsN: "Directions ({n})", viaRoad: "via {l}", walk: "Walk",
+    bound: "to {h}", stopsN: "{n} stops", stopsList: "Stops", openApple: "Open in Apple Maps", removedRoute: "(route removed from the map)",
+    emptyTitle: "What do you want to look up?", emptySub: "Places and routes you ask about are drawn on the map.",
+    tip1: "Long-press the map (right-click on a computer) to drop pins A, B, C…", tip2: "\"Here\" means the last pin, or the map centre",
+    tip3: "Attach a photo and the agent reads the place from it", tip4: "The buttons at the top right switch the base map, 3D and the list of drawn items",
+    more: " and more", failed: " ({n} failed)", listSep: ", ", photoAlt: "Attached photo", running: " · running", confirmDelete: "Delete this chat?",
+    sendFailed: "Could not send: {e}", photoMax: "Up to 4 photos", photoBad: "Could not read this image", photoGps: "Has a location",
+  },
+};
+const t = (k, v = {}) => String(STR[LANG][k] ?? STR.ja[k] ?? k).replace(/\{(\w+)\}/g, (_, x) => v[x] ?? "");
+const tTransfers = (n) => n === 1 && LANG === "en" ? t("transfers1") : t("transfers", { n });
+// Place, line and headsign names: the romanised copy on the English page when the server kept one.
+const nm = (p) => (LANG === "en" && p?.name_en) || p?.name || "";
+const lineName = (l) => (LANG === "en" && l?.line_en) || l?.line || "";
+const headsign = (l) => (LANG === "en" && l?.headsign_en) || l?.headsign || "";
+// No emoji anywhere on the page, including in what the agent writes.
+const noEmoji = (x) => String(x ?? "").replace(/\p{Extended_Pictographic}\uFE0F?|\u200D|[\u{1F1E6}-\u{1F1FF}]/gu, "");
+for (const el of document.querySelectorAll("[data-i18n]")) el.textContent = t(el.dataset.i18n);
+for (const el of document.querySelectorAll("[data-i18n-title]")) el.title = t(el.dataset.i18nTitle);
+for (const el of document.querySelectorAll("[data-i18n-aria]")) el.setAttribute("aria-label", t(el.dataset.i18nAria));
+for (const el of document.querySelectorAll("[data-i18n-ph]")) el.placeholder = t(el.dataset.i18nPh);
+$("layers").dataset.empty = t("layersEmpty");
+$("lang").onclick = () => { store.set("mapchat.lang", LANG === "ja" ? "en" : "ja"); location.reload(); };
+
 // ---- map ------------------------------------------------------------------
-const GSI_ATTR = '<a href="https://maps.gsi.go.jp/development/ichiran.html" target="_blank">国土地理院</a>';
+const GSI_ATTR = '<a href="https://maps.gsi.go.jp/development/ichiran.html" target="_blank">' + t("gsi") + '</a>';
 const raster = (tiles, attribution, maxzoom = 18) => ({
   version: 8,
   glyphs: "https://tiles.openfreemap.org/fonts/{fontstack}/{range}.pbf",
@@ -392,10 +455,10 @@ let pinMode = false;
 class ToolControl {
   onAdd() {
     const box = document.createElement("div"); box.className = "maplibregl-ctrl maplibregl-ctrl-group tools";
-    box.innerHTML = `<button type="button" id="tbm" title="背景地図">${icon("layers")}</button>` +
-      `<button type="button" id="tlayers" title="地図に描いたもの">${icon("list")}<span class="badge-n" id="nlayers"></span></button>` +
-      `<button type="button" id="t3d" title="3D(地形と傾き)">${icon("cube")}</button>` +
-      `<button type="button" id="tpin" title="ピンを立てる(長押しでも立てられます)">${icon("pin")}</button>`;
+    box.innerHTML = `<button type="button" id="tbm" title="${t("basemap")}">${icon("layers")}</button>` +
+      `<button type="button" id="tlayers" title="${t("drawn")}">${icon("list")}<span class="badge-n" id="nlayers"></span></button>` +
+      `<button type="button" id="t3d" title="${t("t3d")}">${icon("cube")}</button>` +
+      `<button type="button" id="tpin" title="${t("tpin")}">${icon("pin")}</button>`;
     box.querySelector("#t3d").onclick = () => setEarth3d(!earth3d);
     box.querySelector("#tpin").onclick = () => setPinMode(!pinMode);
     box.querySelector("#tbm").onclick = () => togglePop("basemap-pop");
@@ -447,6 +510,14 @@ async function loadStyle(key) {
   if (simple) src = OFM(darkQuery.matches ? "dark" : "positron");
   if (typeof src !== "string") return src;
   const st = await (await fetch(src)).json();
+  // On the English page, label places with their English / romanised names where OSM has them.
+  if (LANG === "en") {
+    const en = ["coalesce", ["get", "name:en"], ["get", "name_en"], ["get", "name:latin"], ["get", "name"]];
+    for (const l of st.layers) {
+      const tf = l.layout?.["text-field"];
+      if (l.type === "symbol" && tf && /name/.test(JSON.stringify(tf)) && !/housenumber|shield|ref/.test(l.id)) l.layout["text-field"] = en;
+    }
+  }
   if (simple) {
     st.layers = st.layers.filter((l) => !/shield/.test(l.id));
     if (st.sources.openmaptiles) {
@@ -476,8 +547,8 @@ async function setBasemap(key) {
   map.setStyle(st, { diff: false });
 }
 const BASEMAP_LABELS = [
-  ["simple", "シンプル", "昼は淡色、夜は暗色", "#ecebe7"], ["ofm", "詳細", "OpenStreetMap", "#f3e6c8"],
-  ["gsi", "地理院 標準", "国土地理院", "#e9eef0"], ["pale", "地理院 淡色", "国土地理院", "#f4f4f2"], ["photo", "航空写真", "国土地理院", "#5d6b4f"],
+  ["simple", t("bmSimple"), t("bmSimpleSub"), "#ecebe7"], ["ofm", t("bmOfm"), "OpenStreetMap", "#f3e6c8"],
+  ["gsi", t("bmGsi"), t("gsi"), "#e9eef0"], ["pale", t("bmPale"), t("gsi"), "#f4f4f2"], ["photo", t("bmPhoto"), t("gsi"), "#5d6b4f"],
 ];
 function renderBasemaps() {
   $("basemaps").innerHTML = BASEMAP_LABELS.map(([k, name, sub, c]) =>
@@ -509,11 +580,11 @@ map.on("moveend", () => {
 let pins = (() => { try { return JSON.parse(store.get("mapchat.pins") || "[]").filter((p) => Number.isFinite(p.lat)); } catch { return []; } })();
 const pinMarkers = new Map();
 const LABELS = "ABCDEFGHIJKLMNOPQRSTUVWXYZ";
-const pinTitle = (p) => `ピン${p.label}${p.name ? `(${p.name})` : ""}`;
+const pinTitle = (p) => `${t("pin", { l: p.label })}${p.name ? ` (${p.name})` : ""}`;
 function addPin(lat, lon) {
   const used = new Set(pins.map((p) => p.label));
   const label = [...LABELS].find((c) => !used.has(c));
-  if (!label) { alert("ピンは26本までです"); return; }
+  if (!label) { alert(t("pinMax")); return; }
   const p = { id: Math.random().toString(36).slice(2, 10), label, name: "", lat, lon };
   pins.push(p); savePins(); renderPins(); nameFromAddress(p);
 }
@@ -527,10 +598,10 @@ async function nameFromAddress(p) {
 function savePins() { store.set("mapchat.pins", JSON.stringify(pins)); renderCtx(); if (session) postView(); }
 function removePin(id) { pins = pins.filter((p) => p.id !== id); savePins(); renderPins(); }
 function pinPopupHtml(p) {
-  return `<b>ピン${p.label}</b><input class="pin-name" data-pin-name="${p.id}" value="${esc(p.name)}" placeholder="名前">` +
+  return `<b>${t("pin", { l: p.label })}</b><input class="pin-name" data-pin-name="${p.id}" value="${esc(p.name)}" placeholder="${t("pinNamePh")}">` +
     `<div class="coord">${p.address ? esc(p.address) + "<br>" : ""}${p.lat.toFixed(5)}, ${p.lon.toFixed(5)}</div>` +
-    `<div class="acts"><button data-ask="${esc(`${pinTitle(p)}の周りに何がある？`)}">周辺を聞く</button>` +
-    `<button data-route-to="${esc(pinTitle(p))}">ここへの経路</button><button data-unpin="${p.id}">外す</button></div>`;
+    `<div class="acts"><button data-ask="${esc(t("askAround", { p: pinTitle(p) }))}">${t("aroundBtn")}</button>` +
+    `<button data-route-to="${esc(pinTitle(p))}">${t("routeHere")}</button><button data-unpin="${p.id}">${t("remove")}</button></div>`;
 }
 function renderPins() {
   for (const [id, m] of pinMarkers) if (!pins.some((p) => p.id === id)) { m.remove(); pinMarkers.delete(id); }
@@ -579,12 +650,12 @@ document.addEventListener("click", (e) => {
   const to = e.target.closest("[data-route-to]");
   if (to) {
     const last = pins[pins.length - 1];
-    const from = here ? "現在地" : last && pinTitle(last) !== to.dataset.routeTo ? pinTitle(last) : "地図の中心";
-    $("input").value = `${from}から「${to.dataset.routeTo}」までの経路を出して`; $("input").focus(); autosize(); return;
+    const from = here ? t("here") : last && pinTitle(last) !== to.dataset.routeTo ? pinTitle(last) : t("mapCenter");
+    $("input").value = t("routeAsk", { from, to: to.dataset.routeTo }); $("input").focus(); autosize(); return;
   }
   const un = e.target.closest("[data-unpin]");
   if (un) { removePin(un.dataset.unpin); return; }
-  if (e.target.closest("[data-unpin-all]")) { if (confirm("ピンを全部外しますか？")) { pins = []; savePins(); renderPins(); } return; }
+  if (e.target.closest("[data-unpin-all]")) { if (confirm(t("unpinAllQ"))) { pins = []; savePins(); renderPins(); } return; }
   const go = e.target.closest("[data-pin-go]");
   if (go) { const p = pins.find((x) => x.id === go.dataset.pinGo); if (p) { map.flyTo({ center: [p.lon, p.lat], zoom: Math.max(map.getZoom(), 15) }); pinMarkers.get(p.id)?.togglePopup(); } }
 });
@@ -614,9 +685,13 @@ function circle(lat, lon, r) {
   for (let i = 0; i <= n; i++) { const a = (i / n) * 2 * Math.PI; pts.push([lon + dLon * Math.cos(a), lat + dLat * Math.sin(a)]); }
   return { type: "Feature", geometry: { type: "Polygon", coordinates: [pts] }, properties: {} };
 }
-const MODE_LABEL = { WALK: "徒歩", walking: "徒歩", driving: "車", cycling: "自転車", BUS: "バス", COACH: "バス", SUBWAY: "地下鉄", METRO: "地下鉄",
+const MODE_EN = { WALK: "Walk", walking: "Walk", driving: "Car", cycling: "Bike", BUS: "Bus", COACH: "Coach", SUBWAY: "Subway", METRO: "Subway",
+  RAIL: "Train", REGIONAL_RAIL: "Train", REGIONAL_FAST_RAIL: "Rapid", SUBURBAN: "Train", HIGHSPEED_RAIL: "Shinkansen", LONG_DISTANCE: "Limited express", NIGHT_RAIL: "Night train",
+  TRAM: "Tram", FERRY: "Ferry", AIRPLANE: "Flight", FUNICULAR: "Cable car", AERIAL_LIFT: "Ropeway", line: "Straight line", transit: "Train" };
+const MODE_JA = { WALK: "徒歩", walking: "徒歩", driving: "車", cycling: "自転車", BUS: "バス", COACH: "バス", SUBWAY: "地下鉄", METRO: "地下鉄",
   RAIL: "電車", REGIONAL_RAIL: "電車", REGIONAL_FAST_RAIL: "快速", SUBURBAN: "電車", HIGHSPEED_RAIL: "新幹線", LONG_DISTANCE: "特急", NIGHT_RAIL: "夜行",
   TRAM: "路面電車", FERRY: "フェリー", AIRPLANE: "飛行機", FUNICULAR: "ケーブルカー", AERIAL_LIFT: "ロープウェイ", line: "直線", transit: "電車" };
+const MODE_LABEL = LANG === "en" ? MODE_EN : MODE_JA;
 const isWalk = (m) => m === "WALK" || m === "walking";
 const isRoad = (m) => m === "walking" || m === "driving" || m === "cycling";
 const hhmm = (t) => { if (!t) return ""; const d = new Date(t); return isNaN(d) ? String(t) : d.toLocaleTimeString("ja-JP", { timeZone: "Asia/Tokyo", hour: "2-digit", minute: "2-digit" }); };
@@ -632,12 +707,12 @@ const selectedOf = (layer) => { const o = routeOptions(layer); return Math.min(M
 function legColor(leg, layer) { return leg.color || (isWalk(leg.mode) ? ROUTE_COLORS.walking : ROUTE_COLORS[leg.mode] || ROUTE_COLORS[layer.data.mode] || ROUTE_COLORS.transit); }
 
 function popupHtml(p) {
-  const link = p.url ? `<div><a href="${esc(p.url)}" target="_blank" rel="noopener">リンク</a></div>` : "";
+  const link = p.url ? `<div><a href="${esc(p.url)}" target="_blank" rel="noopener">${t("link")}</a></div>` : "";
   const apple = `https://maps.apple.com/?ll=${p.lat},${p.lon}&q=${encodeURIComponent(p.name || "")}`;
   return `<b>${p.n ? p.n + ". " : ""}${esc(p.name)}</b>${p.note ? `<div>${esc(p.note)}</div>` : ""}${link}` +
-    `<div class="acts"><button data-ask="${esc(`「${p.name}」について詳しく教えて`)}">これについて聞く</button>` +
-    `<button data-route-to="${esc(p.name)}">ここへの経路</button>` +
-    `<a href="${apple}" target="_blank" rel="noopener"><button type="button">Apple マップ</button></a></div>`;
+    `<div class="acts"><button data-ask="${esc(t("askAbout", { n: p.name }))}">${t("askBtn")}</button>` +
+    `<button data-route-to="${esc(p.name)}">${t("routeHere")}</button>` +
+    `<a href="${apple}" target="_blank" rel="noopener"><button type="button">${t("appleMaps")}</button></a></div>`;
 }
 function placeMarker(p, color, label) {
   const el = document.createElement("div"); el.className = "pm-root";
@@ -668,16 +743,16 @@ function drawMarkers(layer, idx) {
       seen.push(p);
       const prev = legs[i - 1];
       const time = !isWalk(leg.mode) && leg.depart ? hhmm(leg.depart) : prev?.arrive ? hhmm(prev.arrive) : "";
-      const name = p.name || (i === 0 ? "出発" : "");
-      const when = [prev?.arrive ? `${hhmm(prev.arrive)}着` : "", leg.depart && !isWalk(leg.mode) ? `${hhmm(leg.depart)}発` : ""].filter(Boolean).join(" / ");
+      const name = nm(p) || (i === 0 ? t("start") : "");
+      const when = [prev?.arrive ? t("arrAt", { t: hhmm(prev.arrive) }) : "", leg.depart && !isWalk(leg.mode) ? t("depAt", { t: hhmm(leg.depart) }) : ""].filter(Boolean).join(" / ");
       const tag = name ? `${esc(name)}${time ? ` <small>${esc(time)}</small>` : ""}` : "";
       list.push(stopMarker(p, legColor(leg, layer), i === 0 ? "start" : "mid", tag,
-        `<b>${esc(name || "経由")}</b>${esc(when)}${leg.platform ? `<div>${esc(leg.platform)}番線</div>` : ""}`));
+        `<b>${esc(name || t("via"))}</b>${esc(when)}${leg.platform ? `<div>${esc(t("platform", { p: leg.platform }))}</div>` : ""}`));
     });
     const last = legs[legs.length - 1];
     if (last?.to && Number.isFinite(last.to.lat)) {
-      const name = last.to.name || "到着", time = last.arrive ? hhmm(last.arrive) : "";
-      list.push(stopMarker(last.to, legColor(last, layer), "end", `${esc(name)}${time ? ` <small>${esc(time)}</small>` : ""}`, `<b>${esc(name)}</b>${time ? esc(time + "着") : ""}`));
+      const name = nm(last.to) || t("end"), time = last.arrive ? hhmm(last.arrive) : "";
+      list.push(stopMarker(last.to, legColor(last, layer), "end", `${esc(name)}${time ? ` <small>${esc(time)}</small>` : ""}`, `<b>${esc(name)}</b>${time ? esc(t("arrAt", { t: time })) : ""}`));
     }
   }
   markers.set(layer.id, list);
@@ -743,8 +818,8 @@ function fitTo(layer) {
   fitBounds(Array.isArray(layer) ? layer.reduce((acc, l) => { const lb = layerBounds(l); if (!lb.isEmpty()) acc.extend(lb); return acc; }, new maplibregl.LngLatBounds()) : layerBounds(layer));
 }
 function optSummary(o) {
-  return [o.depart ? `${hhmm(o.depart)}→${hhmm(o.arrive)}` : "", o.minutes != null ? `${o.minutes}分` : "", fmtM(o.m),
-    o.transfers != null && (o.legs || []).some((l) => !isWalk(l.mode) && !isRoad(l.mode)) ? (o.transfers ? `乗換${o.transfers}回` : "乗換なし") : ""].filter(Boolean).join(" · ");
+  return [o.depart ? `${hhmm(o.depart)}→${hhmm(o.arrive)}` : "", o.minutes != null ? t("min", { n: o.minutes }) : "", fmtM(o.m),
+    o.transfers != null && (o.legs || []).some((l) => !isWalk(l.mode) && !isRoad(l.mode)) ? (o.transfers ? tTransfers(o.transfers) : t("noTransfer")) : ""].filter(Boolean).join(" · ");
 }
 function renderLayers() {
   layers.forEach((l, i) => drawMarkers(l, i));
@@ -753,10 +828,10 @@ function renderLayers() {
   if ($("nlayers")) $("nlayers").textContent = layers.length || "";
   $("layers").innerHTML = layers.map((l, i) => {
     const sw = l.type === "route" ? legColor(routeOptions(l)[selectedOf(l)].legs?.[0] || {}, l) : layerColor(i);
-    const icon = { places: "📍", route: "〰", area: "◯" }[l.type];
+    const ic = icon({ places: "pin", route: "route", area: "circle" }[l.type]).replace('class="i"', 'class="i" style="width:15px;height:15px;color:var(--muted)"');
     const sub = l.type === "route" ? optSummary(routeOptions(l)[selectedOf(l)]) : "";
     return `<div class="row" data-id="${l.id}"><input type="checkbox" ${hidden.has(l.id) ? "" : "checked"} style="accent-color:${sw}">` +
-      `<span title="${esc(l.title)}">${icon} ${esc(l.title)}${sub ? ` <small>${esc(sub)}</small>` : ""}</span><button title="消す">✕</button></div>`;
+      `${ic}<span title="${esc(l.title)}">${esc(l.title)}${sub ? ` <small>${esc(sub)}</small>` : ""}</span><button title="${t("remove")}">${icon("x", 2.4).replace('class="i"', 'class="i" style="width:14px;height:14px"')}</button></div>`;
   }).join("");
   renderCards();
 }
@@ -781,7 +856,7 @@ function appleDirectionsUrl(layer, o) {
 }
 function stepsHtml(leg, li) {
   if (!(leg.steps || []).length) return "";
-  return `<details class="steps"><summary>道順を見る（${leg.steps.length}）</summary><ol>${leg.steps.map((st, si) =>
+  return `<details class="steps"><summary>${t("stepsN", { n: leg.steps.length })}</summary><ol>${leg.steps.map((st, si) =>
     `<li data-step="${li}:${si}"><span>${esc(st.text)}</span>${st.m ? `<small>${fmtM(st.m)}</small>` : ""}</li>`).join("")}</ol></details>`;
 }
 function tlStation(li, time, name, extra, color, kind) {
@@ -794,54 +869,54 @@ function tlSeg(li, color, walk, body) {
 function cardHtml(layer) {
   const opts = routeOptions(layer), sel = selectedOf(layer), o = opts[sel], legs = o.legs || [];
   const transit = !legs.every((l) => isRoad(l.mode) || l.mode === "line");
-  const big = o.depart ? `${hhmm(o.depart)}<span class="arrow">→</span>${hhmm(o.arrive)}` : o.minutes != null ? `${o.minutes}<small>分</small>` : "";
-  const sub = [o.depart && o.minutes != null ? `${o.minutes}分` : "", fmtM(o.m),
-    transit ? (o.transfers ? `乗換${o.transfers}回` : o.transfers === 0 ? "乗換なし" : "") : MODE_LABEL[layer.data.mode] || ""].filter(Boolean).join(" · ");
+  const big = o.depart ? `${hhmm(o.depart)}<span class="arrow">→</span>${hhmm(o.arrive)}` : o.minutes != null ? esc(t("min", { n: o.minutes })) : "";
+  const sub = [o.depart && o.minutes != null ? t("min", { n: o.minutes }) : "", fmtM(o.m),
+    transit ? (o.transfers ? tTransfers(o.transfers) : o.transfers === 0 ? t("noTransfer") : "") : MODE_LABEL[layer.data.mode] || ""].filter(Boolean).join(" · ");
   const tabs = opts.length > 1 ? `<div class="tabs">${opts.map((x, i) =>
-    `<button type="button" data-opt="${i}" class="${i === sel ? "on" : ""}"><b>${x.minutes != null ? x.minutes + "分" : "?"}</b>` +
-    `<span>${esc([x.depart ? hhmm(x.depart) + "発" : x.label || "", x.transfers ? "乗換" + x.transfers : transit ? "乗換なし" : ""].filter(Boolean).join(" · "))}</span></button>`).join("")}</div>` : "";
+    `<button type="button" data-opt="${i}" class="${i === sel ? "on" : ""}"><b>${x.minutes != null ? esc(t("min", { n: x.minutes })) : "?"}</b>` +
+    `<span>${esc([x.depart ? t("depAt", { t: hhmm(x.depart) }) : x.label || "", x.transfers ? tTransfers(x.transfers) : transit ? t("noTransfer") : ""].filter(Boolean).join(" · "))}</span></button>`).join("")}</div>` : "";
   let rows = "";
   if (!transit) {
     legs.forEach((l, li) => {
       const c = legColor(l, layer);
-      rows += tlStation(li, "", l.from?.name || (li === 0 ? "出発" : "経由"), "", c, li === 0 ? "end" : "");
-      rows += tlSeg(li, c, false, `<div class="meta">${esc([MODE_LABEL[l.mode] || l.mode, l.minutes != null ? l.minutes + "分" : "", fmtM(l.m), l.line ? `${l.line}経由` : ""].filter(Boolean).join(" · "))}</div>${stepsHtml(l, li)}`);
+      rows += tlStation(li, "", nm(l.from) || (li === 0 ? t("start") : t("via")), "", c, li === 0 ? "end" : "");
+      rows += tlSeg(li, c, false, `<div class="meta">${esc([MODE_LABEL[l.mode] || l.mode, l.minutes != null ? t("min", { n: l.minutes }) : "", fmtM(l.m), l.line ? t("viaRoad", { l: l.line }) : ""].filter(Boolean).join(" · "))}</div>${stepsHtml(l, li)}`);
     });
     const last = legs[legs.length - 1];
-    if (last) rows += tlStation(legs.length - 1, "", last.to?.name || "到着", "", legColor(last, layer), "end");
+    if (last) rows += tlStation(legs.length - 1, "", nm(last.to) || t("end"), "", legColor(last, layer), "end");
   } else {
     legs.forEach((l, li) => {
       const prev = legs[li - 1], c = legColor(l, layer);
       if (isWalk(l.mode) && prev && !isWalk(prev.mode)) {
-        rows += tlStation(li, hhmm(prev.arrive), l.from?.name || prev.to?.name || "", "", legColor(prev, layer), "");
+        rows += tlStation(li, hhmm(prev.arrive), nm(l.from) || nm(prev.to) || "", "", legColor(prev, layer), "");
       } else {
-        const arr = prev?.arrive && hhmm(prev.arrive) !== hhmm(l.depart) ? `<small class="arr">${hhmm(prev.arrive)}着</small>` : "";
-        const pf = l.platform && !isWalk(l.mode) ? `<span class="pf">${esc(l.platform)}番線</span>` : "";
-        rows += tlStation(li, hhmm(l.depart), l.from?.name || (li === 0 ? "出発" : ""), arr + pf, isWalk(l.mode) && prev ? legColor(prev, layer) : c, li === 0 ? "end" : "");
+        const arr = prev?.arrive && hhmm(prev.arrive) !== hhmm(l.depart) ? `<small class="arr">${esc(t("arrAt", { t: hhmm(prev.arrive) }))}</small>` : "";
+        const pf = l.platform && !isWalk(l.mode) ? `<span class="pf">${esc(t("platform", { p: l.platform }))}</span>` : "";
+        rows += tlStation(li, hhmm(l.depart), nm(l.from) || (li === 0 ? t("start") : ""), arr + pf, isWalk(l.mode) && prev ? legColor(prev, layer) : c, li === 0 ? "end" : "");
       }
       if (isWalk(l.mode)) {
-        rows += tlSeg(li, c, true, `<div class="meta">徒歩 ${esc([l.minutes != null ? l.minutes + "分" : "", fmtM(l.m)].filter(Boolean).join(" · "))}</div>${stepsHtml(l, li)}`);
+        rows += tlSeg(li, c, true, `<div class="meta">${esc([t("walk"), l.minutes != null ? t("min", { n: l.minutes }) : "", fmtM(l.m)].filter(Boolean).join(" · "))}</div>${stepsHtml(l, li)}`);
       } else {
         const stops = (l.stops || []).filter((x) => x.name);
         rows += tlSeg(li, c, false,
-          `<div class="ride"><span class="badge" style="--lc:${c}">${esc(l.line || MODE_LABEL[l.mode] || l.mode)}</span>${l.headsign ? `<span class="hs">${esc(l.headsign)} 行き</span>` : ""}</div>` +
-          `<div class="meta">${esc([MODE_LABEL[l.mode] || "", l.minutes != null ? l.minutes + "分" : "", stops.length ? `${stops.length}駅` : ""].filter(Boolean).join(" · "))}</div>` +
-          (stops.length ? `<details class="steps"><summary>停車駅</summary><div class="stops">${stops.map((x) => esc(x.name)).join("<span>·</span>")}</div></details>` : ""));
+          `<div class="ride"><span class="badge" style="--lc:${c}">${esc(lineName(l) || MODE_LABEL[l.mode] || l.mode)}</span>${headsign(l) ? `<span class="hs">${esc(t("bound", { h: headsign(l) }))}</span>` : ""}</div>` +
+          `<div class="meta">${esc([MODE_LABEL[l.mode] || "", l.minutes != null ? t("min", { n: l.minutes }) : "", stops.length ? t("stopsN", { n: stops.length }) : ""].filter(Boolean).join(" · "))}</div>` +
+          (stops.length ? `<details class="steps"><summary>${t("stopsList")}</summary><div class="stops">${stops.map((x) => esc(nm(x))).join("<span>·</span>")}</div></details>` : ""));
       }
     });
     const last = legs[legs.length - 1];
-    if (last) rows += tlStation(legs.length - 1, hhmm(last.arrive), last.to?.name || "到着", "", legColor(last, layer), "end");
+    if (last) rows += tlStation(legs.length - 1, hhmm(last.arrive), nm(last.to) || t("end"), "", legColor(last, layer), "end");
   }
   const apple = appleDirectionsUrl(layer, o);
   return `<div class="card-head"><div class="card-title">${esc(layer.title)}</div><div class="card-big">${big}</div>${sub ? `<div class="card-sub">${esc(sub)}</div>` : ""}</div>` +
     `${tabs}<div class="timeline">${rows}</div>` +
-    (apple ? `<div class="card-foot"><a href="${apple}" target="_blank" rel="noopener">Apple マップで開く ↗</a></div>` : "");
+    (apple ? `<div class="card-foot"><a href="${apple}" target="_blank" rel="noopener">${t("openApple")} ↗</a></div>` : "");
 }
 function renderCards() {
   log.querySelectorAll(".card[data-layer]").forEach((el) => {
     const layer = layers.find((l) => l.id === el.dataset.layer);
     const open = [...el.querySelectorAll("details[open]")].map((d) => d.closest("[data-leg]")?.dataset.leg);
-    el.innerHTML = layer ? cardHtml(layer) : `<div class="card-head"><span>（地図から消した経路）</span></div>`;
+    el.innerHTML = layer ? cardHtml(layer) : `<div class="card-head"><span>${t("removedRoute")}</span></div>`;
     el.classList.toggle("gone", !layer);
     el.querySelectorAll("details").forEach((d) => { if (open.includes(d.closest("[data-leg]")?.dataset.leg)) d.open = true; });
   });
@@ -874,7 +949,12 @@ let fittedFor = null;
 let session = null, es = null, isRunning = false, partialEl = null, partialText = "";
 const log = $("log");
 
-const EXAMPLES = [
+const EXAMPLES = LANG === "en" ? [
+  "Three cafes near Kiyosumi-shirakawa Station that are open now",
+  "A station that is easy to meet at between pin A and pin B?",
+  "Monzen-nakacho to Shinjuku with the fewest transfers",
+  "Show the places I went last week on the map",
+] : [
   "清澄白河駅の近くで今から入れるカフェを3つ",
   "ピンAとピンBの中間あたりで集まりやすい駅は？",
   "門前仲町から新宿まで、乗り換えが少ない行き方",
@@ -882,12 +962,10 @@ const EXAMPLES = [
 ];
 function renderEmpty() {
   if (log.children.length) return;
-  log.innerHTML = `<div class="empty"><h2>地図で何を調べますか？</h2><p>調べた場所や経路は、そのまま地図に描きます。</p>` +
+  log.innerHTML = `<div class="empty"><h2>${t("emptyTitle")}</h2><p>${t("emptySub")}</p>` +
     `<div class="sugg">${EXAMPLES.map((x) => `<button type="button" data-ask="${esc(x)}">${icon("search")}<span>${esc(x)}</span></button>`).join("")}</div>` +
-    `<div class="tips"><div>${icon("hand")}地図を長押し(PC は右クリック)でピン A, B, C… を立てる</div>` +
-    `<div>${icon("pin")}「ここ」は最後に立てたピン、なければ地図の中心</div>` +
-    `<div>${icon("photo")}写真を添付すると、写っている場所も読み取ります</div>` +
-    `<div>${icon("cube")}右上のボタンで背景地図・3D・描いたものの一覧</div></div></div>`;
+    `<div class="tips"><div>${icon("hand")}${esc(t("tip1"))}</div><div>${icon("pin")}${esc(t("tip2"))}</div>` +
+    `<div>${icon("photo")}${esc(t("tip3"))}</div><div>${icon("cube")}${esc(t("tip4"))}</div></div></div>`;
 }
 function scrollDown(force) {
   const near = log.scrollHeight - log.scrollTop - log.clientHeight < 120;
@@ -903,7 +981,17 @@ const TOOL_JA = {
   focus_map: "地図を移動", clear_map: "地図を消去", get_map_view: "地図の状態を確認",
   get_timeline: "行動履歴を確認", get_latest_location: "最新の位置を確認", search_visits: "訪問履歴を検索",
 };
-const toolLabel = (name) => { const k = String(name).split("__").pop(); return TOOL_JA[k] || k; };
+const TOOL_EN = {
+  geocode: "Finding the place", reverse_geocode: "Looking up the address", nearby_places: "Searching nearby places", apple_search: "Searching Apple Maps",
+  apple_route: "Working out the route", map_image: "Making a map image", transit_route: "Searching transit", transit_route_jp: "Searching transit", jre_route: "Searching JR routes",
+  station_departures: "Checking departures", rail_status: "Checking service status", station_guide: "Checking the station guide", nearby_stations: "Finding nearby stations",
+  reachable_stations: "Finding reachable stations", osm_features: "Searching OpenStreetMap", elevation: "Checking elevation", web_search: "Searching the web",
+  WebSearch: "Searching the web", WebFetch: "Reading a page", hotpepper: "Checking shop details", weather: "Checking the weather",
+  show_places: "Showing places on the map", show_route: "Drawing the route", show_transit: "Drawing the route", show_area: "Drawing an area",
+  focus_map: "Moving the map", clear_map: "Clearing the map", get_map_view: "Reading the map view",
+  get_timeline: "Checking location history", get_latest_location: "Checking the latest location", search_visits: "Searching past visits",
+};
+const toolLabel = (name) => { const k = String(name).split("__").pop(); return (LANG === "en" ? TOOL_EN : TOOL_JA)[k] || k; };
 function toolArg(input) {
   const a = input || {};
   const nm = (p) => p && (p.name || (Number.isFinite(p.lat) ? `${(+p.lat).toFixed(3)},${(+p.lon).toFixed(3)}` : ""));
@@ -929,7 +1017,7 @@ function updateActivity(g) {
   if (running.length && isRunning) head = `<span class="spin"></span><span class="txt">${esc(running[running.length - 1].dataset.label)}…</span>`;
   else {
     const labels = [...new Set(items.map((x) => x.dataset.label))];
-    head = `${icon("check", 2.4)}<span class="txt">${esc(labels.slice(0, 3).join("、"))}${labels.length > 3 ? " ほか" : ""}${errs ? `(失敗 ${errs})` : ""}</span>`;
+    head = `${icon("check", 2.4)}<span class="txt">${esc(labels.slice(0, 3).join(t("listSep")))}${labels.length > 3 ? t("more") : ""}${errs ? esc(t("failed", { n: errs })) : ""}</span>`;
   }
   g.querySelector(":scope > summary").innerHTML = head + `<svg class="i chev" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round">${ICON_PATHS.chevDown}</svg>`;
 }
@@ -940,13 +1028,13 @@ function addItem(it) {
     el = document.createElement("div"); el.className = "msg user"; el.textContent = it.text;
     if ((it.images || []).length) {
       const strip = document.createElement("div"); strip.className = "thumbs";
-      strip.innerHTML = it.images.map((id) => `<a href="api/images/${encodeURIComponent(id)}" target="_blank" rel="noopener"><img src="api/images/${encodeURIComponent(id)}" alt="添付写真" loading="lazy"></a>`).join("");
+      strip.innerHTML = it.images.map((id) => `<a href="api/images/${encodeURIComponent(id)}" target="_blank" rel="noopener"><img src="api/images/${encodeURIComponent(id)}" alt="${t("photoAlt")}" loading="lazy"></a>`).join("");
       el.prepend(strip);
     }
   } else if (it.kind === "card") {
     el = document.createElement("div"); el.className = "card"; el.dataset.layer = it.layer;
     const layer = layers.find((l) => l.id === it.layer);
-    el.innerHTML = layer ? cardHtml(layer) : `<div class="card-head"><span>（地図から消した経路）</span></div>`;
+    el.innerHTML = layer ? cardHtml(layer) : `<div class="card-head"><span>${t("removedRoute")}</span></div>`;
   }
   else if (it.kind === "assistant") {
     if (partialEl) { partialEl.remove(); partialEl = null; partialText = ""; }
@@ -1024,7 +1112,7 @@ function onDelta(t) {
 
 async function refreshSessions() {
   const list = await (await fetch("api/sessions")).json();
-  $("sessions").innerHTML = list.map((s) => `<option value="${s.id}">${esc(s.title)}${s.running && s.id !== session ? " ・実行中" : ""}</option>`).join("");
+  $("sessions").innerHTML = list.map((s) => `<option value="${s.id}">${esc(s.title === "新しいチャット" ? t("newChat") : s.title)}${s.running && s.id !== session ? t("running") : ""}</option>`).join("");
   if (session) $("sessions").value = session;
   return list;
 }
@@ -1044,7 +1132,7 @@ document.addEventListener("click", (e) => { if (!e.target.closest(".menu") && !e
 $("sessions").onchange = () => connect($("sessions").value);
 $("del").onclick = async () => {
   toggleMenu(null);
-  if (!session || !confirm("このチャットを削除しますか？")) return;
+  if (!session || !confirm(t("confirmDelete"))) return;
   await fetch(`api/sessions/${session}`, { method: "DELETE" });
   session = null;
   const list = await refreshSessions();
@@ -1054,9 +1142,9 @@ $("stop").onclick = () => fetch(`api/sessions/${session}/stop`, { method: "POST"
 
 function renderCtx() {
   const chips = [];
-  for (const p of pins) chips.push(`<span class="chip pinchip"><b data-pin-go="${p.id}">${p.label}</b><span data-pin-go="${p.id}">${esc(p.name || `${p.lat.toFixed(4)}, ${p.lon.toFixed(4)}`)}</span><button data-unpin="${p.id}" title="外す">${icon("x", 2.4).replace('class="i"', 'class="i" style="width:12px;height:12px"')}</button></span>`);
-  if (pins.length > 1) chips.push(`<button class="linkish" data-unpin-all>全部外す</button>`);
-  if (here) chips.push(`<span class="chip" style="padding-right:9px">${icon("locate")}現在地</span>`);
+  for (const p of pins) chips.push(`<span class="chip pinchip"><b data-pin-go="${p.id}">${p.label}</b><span data-pin-go="${p.id}">${esc(p.name || `${p.lat.toFixed(4)}, ${p.lon.toFixed(4)}`)}</span><button data-unpin="${p.id}" title="${t("remove")}">${icon("x", 2.4).replace('class="i"', 'class="i" style="width:12px;height:12px"')}</button></span>`);
+  if (pins.length > 1) chips.push(`<button class="linkish" data-unpin-all>${t("unpinAll")}</button>`);
+  if (here) chips.push(`<span class="chip" style="padding-right:9px">${icon("locate")}${t("here")}</span>`);
   $("ctx").innerHTML = chips.join("");
 }
 function autosize() { const t = $("input"); t.style.height = "auto"; t.style.height = Math.min(t.scrollHeight, 160) + "px"; }
@@ -1072,10 +1160,10 @@ $("form").onsubmit = async (e) => {
   $("send").disabled = true;
   const context = { ...viewContext(), photos: pending.map((p) => p.gps) };
   const images = pending.map(({ data, mime }) => ({ data, mime }));
-  const r = await fetch(`api/sessions/${session}/messages`, { method: "POST", body: JSON.stringify({ text, context, images }) });
+  const r = await fetch(`api/sessions/${session}/messages`, { method: "POST", body: JSON.stringify({ text, context, images, lang: LANG }) });
   $("send").disabled = false;
   if (r.ok) { $("input").value = ""; autosize(); scrollDown(true); pending = []; renderPending(); if (isPhone() && sheet === "peek") setSheet("half"); }
-  else { const j = await r.json().catch(() => ({})); alert(`送れませんでした: ${j.error || r.status}`); }
+  else { const j = await r.json().catch(() => ({})); alert(t("sendFailed", { e: j.error || r.status })); }
 };
 
 // ---- photos ---------------------------------------------------------------
@@ -1112,14 +1200,14 @@ function tiffGps(v, t) {
 }
 async function addFile(f) {
   if (!f.type.startsWith("image/")) return;
-  if (pending.length >= 4) { alert("写真は4枚までです"); return; }
+  if (pending.length >= 4) { alert(t("photoMax")); return; }
   const gps = exifGps(await f.arrayBuffer());
   let src;
   try { src = await createImageBitmap(f); }
   catch {
     src = await new Promise((res, rej) => { const im = new Image(); im.onload = () => res(im); im.onerror = rej; im.src = URL.createObjectURL(f); }).catch(() => null);
   }
-  if (!src) { alert("この画像は読めませんでした"); return; }
+  if (!src) { alert(t("photoBad")); return; }
   const k = Math.min(1, 1600 / Math.max(src.width, src.height));
   const c = document.createElement("canvas"); c.width = Math.round(src.width * k); c.height = Math.round(src.height * k);
   c.getContext("2d").drawImage(src, 0, 0, c.width, c.height);
@@ -1128,7 +1216,7 @@ async function addFile(f) {
   renderPending();
 }
 function renderPending() {
-  $("pending").innerHTML = pending.map((p, i) => `<div class="pthumb"><img src="${p.url}" alt=""><button type="button" data-unattach="${i}" title="外す">✕</button>${p.gps ? `<span title="撮影地点あり">📍</span>` : ""}</div>`).join("");
+  $("pending").innerHTML = pending.map((p, i) => `<div class="pthumb"><img src="${p.url}" alt=""><button type="button" data-unattach="${i}" title="${t("remove")}">${icon("x", 2.6).replace('class="i"', 'class="i" style="width:11px;height:11px"')}</button>${p.gps ? `<span class="gps" title="${t("photoGps")}">${icon("pin", 2.4).replace('class="i"', 'class="i" style="width:12px;height:12px"')}</span>` : ""}</div>`).join("");
 }
 $("attach").onclick = () => $("file").click();
 $("file").onchange = async () => { for (const f of [...$("file").files]) await addFile(f); $("file").value = ""; };
