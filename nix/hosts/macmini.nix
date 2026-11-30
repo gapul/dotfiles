@@ -4,6 +4,7 @@
   pkgs,
   user,
   claudeAcp,
+  mapsMcp,
   nixpkgsUnstable,
   sopsNix,
   ...
@@ -232,7 +233,7 @@ in
           owner = "mcsrv";
           mode = "0444";
         };
-        # Keys for maps-mcp (configs/macmini/maps-mcp). The Apple Maps Server API key is a .p8 the
+        # Keys for maps-mcp (github.com/gapul/maps-mcp). The Apple Maps Server API key is a .p8 the
         # portal lets you download exactly once (also kept in Bitwarden); its non-secret ids sit
         # in the daemon's environment below.
         "apple_maps/private_key" = forUser "/Users/${user.username}/.config/apple-maps/AuthKey.p8";
@@ -763,12 +764,14 @@ in
   };
 
   # Read-only maps MCP for every Claude on the tailnet (POST http://macmini:2324/mcp): geocoding
-  # through photon-proxy above, Overture places, Apple Maps search/routes, Transitous transit,
-  # anonymous Google through SearXNG, weather. Same bun as photon-proxy, so the firewall entry
-  # below already covers it. Its two keys come from sops (see sops.secrets above); without them
-  # only the apple_* / hotpepper tools fail.
+  # through photon-proxy above, Overture places, Apple Maps search/routes, Japanese transit
+  # (Transitous, transit.ls8h, the JR East app's search), anonymous Google through SearXNG,
+  # weather. The source lives in its own private repo (the maps-mcp flake input); bump it with
+  # `nix flake update maps-mcp` in nix/. Same bun as photon-proxy, so the firewall entry below
+  # already covers it. Its two keys come from sops (see sops.secrets above); without them only
+  # the apple_* / hotpepper tools fail.
   launchd.daemons.maps-mcp = {
-    command = "${bunRun.cmd} ${../../configs/macmini/maps-mcp/server.ts}";
+    command = "${bunRun.cmd} ${mapsMcp}/server.ts";
     serviceConfig = {
       UserName = user.username;
       EnvironmentVariables = {

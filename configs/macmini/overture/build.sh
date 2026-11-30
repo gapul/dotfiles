@@ -1,6 +1,6 @@
 #!/bin/sh
 # Build ~/.local/share/overture/japan.sqlite (places + addresses in Japan) from the newest Overture
-# Maps release, for the maps MCP (configs/macmini/maps-mcp). Overture publishes about monthly; the
+# Maps release, for the maps MCP (github.com/gapul/maps-mcp). Overture publishes about monthly; the
 # launchd agent in nix/hosts/macmini.nix runs this on the 2nd of each month. DuckDB reads only the
 # row groups whose bbox falls in Japan straight from the public S3 bucket, so nothing is mirrored.
 # The previous database stays in place until the new one is complete, then the symlink flips.
