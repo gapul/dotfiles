@@ -212,6 +212,50 @@
   details.steps li:hover { color: var(--accent); }
   details.steps .stops { color: var(--muted); font-size: 12px; line-height: 1.7; }
   details.steps .stops span { margin: 0 5px; opacity: .5; }
+  /* transit card, laid out like a transit app */
+  .rc-head { background: var(--field); margin: -12px -14px 0; padding: 12px 14px 10px; border-radius: 14px 14px 0 0; }
+  .rc-head .card-big { font-size: 24px; }
+  .rc-sub { color: var(--fg) !important; font-weight: 600; font-size: 14px !important; }
+  .rc { margin: 4px -14px 0; }
+  .rc > * { cursor: pointer; }
+  .rc-place { display: flex; align-items: baseline; gap: 10px; padding: 12px 14px; border-bottom: 1px solid var(--line); }
+  .rc-place.end { border-bottom: 0; border-top: 1px solid var(--line); }
+  .rc-place b { font-size: 15px; }
+  .rc-tag { font-size: 12px; color: var(--muted); font-weight: 700; flex: none; }
+  .rc-station { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 10px; padding: 10px 14px 10px 102px; border-top: 1px solid var(--line); border-bottom: 1px solid var(--line); background: var(--hover); }
+  .rc-station b { font-size: 15.5px; }
+  .rc-to { font-size: 13px; color: var(--muted); }
+  .rc-xfer { display: inline-flex; align-items: center; gap: 3px; font-size: 13px; font-weight: 700; color: var(--muted); }
+  .rc-xfer svg { width: 16px; height: 16px; }
+  .rc-row { display: grid; grid-template-columns: 54px 34px minmax(0, 1fr) auto; column-gap: 10px; padding: 12px 14px 12px 4px; align-items: stretch; }
+  .rc-row:hover { background: var(--hover); }
+  .rc-times { display: flex; flex-direction: column; justify-content: space-between; align-items: flex-end; gap: 8px; font: 700 14px/1.2 system-ui; font-variant-numeric: tabular-nums; }
+  .rc-times > div { display: flex; flex-direction: column; align-items: flex-end; gap: 3px; }
+  .rc-pf { font: 600 10.5px/1 system-ui; color: var(--fg); border: 1px solid var(--muted); border-radius: 4px; padding: 2px 4px; white-space: nowrap; }
+  .rc-rail { position: relative; display: flex; flex-direction: column; align-items: center; }
+  .rc-code { width: 26px; height: 26px; border-radius: 50%; background: #fff; border: 4px solid var(--lc); color: #111; font: 800 12px/18px system-ui; text-align: center; z-index: 1; flex: none; box-sizing: border-box; }
+  .rc-bar { flex: 1; width: 7px; margin-top: -2px; background: var(--lc); border-radius: 0 0 4px 4px; }
+  .rc-walkic { width: 26px; height: 26px; border-radius: 50%; background: var(--field); color: var(--muted); display: grid; place-items: center; flex: none; }
+  .rc-walkic svg { width: 17px; height: 17px; }
+  .rc-dots { flex: 1; width: 0; border-left: 4px dotted var(--muted); opacity: .6; margin-top: 4px; }
+  .rc-body { min-width: 0; }
+  .rc-big { font-size: 17px; }
+  .rc-line { font-size: 16.5px; font-weight: 800; line-height: 1.3; }
+  .rc-dir { font-size: 13.5px; color: var(--muted); margin-top: 1px; }
+  .rc-info { display: flex; align-items: center; gap: 8px; margin-top: 8px; padding-top: 6px; border-top: 1px solid var(--line); font-size: 13px; }
+  .rc-info > span:first-child { color: var(--muted); font-weight: 700; flex: none; }
+  .rc-info b { font-weight: 700; }
+  .rc-meter { display: inline-flex; gap: 2px; }
+  .rc-meter i { width: 6px; height: 13px; border-radius: 2px; background: var(--line); }
+  .rc-meter i.on { background: var(--accent); }
+  .rc-meter[data-n="2"] i.on { background: #e08a1e; } .rc-meter[data-n="3"] i.on { background: #d6453d; }
+  .rc-exit { display: inline-flex; align-items: stretch; border-radius: 6px; overflow: hidden; font-size: 12.5px; line-height: 1; box-shadow: 0 0 0 1.5px #e9b400; }
+  .rc-exit span { background: #e9b400; color: #1b1b1b; font-weight: 800; padding: 4px 6px; }
+  .rc-exit b { padding: 4px 7px; background: var(--card); }
+  .rc-stops { margin-top: 8px; padding-top: 6px; border-top: 1px solid var(--line); }
+  .rc-stops summary { color: var(--fg) !important; font-weight: 700; font-size: 13px !important; }
+  .rc-mapbtn { align-self: center; display: inline-flex; align-items: center; gap: 6px; padding: 8px 12px; border-radius: 10px; background: var(--field); font-weight: 700; font-size: 13.5px; color: var(--fg); }
+  .rc-mapbtn svg { width: 15px; height: 15px; }
   .card-foot { margin-top: 8px; padding-top: 8px; border-top: 1px solid var(--line); font-size: 12.5px; }
   .card-foot a { color: var(--accent); text-decoration: none; font-weight: 600; }
   .stop-dot.big { width: 16px; height: 16px; }
@@ -362,6 +406,8 @@ const ICON_PATHS = {
   locate: '<circle cx="12" cy="12" r="3"/><path d="M12 2v3M12 19v3M2 12h3M19 12h3"/><circle cx="12" cy="12" r="7"/>',
   route: '<circle cx="6" cy="19" r="3"/><path d="M9 19h8.5a3.5 3.5 0 0 0 0-7h-11a3.5 3.5 0 0 1 0-7H15"/><circle cx="18" cy="5" r="3"/>',
   circle: '<circle cx="12" cy="12" r="9"/>',
+  walk: '<circle cx="13" cy="4" r="2"/><path d="m9 20 3-6 3 3v4"/><path d="m6 12 2-4 4-1 3 3 3 1"/><path d="m12 14-1.5-4"/>',
+  nav: '<path d="m3 11 19-9-9 19-2-8-8-2z"/>',
   photo: '<rect x="3" y="3" width="18" height="18" rx="2"/><circle cx="9" cy="9" r="2"/><path d="m21 15-3.1-3.1a2 2 0 0 0-2.8 0L6 21"/>',
 };
 const icon = (name, sw = 2) => `<svg class="i" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="${sw}" stroke-linecap="round" stroke-linejoin="round">${ICON_PATHS[name]}</svg>`;
@@ -405,7 +451,7 @@ const STR = {
     tip1: "地図を長押し(PC は右クリック)でピン A, B, C… を立てる", tip2: "「ここ」は最後に立てたピン、なければ地図の中心",
     tip3: "写真を添付すると、写っている場所も読み取ります", tip4: "右上のボタンで背景地図・3D・描いたものの一覧",
     more: " ほか", failed: "(失敗 {n})", listSep: "、", photoAlt: "添付写真", running: " ・実行中", confirmDelete: "このチャットを削除しますか？",
-    sendFailed: "送れませんでした: {e}", photoMax: "写真は4枚までです", photoBad: "この画像は読めませんでした", photoGps: "撮影地点あり", source: "出典", close: "閉じる", imgFailed: "画像を読み込めませんでした",
+    sendFailed: "送れませんでした: {e}", photoMax: "写真は4枚までです", photoBad: "この画像は読めませんでした", photoGps: "撮影地点あり", walkDist: "{d}歩く", nthStop: "{n}駅目で降りる", fromPlace: "出発", toPlace: "到着", moveDist: "移動距離 {d}", yen: "{n}円", mapBtn: "地図", exitTo: "出口", bestCar: "乗り換えやすい号車", carStairs: "階段", carEsc: "エスカレーター", carElev: "エレベーター", carN: "{n}号車", crowd: "混雑予測", crowdL: ["座れる", "立つ人が少し", "やや混雑", "混雑"], source: "出典", close: "閉じる", imgFailed: "画像を読み込めませんでした",
   },
   en: {
     layersEmpty: "Nothing drawn yet", drawn: "On the map", basemap: "Base map", chat: "Chat", chats: "Chats",
@@ -424,10 +470,11 @@ const STR = {
     tip1: "Long-press the map (right-click on a computer) to drop pins A, B, C…", tip2: "\"Here\" means the last pin, or the map centre",
     tip3: "Attach a photo and the agent reads the place from it", tip4: "The buttons at the top right switch the base map, 3D and the list of drawn items",
     more: " and more", failed: " ({n} failed)", listSep: ", ", photoAlt: "Attached photo", running: " · running", confirmDelete: "Delete this chat?",
-    sendFailed: "Could not send: {e}", photoMax: "Up to 4 photos", photoBad: "Could not read this image", photoGps: "Has a location", source: "Source", close: "Close", imgFailed: "Could not load the image",
+    sendFailed: "Could not send: {e}", photoMax: "Up to 4 photos", photoBad: "Could not read this image", photoGps: "Has a location", walkDist: "Walk {d}", nthStop: "Get off at stop {n}", fromPlace: "From", toPlace: "To", moveDist: "Distance {d}", yen: "¥{n}", mapBtn: "Map", exitTo: "Exit", bestCar: "Best car", carStairs: "stairs", carEsc: "escalator", carElev: "elevator", carN: "car {n}", crowd: "Crowding", crowdL: ["seats free", "some standing", "busy", "crowded"], source: "Source", close: "Close", imgFailed: "Could not load the image",
   },
 };
 const t = (k, v = {}) => String(STR[LANG][k] ?? STR.ja[k] ?? k).replace(/\{(\w+)\}/g, (_, x) => v[x] ?? "");
+const tList = (k) => STR[LANG][k] ?? STR.ja[k] ?? [];
 const tTransfers = (n) => n === 1 && LANG === "en" ? t("transfers1") : t("transfers", { n });
 // Place, line and headsign names: the romanised copy on the English page when the server kept one.
 const nm = (p) => (LANG === "en" && p?.name_en) || p?.name || "";
@@ -899,12 +946,71 @@ function tlStation(li, time, name, extra, color, kind) {
 function tlSeg(li, color, walk, body) {
   return `<div class="tl-row seg${walk ? " walk" : ""}" data-leg="${li}" style="--lc:${color}"><div class="t"></div><div class="rail"><i class="bar"></i></div><div class="b">${body}</div></div>`;
 }
+// Total length of the drawn option in metres (haversine over every leg's line).
+function routeMetres(o) {
+  let m = 0;
+  for (const l of o.legs || []) {
+    const c = l.coords || [];
+    for (let k = 1; k < c.length; k++) {
+      const [x1, y1] = c[k - 1], [x2, y2] = c[k], r = Math.PI / 180;
+      const a = Math.sin((y2 - y1) * r / 2) ** 2 + Math.cos(y1 * r) * Math.cos(y2 * r) * Math.sin((x2 - x1) * r / 2) ** 2;
+      m += 12742000 * Math.asin(Math.sqrt(a));
+    }
+  }
+  return m;
+}
+function routeDate(iso) {
+  if (!iso || /^\d{1,2}:\d{2}$/.test(iso)) return "";
+  const d = new Date(iso);
+  return isNaN(d) ? "" : d.toLocaleDateString(LANG === "en" ? "en-GB" : "ja-JP", { timeZone: "Asia/Tokyo", month: LANG === "en" ? "short" : "long", day: "numeric", weekday: "short" });
+}
+const exitBadge = (l) => l.exit ? `<span class="rc-exit"><span>${esc(t("exitTo"))}</span><b>${esc(l.exit)}</b></span>` : "";
+const pfBadge = (p) => p ? `<span class="rc-pf">${esc(t("platform", { p }))}</span>` : "";
+function rcStation(li, p, extra = "") {
+  const ll = p && Number.isFinite(p.lat) ? `${p.lat},${p.lon}` : "";
+  return `<div class="rc-station" data-leg="${li}" data-ll="${ll}"><b>${esc(nm(p))}</b>${extra}</div>`;
+}
+function rcWalk(li, l) {
+  const head = l.m ? t("walkDist", { d: fmtM(l.m) }) : t("walk");
+  return `<div class="rc-row rc-walk" data-leg="${li}"><div class="rc-times"><span>${hhmm(l.depart)}</span><span>${hhmm(l.arrive)}</span></div>` +
+    `<div class="rc-rail"><span class="rc-walkic">${icon("walk")}</span><i class="rc-dots"></i></div>` +
+    `<div class="rc-body"><b class="rc-big">${esc(head)}</b>${l.minutes != null ? `<div class="meta">${esc(t("min", { n: l.minutes }))}</div>` : ""}${stepsHtml(l, li)}</div>` +
+    `<button type="button" class="rc-mapbtn" data-legmap="${li}">${esc(t("mapBtn"))}${icon("nav")}</button></div>`;
+}
+// Crowding forecast as a four-step meter, and the cars nearest the stairs / escalator / lift at
+// the station you get off at (both from the JR East app via jre_route).
+function rcInfo(l) {
+  let out = "";
+  if (Number.isFinite(l.congestion)) {
+    const n = Math.max(0, Math.min(3, l.congestion));
+    out += `<div class="rc-info"><span>${esc(t("crowd"))}</span><span class="rc-meter" data-n="${n}">${[0, 1, 2, 3].map((k) => `<i class="${k <= n ? "on" : ""}"></i>`).join("")}</span><b>${esc(tList("crowdL")[n] || "")}</b></div>`;
+  }
+  const cf = l.car_for || {};
+  const parts = [["stairs", "carStairs"], ["escalator", "carEsc"], ["elevator", "carElev"]]
+    .filter(([k]) => cf[k]).map(([k, label]) => `${t(label)} ${t("carN", { n: String(cf[k]).replace(/\s*,\s*/g, "・") })}`);
+  if (parts.length) out += `<div class="rc-info"><span>${esc(t("bestCar"))}</span><b>${esc(parts.join(" / "))}</b></div>`;
+  return out;
+}
+function rcRide(li, l, layer) {
+  const c = legColor(l, layer), name = lineName(l) || MODE_LABEL[l.mode] || l.mode;
+  const code = l.code || (name.replace(/^(東京メトロ|都営|JR|ＪＲ)/, "")[0] || "");
+  const stops = (l.stops || []).filter((x) => x.name);
+  return `<div class="rc-row rc-ride" data-leg="${li}" style="--lc:${c}">` +
+    `<div class="rc-times"><div><span class="rc-tm">${hhmm(l.depart)}</span>${pfBadge(l.platform)}</div><div><span class="rc-tm">${hhmm(l.arrive)}</span>${pfBadge(l.platform_to)}</div></div>` +
+    `<div class="rc-rail"><span class="rc-code">${esc(code)}</span><i class="rc-bar"></i></div>` +
+    `<div class="rc-body"><div class="rc-line">${esc(name)}</div>${headsign(l) ? `<div class="rc-dir">${esc(t("bound", { h: headsign(l) }))}</div>` : ""}` +
+    `<div class="meta">${esc([MODE_LABEL[l.mode] || "", l.minutes != null ? t("min", { n: l.minutes }) : "", l.cars || ""].filter(Boolean).join(" · "))}</div>` +
+    rcInfo(l) +
+    `<details class="steps rc-stops"><summary>${esc(t("nthStop", { n: stops.length + 1 }))}</summary>${stops.length ? `<div class="stops">${stops.map((x) => esc(nm(x))).join("<span>·</span>")}</div>` : ""}</details></div></div>`;
+}
 function cardHtml(layer) {
   const opts = routeOptions(layer), sel = selectedOf(layer), o = opts[sel], legs = o.legs || [];
   const transit = !legs.every((l) => isRoad(l.mode) || l.mode === "line");
   const big = o.depart ? `${hhmm(o.depart)}<span class="arrow">→</span>${hhmm(o.arrive)}` : o.minutes != null ? esc(t("min", { n: o.minutes })) : "";
-  const sub = [o.depart && o.minutes != null ? t("min", { n: o.minutes }) : "", fmtM(o.m),
-    transit ? (o.transfers ? tTransfers(o.transfers) : o.transfers === 0 ? t("noTransfer") : "") : MODE_LABEL[layer.data.mode] || ""].filter(Boolean).join(" · ");
+  const sub = [o.depart && o.minutes != null ? t("min", { n: o.minutes }) : "",
+    transit ? (o.transfers ? tTransfers(o.transfers) : o.transfers === 0 ? t("noTransfer") : "") : MODE_LABEL[layer.data.mode] || "",
+    o.fare ? t("yen", { n: o.fare.toLocaleString() }) : ""].filter(Boolean).join("　");
+  const dist = routeMetres(o) || o.m;
   const tabs = opts.length > 1 ? `<div class="tabs">${opts.map((x, i) =>
     `<button type="button" data-opt="${i}" class="${i === sel ? "on" : ""}"><b>${x.minutes != null ? esc(t("min", { n: x.minutes })) : "?"}</b>` +
     `<span>${esc([x.depart ? t("depAt", { t: hhmm(x.depart) }) : x.label || "", x.transfers ? tTransfers(x.transfers) : transit ? t("noTransfer") : ""].filter(Boolean).join(" · "))}</span></button>`).join("")}</div>` : "";
@@ -917,32 +1023,39 @@ function cardHtml(layer) {
     });
     const last = legs[legs.length - 1];
     if (last) rows += tlStation(legs.length - 1, "", nm(last.to) || t("end"), "", legColor(last, layer), "end");
+    rows = `<div class="timeline">${rows}</div>`;
   } else {
+    // Laid out like a transit app: from / walk / station / ride / station (+ transfer walk) / ... / to.
+    const first = legs[0], last = legs[legs.length - 1];
+    rows += `<div class="rc-place" data-leg="0"><span class="rc-tag">${esc(t("fromPlace"))}</span><b>${esc(nm(first?.from) || t("start"))}</b></div>`;
+    let boardingShown = false;
     legs.forEach((l, li) => {
-      const prev = legs[li - 1], c = legColor(l, layer);
-      if (isWalk(l.mode) && prev && !isWalk(prev.mode)) {
-        rows += tlStation(li, hhmm(prev.arrive), nm(l.from) || nm(prev.to) || "", "", legColor(prev, layer), "");
-      } else {
-        const arr = prev?.arrive && hhmm(prev.arrive) !== hhmm(l.depart) ? `<small class="arr">${esc(t("arrAt", { t: hhmm(prev.arrive) }))}</small>` : "";
-        const pf = l.platform && !isWalk(l.mode) ? `<span class="pf">${esc(t("platform", { p: l.platform }))}</span>` : "";
-        rows += tlStation(li, hhmm(l.depart), nm(l.from) || (li === 0 ? t("start") : ""), arr + pf, isWalk(l.mode) && prev ? legColor(prev, layer) : c, li === 0 ? "end" : "");
-      }
+      const prev = legs[li - 1], next = legs[li + 1], after = legs[li + 2];
       if (isWalk(l.mode)) {
-        rows += tlSeg(li, c, true, `<div class="meta">${esc([t("walk"), l.minutes != null ? t("min", { n: l.minutes }) : "", fmtM(l.m)].filter(Boolean).join(" · "))}</div>${stepsHtml(l, li)}`);
+        if (prev && next && !isWalk(prev.mode) && !isWalk(next.mode)) return; // a transfer: shown on the station row
+        rows += rcWalk(li, l);
+        boardingShown = false;
+        return;
+      }
+      if (!boardingShown) rows += rcStation(li, l.from);
+      rows += rcRide(li, l, layer);
+      if (next && isWalk(next.mode) && after && !isWalk(after.mode)) {
+        const other = nm(after.from) && nm(after.from) !== nm(l.to) ? `<span class="rc-to">→ ${esc(nm(after.from))}</span>` : "";
+        rows += rcStation(li, l.to, `${exitBadge(l)}${other}<span class="rc-xfer">${icon("walk")}${next.minutes != null ? esc(t("min", { n: next.minutes })) : ""}</span>`);
+        boardingShown = true;
       } else {
-        const stops = (l.stops || []).filter((x) => x.name);
-        rows += tlSeg(li, c, false,
-          `<div class="ride"><span class="badge" style="--lc:${c}">${esc(lineName(l) || MODE_LABEL[l.mode] || l.mode)}</span>${headsign(l) ? `<span class="hs">${esc(t("bound", { h: headsign(l) }))}</span>` : ""}</div>` +
-          `<div class="meta">${esc([MODE_LABEL[l.mode] || "", l.minutes != null ? t("min", { n: l.minutes }) : "", stops.length ? t("stopsN", { n: stops.length }) : ""].filter(Boolean).join(" · "))}</div>` +
-          (stops.length ? `<details class="steps"><summary>${t("stopsList")}</summary><div class="stops">${stops.map((x) => esc(nm(x))).join("<span>·</span>")}</div></details>` : ""));
+        rows += rcStation(li, l.to, exitBadge(l));
+        boardingShown = !!(next && !isWalk(next.mode));
       }
     });
-    const last = legs[legs.length - 1];
-    if (last) rows += tlStation(legs.length - 1, hhmm(last.arrive), nm(last.to) || t("end"), "", legColor(last, layer), "end");
+    rows += `<div class="rc-place end" data-leg="${legs.length - 1}"><span class="rc-tag">${esc(t("toPlace"))}</span><b>${esc(nm(last?.to) || t("end"))}</b></div>`;
+    rows = `<div class="rc">${rows}</div>`;
   }
   const apple = appleDirectionsUrl(layer, o);
-  return `<div class="card-head"><div class="card-title">${esc(layer.title)}</div><div class="card-big">${big}</div>${sub ? `<div class="card-sub">${esc(sub)}</div>` : ""}</div>` +
-    `${tabs}<div class="timeline">${rows}</div>` +
+  const date = routeDate(o.depart);
+  return `<div class="card-head rc-head"><div class="card-title">${esc([date, layer.title].filter(Boolean).join("　"))}</div><div class="card-big">${big}</div>` +
+    `${sub ? `<div class="card-sub rc-sub">${esc(sub)}</div>` : ""}${dist ? `<div class="card-sub">${esc(t("moveDist", { d: fmtM(dist) }))}</div>` : ""}</div>` +
+    `${tabs}${rows}` +
     (apple ? `<div class="card-foot"><a href="${apple}" target="_blank" rel="noopener">${t("openApple")} ↗</a></div>` : "");
 }
 function renderCards() {
@@ -965,6 +1078,10 @@ document.addEventListener("click", (e) => {
   }
   if (e.target.closest("summary") || e.target.closest("a")) return;
   const legs = routeOptions(layer)[selectedOf(layer)].legs || [];
+  const mb = e.target.closest("[data-legmap]");
+  if (mb) { fitCoords(legs[Number(mb.dataset.legmap)]?.coords); if (isPhone() && sheet === "full") setSheet("half"); return; }
+  const st = e.target.closest("[data-ll]");
+  if (st && st.dataset.ll) { const [la, lo] = st.dataset.ll.split(",").map(Number); map.flyTo({ center: [lo, la], zoom: Math.max(map.getZoom(), 16) }); if (isPhone() && sheet === "full") setSheet("half"); return; }
   const step = e.target.closest("[data-step]");
   if (step) { const [li, si] = step.dataset.step.split(":").map(Number); fitCoords(legs[li]?.steps?.[si]?.coords); return; }
   const leg = e.target.closest("[data-leg]");
