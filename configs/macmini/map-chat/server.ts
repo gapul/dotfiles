@@ -476,7 +476,23 @@ function busNumber(v?: string): string | undefined {
   return m ? m[1].trim() : undefined;
 }
 
+// Track geometry and walking paths do not change with the time of day, so retimes reuse them.
+const snapCache = new Map<string, Promise<Snap | null>>();
+const walkCache = new Map<string, Promise<Leg[]>>();
+function cached<T>(m: Map<string, Promise<T>>, k: string, f: () => Promise<T>): Promise<T> {
+  if (!m.has(k)) {
+    if (m.size > 500) m.clear();
+    m.set(k, f().catch((e) => { m.delete(k); throw e; }));
+  }
+  return m.get(k) as Promise<T>;
+}
+const ptKey = (p: Pt) => `${p.lat.toFixed(4)},${p.lon.toFixed(4)}`;
+
 async function snapLeg(leg: Leg): Promise<Snap | null> {
+  return cached(snapCache, `${leg.mode}|${leg.line ?? ""}|${leg.code ?? ""}|${ptKey(leg.from)}|${ptKey(leg.to)}`, () => snapLegFresh(leg));
+}
+
+async function snapLegFresh(leg: Leg): Promise<Snap | null> {
   // Buses match by their system number (東43), whether it came in the line name or as the code.
   const busNo = leg.mode === "BUS" ? busNumber(leg.line) ?? busNumber(leg.code) : undefined;
   const core = busNo ? fold(busNo).replace(/\s+/g, "") : leg.line ? lineCore(leg.line) : "";
@@ -618,7 +634,8 @@ async function assembledOption(raw: Json[]): Promise<RouteOption> {
       let snapCode: string | undefined;
       if (mode === "WALK" || mode === "BICYCLE") {
         try {
-          const [w] = await appleDirections(from, to, mode === "WALK" ? "walking" : "cycling", false);
+          const how = mode === "WALK" ? "walking" : "cycling";
+          const [w] = await cached(walkCache, `${how}|${ptKey(from)}|${ptKey(to)}`, () => appleDirections(from, to, how, false));
           coords = w.coords.length ? w.coords : coords;
           steps = w.steps;
           m = w.m;
@@ -977,7 +994,9 @@ async function uiTool(s: Session, name: string, a: Json): Promise<string> {
       }
     }
     const pick = Math.min(options.length - 1, Math.max(0, Math.floor(Number(a.pick) || 0)));
-    const l = addLayer(s, "route", a.title, { mode, options, selected: pick }, fit);
+    // Where a transit route came from, so the card can re-search it at another time (retime).
+    const source = name === "show_transit" ? "transitous" : mode === "transit" ? "assembled" : undefined;
+    const l = addLayer(s, "route", a.title, { mode, options, selected: pick, ...(source ? { source } : {}) }, fit);
     push(s, { kind: "card", layer: l.id, at: Date.now() });
     return `drew route layer ${l.id} (${l.title})${note}, shown as a card with ${options.length} option(s), #${pick} highlighted:\n${options.map(optionText).join("\n")}`;
   }
@@ -1317,6 +1336,146 @@ function startRun(s: Session, prompt: string, images: Img[] = []): void {
   })().catch((e) => console.error(`run ${s.id}: ${(e as Error).stack ?? e}`));
 }
 
+// --- retime: the same journey at another time ------------------------------------------------
+
+async function mapsTool(name: string, args: Json): Promise<Json> {
+  const r = await fetch(MAPS_MCP, {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({ jsonrpc: "2.0", id: 1, method: "tools/call", params: { name, arguments: args } }),
+    signal: AbortSignal.timeout(30000),
+  });
+  const res: Json = await r.json();
+  const text = res?.result?.content?.[0]?.text ?? "";
+  if (res?.result?.isError) throw new Error(String(text).slice(0, 200));
+  return JSON.parse(text);
+}
+
+const isMove = (m: string) => m === "WALK" || m === "BICYCLE";
+
+// Re-search a drawn transit route departing at `time`, or the train just before / after the one
+// shown (`step`), and return fresh options. The page's slider and swipe call this directly, without
+// the agent. Transitous routes are planned again; routes the agent assembled from jre_route /
+// navi_route are searched again between the same stations, reusing the station coordinates and the
+// first / last walk of the route on screen.
+async function retime(layer: Layer, req: { time?: string; step: number }): Promise<RouteOption[]> {
+  const cur: RouteOption = layer.data.options[layer.data.selected ?? 0];
+  const legs: Leg[] = cur.legs ?? [];
+  const rides = legs.filter((l) => !isMove(l.mode));
+  if (!rides.length) throw new Error("no ride in this route");
+  const firstRide = rides[0];
+  const lastRide = rides[rides.length - 1];
+  let time: string;
+  let search = "departure";
+  if (req.time) time = new Date(timeMs(req.time)).toISOString();
+  else if (req.step === 1) time = new Date(timeMs(firstRide.depart) + 60000).toISOString();
+  else if (req.step === -1) {
+    time = new Date(timeMs(lastRide.arrive) - 60000).toISOString();
+    search = "arrival";
+  } else time = new Date(timeMs(firstRide.depart)).toISOString();
+  if (!Number.isFinite(Date.parse(time))) throw new Error("this route has no times to move from");
+  const start = isMove(legs[0].mode) ? legs[0].from : firstRide.from;
+  const end = isMove(legs[legs.length - 1].mode) ? legs[legs.length - 1].to : lastRide.to;
+
+  if (layer.data.source === "transitous") {
+    return order(await transitousOptions({ from: start, to: end, time_iso: time, arrive_by: search === "arrival" }), search, rides);
+  }
+
+  // Station coordinates we already know, by name, so a re-search keeps the dots where they were.
+  const known = new Map<string, Pt>();
+  const key = (n?: string) => (n ?? "").replace(/駅$/, "").normalize("NFKC");
+  for (const l of legs) for (const p of [l.from, l.to, ...(l.stops ?? [])]) if (p?.name) known.set(key(p.name), p);
+  // Exits are per line as well as per station (JR's 公園改札 is not the Hibiya line's exit at 上野).
+  const lineKey = (v?: string) => fold(String(v ?? "")).replace(/[\s・]|内回り|外回り|準急|急行|快速|普通/g, "");
+  const exits = new Map<string, string>();
+  for (const l of rides) if (l.exit && l.to.name) exits.set(`${key(l.to.name)}|${lineKey(l.line)}`, l.exit);
+  const where = async (name: string): Promise<Pt | null> => {
+    const k = key(name);
+    if (known.has(k)) return known.get(k) as Pt;
+    try {
+      const g = await mapsTool("geocode", { query: /駅|バス|前$/.test(name) ? name : `${name}駅`, limit: 1 });
+      const hit = (g.photon ?? [])[0] ?? (g.gsi ?? [])[0];
+      if (hit && Number.isFinite(hit.lat)) {
+        const p = { name, lat: Number(hit.lat), lon: Number(hit.lon) };
+        known.set(k, p);
+        return p;
+      }
+    } catch {
+      // unknown station: the leg is skipped below
+    }
+    return null;
+  };
+
+  const viaNavi = rides.some((l) => l.mode === "BUS") || legs.some((l) => l.mode === "BICYCLE");
+  const res: Json = viaNavi
+    ? await mapsTool("navi_route", {
+        from_lat: start.lat, from_lon: start.lon, to_lat: end.lat, to_lon: end.lon, time_iso: time, search,
+        mode: legs.some((l) => l.mode === "BICYCLE") ? "bicycle" : "bus", limit: 5,
+      })
+    : await mapsTool("jre_route", { from_station: firstRide.from.name, to_station: lastRide.to.name, time_iso: time, search, limit: 5 });
+
+  // Turn every result into raw legs first (cheap: names and times, station coordinates from what we
+  // know or a geocode), order them, then build only the ones shown, in parallel.
+  type Cand = { raw: Json[]; r: Json; o: RouteOption };
+  const cands: Cand[] = [];
+  for (const r of (res.routes ?? []).slice(0, 5)) {
+    const raw: Json[] = [];
+    for (const g of r.legs ?? []) {
+      const walk = g.mode === "walk" || g.line === "徒歩";
+      const fromName = g.from === "出発地" ? start.name : g.from;
+      const toName = g.to === "目的地" ? end.name : g.to;
+      const [f, t] = await Promise.all([g.from === "出発地" ? start : where(String(fromName)), g.to === "目的地" ? end : where(String(toName))]);
+      if (!f || !t) continue;
+      const line = String(g.line ?? "");
+      raw.push({
+        mode: walk ? "WALK" : g.mode === "bicycle" ? "BICYCLE" : g.mode === "bus" || /バス/.test(line) ? "BUS" : /地下鉄|メトロ|都営(?!バス)|大江戸|浅草線|三田線|新宿線/.test(line) ? "SUBWAY" : "RAIL",
+        line: walk ? undefined : line,
+        headsign: g.bound_for,
+        platform: g.platform,
+        platform_to: g.arrival_platform,
+        from: f,
+        to: t,
+        depart: g.depart,
+        arrive: g.arrive,
+        minutes: g.minutes,
+        stop_count: typeof g.stops === "number" ? g.stops : undefined,
+        congestion: g.congestion,
+        cars: g.cars,
+        car_for: g.car_for,
+        exit: walk ? undefined : exits.get(`${key(String(toName))}|${lineKey(line)}`),
+      });
+    }
+    if (!raw.length) continue;
+    // Keep the walks from the real start and to the real destination.
+    if (raw[0].mode !== "WALK" && isMove(legs[0].mode)) raw.unshift({ mode: "WALK", from: start, to: raw[0].from });
+    if (raw[raw.length - 1].mode !== "WALK" && isMove(legs[legs.length - 1].mode)) raw.push({ mode: "WALK", from: raw[raw.length - 1].to, to: end });
+    cands.push({ raw, r, o: { legs: raw as Leg[], depart: raw.find((x) => !isMove(String(x.mode)))?.depart } });
+  }
+  const pickOrder = order(cands.map((c) => c.o), search, rides).slice(0, 3);
+  const chosen = pickOrder.map((o) => cands.find((c) => c.o === o) as Cand);
+  return Promise.all(
+    chosen.map(async ({ raw, r }) => {
+      const opt = await assembledOption(raw);
+      if (Number(r.fare_ic) > 0) opt.fare = Math.round(Number(r.fare_ic));
+      const cash = Number(r.fare_cash ?? r.fare_ticket);
+      if (cash > 0) opt.fare_cash = Math.round(cash);
+      if (r.commuter_pass && typeof r.commuter_pass === "object") opt.commuter_pass = r.commuter_pass;
+      return opt;
+    }),
+  );
+}
+
+// The option to show first: the earliest departure for a forward search, the latest one (the train
+// just before) for a backward search.
+// "The next train" means the same lines first: an option riding the same sequence of lines as
+// the one on screen wins over a different routing that happens to leave a minute later.
+function order(opts: RouteOption[], search: string, was: Leg[] = []): RouteOption[] {
+  const d = (o: RouteOption) => timeMs(o.legs.find((l) => !isMove(l.mode))?.depart ?? o.depart);
+  const sig = (ls: Leg[]) => ls.filter((l) => !isMove(l.mode)).map((l) => lineCore(String(l.line ?? ""))).join(">");
+  const same = (o: RouteOption) => (was.length && sig(o.legs) === sig(was) ? 0 : 1);
+  return [...opts].sort((a, b) => same(a) - same(b) || (search === "arrival" ? d(b) - d(a) : d(a) - d(b)));
+}
+
 // --- HTTP ------------------------------------------------------------------------------------
 
 function json(data: Json, status = 200): Response {
@@ -1447,6 +1606,22 @@ async function api(req: Request, path: string[]): Promise<Response> {
   if (action === "view" && m === "POST") {
     s.view = await body(req);
     return json({ ok: true });
+  }
+  if (action === "layers" && path[3] && path[4] === "retime" && m === "POST") {
+    const l = s.layers.find((x) => x.id === path[3]);
+    if (!l || l.type !== "route" || l.data.mode !== "transit") return json({ error: "not a transit route" }, 400);
+    const b = await body(req);
+    try {
+      const out = await retime(l, { time: typeof b.time === "string" ? b.time : undefined, step: Number(b.step) === -1 ? -1 : Number(b.step) === 1 ? 1 : 0 });
+      if (!out.length) return json({ error: "no train found" }, 404);
+      l.data.options = out;
+      l.data.selected = 0;
+      save(s);
+      emit(s.id, { type: "layer_update", layer: l });
+      return json({ ok: true, depart: out[0].depart });
+    } catch (e) {
+      return json({ error: String((e as Error).message) }, 502);
+    }
   }
   if (action === "layers" && path[3] && m === "POST") {
     const l = s.layers.find((x) => x.id === path[3]);
