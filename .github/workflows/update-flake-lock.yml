@@ -42,6 +42,7 @@ jobs:
         with:
           cachix: 'false'
           mocopi-deploy-key: ${{ secrets.MOCOPI_DEPLOY_KEY }}
+          maps-mcp-deploy-key: ${{ secrets.MAPS_MCP_DEPLOY_KEY }}
       - name: Update flake.lock and open PR
         id: lock
         uses: DeterminateSystems/update-flake-lock@da03c0f078bc4b2c37ee4f7e072d34bf8f188bb3 # v29

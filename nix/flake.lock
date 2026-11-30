@@ -551,6 +551,23 @@
         "type": "github"
       }
     },
+    "maps-mcp": {
+      "flake": false,
+      "locked": {
+        "lastModified": 1796046144,
+        "narHash": "sha256-S/lihAYkI/y5k7bewCgB+9PuGEHsVpCbEy96SCWxZpk=",
+        "ref": "main",
+        "rev": "1bc9ad920dbd01f40799ebd2af77fe01e4bb1779",
+        "revCount": 10,
+        "type": "git",
+        "url": "ssh://git@github.com/gapul/maps-mcp"
+      },
+      "original": {
+        "ref": "main",
+        "type": "git",
+        "url": "ssh://git@github.com/gapul/maps-mcp"
+      }
+    },
     "mocopi-mac": {
       "inputs": {
         "nixpkgs": [
@@ -864,6 +881,7 @@
         "home-manager-nixos": "home-manager-nixos",
         "lanzaboote": "lanzaboote",
         "llm-agents": "llm-agents",
+        "maps-mcp": "maps-mcp",
         "mocopi-mac": "mocopi-mac",
         "mopidy-patches": "mopidy-patches",
         "nix-darwin": "nix-darwin",

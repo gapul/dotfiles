@@ -659,6 +659,11 @@ in
     ];
   };
 
+  # The maps-mcp flake input is a private repo with its own deploy key; route its URL through the
+  # `github-maps-mcp` ssh alias (.ssh/config below), since `github.com` here is mocopi-mac's key.
+  programs.git.settings.url."ssh://git@github-maps-mcp/gapul/maps-mcp".insteadOf =
+    "ssh://git@github.com/gapul/maps-mcp";
+
   # brew shellenv (here because the headless mini doesn't load home/darwin.nix) +
   # machine-local secrets (HF_TOKEN etc.) are read from local.zsh outside nix management.
   programs.zsh.initContent = lib.mkAfter ''
@@ -792,6 +797,14 @@ in
 
           Host github.com
             IdentityFile ~/.ssh/mocopi_ci
+            IdentitiesOnly yes
+
+          # gapul/maps-mcp has its own deploy key (flake.nix, the maps-mcp input). git rewrites
+          # that repo's URL to this alias (programs.git below), so both private inputs fetch.
+          Host github-maps-mcp
+            HostName github.com
+            User git
+            IdentityFile ~/.ssh/maps_mcp_ci
             IdentitiesOnly yes
         '';
       }

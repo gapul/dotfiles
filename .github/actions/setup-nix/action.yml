@@ -24,6 +24,11 @@ inputs:
       private な flake input (gapul/mocopi-mac) を読むための read-only deploy key。
       空なら何もしない — fork PR は secret を受け取れないため。
     default: ''
+  maps-mcp-deploy-key:
+    description: |
+      private な flake input (gapul/maps-mcp) を読むための read-only deploy key。
+      deploy key は repo ごとなので mocopi とは別の鍵。空なら何もしない。
+    default: ''
 
 runs:
   using: composite
@@ -54,6 +59,35 @@ runs:
           IdentityFile ~/.ssh/mocopi_ci
           IdentitiesOnly yes
         EOF
+
+    # gapul/maps-mcp も private input。github.com の鍵は上の mocopi 用なので、maps-mcp だけ ssh の
+    # 別名ホスト github-maps-mcp に向け、git の insteadOf で URL を書き換える (nix は git CLI で
+    # fetch するので効く)。別名は ~/.ssh/config に足さず、それを Include する CI 専用の設定を
+    # GIT_SSH_COMMAND の -F で渡す: 自前の macmini ランナーの ~/.ssh/config は nix 管理の
+    # 読み取り専用で、そちらの宣言 (home/macmini.nix) が入る前の PR でも通るように。
+    # どちらも GITHUB_ENV でこのジョブにだけ入れる。
+    - name: private flake input 用の SSH 鍵 (maps-mcp)
+      if: inputs.maps-mcp-deploy-key != ''
+      shell: bash
+      run: |
+        mkdir -p ~/.ssh
+        printf '%s\n' "${{ inputs.maps-mcp-deploy-key }}" > ~/.ssh/maps_mcp_ci
+        chmod 600 ~/.ssh/maps_mcp_ci
+        grep -qs '^github.com ssh-ed25519' ~/.ssh/known_hosts || ssh-keyscan -t ed25519 github.com >> ~/.ssh/known_hosts 2>/dev/null
+        cat > ~/.ssh/ci_maps_mcp_config <<EOF
+        Host github-maps-mcp
+          HostName github.com
+          User git
+          IdentityFile $HOME/.ssh/maps_mcp_ci
+          IdentitiesOnly yes
+        Include $HOME/.ssh/config
+        EOF
+        {
+          echo "GIT_SSH_COMMAND=ssh -F $HOME/.ssh/ci_maps_mcp_config"
+          echo "GIT_CONFIG_COUNT=1"
+          echo "GIT_CONFIG_KEY_0=url.ssh://git@github-maps-mcp/gapul/maps-mcp.insteadOf"
+          echo "GIT_CONFIG_VALUE_0=ssh://git@github.com/gapul/maps-mcp"
+        } >> "$GITHUB_ENV"
 
     # Flake inputs are fetched from GitHub into ~/.cache/nix on every cold runner, which in a
     # measured darwin run cost around two minutes spread over "into the Git cache..." pauses.

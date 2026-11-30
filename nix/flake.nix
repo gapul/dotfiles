@@ -212,6 +212,14 @@
     # via ssh-agent (.github/actions/setup-nix). Real machines use their usual GitHub auth.
     mocopi-mac.url = "git+ssh://git@github.com/gapul/mocopi-mac?ref=main";
     mocopi-mac.inputs.nixpkgs.follows = "nixpkgs";
+
+    # The macmini's read-only maps MCP (launchd daemon in hosts/macmini.nix). Private for the same
+    # reason as mocopi-mac, and plain Bun source, so not a flake. GitHub deploy keys are per repo,
+    # so this one has its own: machines whose `github.com` ssh identity is mocopi-mac's deploy key
+    # (CI, the macmini) reach it through the `github-maps-mcp` ssh alias plus a git insteadOf for
+    # this URL (.github/actions/setup-nix, home/macmini.nix). The lock keeps the canonical URL.
+    maps-mcp.url = "git+ssh://git@github.com/gapul/maps-mcp?ref=main";
+    maps-mcp.flake = false;
   };
 
   outputs =
@@ -911,6 +919,7 @@
           # this closure, so it went unnoticed until something needed the mini again.
           inherit (commonSpecialArgs) nixpkgsUnstable;
           claudeAcp = claude-acp.packages.${system}.default;
+          mapsMcp = inputs.maps-mcp;
           sopsNix = sops-nix;
           nixLinuxBuilder = inputs.nix-linux-builder;
           # The side that receives remote builds from the main Mac. If the connecting user isn't in

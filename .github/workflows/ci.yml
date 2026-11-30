@@ -170,6 +170,7 @@ jobs:
           # secret 側に落ちる (一度踏んだ)。
           cachix-token: ${{ (github.event_name != 'pull_request' || matrix.pr_runner != 'homeserver') && secrets.CACHIX_AUTH_TOKEN || '' }}
           mocopi-deploy-key: ${{ secrets.MOCOPI_DEPLOY_KEY }}
+          maps-mcp-deploy-key: ${{ secrets.MAPS_MCP_DEPLOY_KEY }}
 
       # PR は日常機だけを検証する (packages.<system>.pr-gate)。omnix は subflake の全出力を
       # 作る仕様で出力を選べないため、PR 用の部分集合は flake 側の集約パッケージで表現し、
@@ -237,6 +238,7 @@ jobs:
         with:
           cachix-token: ${{ secrets.CACHIX_AUTH_TOKEN }}
           mocopi-deploy-key: ${{ secrets.MOCOPI_DEPLOY_KEY }}
+          maps-mcp-deploy-key: ${{ secrets.MAPS_MCP_DEPLOY_KEY }}
 
       - name: om ci run (checks)
         run: |

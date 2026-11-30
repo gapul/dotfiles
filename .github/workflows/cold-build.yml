@@ -36,6 +36,7 @@ jobs:
         with:
           cachix: 'false'
           mocopi-deploy-key: ${{ secrets.MOCOPI_DEPLOY_KEY }}
+          maps-mcp-deploy-key: ${{ secrets.MAPS_MCP_DEPLOY_KEY }}
       - name: om ci run (no restored cache)
         run: |
           nix --accept-flake-config run github:juspay/omnix/v1.3.2 -- \
