@@ -554,11 +554,11 @@
     "maps-mcp": {
       "flake": false,
       "locked": {
-        "lastModified": 1796048186,
-        "narHash": "sha256-ULJbndKwM+/XiSBA9XsiC+RsJs/g+aECuNno3/KxLFY=",
+        "lastModified": 1796052162,
+        "narHash": "sha256-vp4EBe9m0tSHYqVCqeg2qSSr7ZL6EGD5hbDyR+7w/Eg=",
         "ref": "main",
-        "rev": "f04a33535a538723e6a1e2fe20a71de649fd4021",
-        "revCount": 13,
+        "rev": "6b8ee836d080ee809502663a5dc78698ff211fbc",
+        "revCount": 18,
         "type": "git",
         "url": "ssh://git@github.com/gapul/maps-mcp"
       },
