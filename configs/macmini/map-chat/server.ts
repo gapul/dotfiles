@@ -408,7 +408,7 @@ function fold(x: string): string {
 
 // Borrow a leg's real track geometry, stops and colour from Transitous: plan the same
 // station-to-station trip and take the first transit leg running on the same line.
-type Snap = Pick<Leg, "coords" | "stops" | "color" | "line_en">;
+type Snap = Pick<Leg, "coords" | "stops" | "color" | "line_en"> & { from?: Pt; to?: Pt };
 
 // Planned at the leg's own time first; a line may not run then (before the first train), so
 // fall back to planning for now.
@@ -416,7 +416,93 @@ async function snapLeg(leg: Leg): Promise<Snap | null> {
   const core = leg.line ? lineCore(leg.line) : "";
   if (!core) return null;
   const at = timeMs(leg.depart);
-  return (Number.isFinite(at) && (await snapLegAt(leg, core, at))) || (await snapLegAt(leg, core, Number.NaN));
+  return (
+    (Number.isFinite(at) && (await snapLegAt(leg, core, at))) ||
+    (await snapLegAt(leg, core, Number.NaN)) ||
+    (await snapByTrip(leg, core, at))
+  );
+}
+
+// A Transitous leg (or whole trip) cut to our boarding and alighting stations. Null when it does
+// not actually pass near both, or runs the other way.
+function cutLeg(leg: Leg, l: Json, strict = false): Snap | null {
+  const g = l.legGeometry;
+  if (!g?.points) return null;
+  const all = decodePolyline(g.points, g.precision ?? 6);
+  // The agent's station coordinates are often a street address or an exit away; use the stop the
+  // train really calls at (within ~500 m), both for the station dots and for where the line is cut.
+  const calls: Json[] = [l.from, ...(l.intermediateStops ?? []), l.to].filter((p: Json) => p && Number.isFinite(p.lat));
+  const station = (p: Pt): Pt | undefined => {
+    const c = calls.reduce((best: Json, q: Json) => {
+      const dd = (q.lat - p.lat) ** 2 + (q.lon - p.lon) ** 2;
+      return !best || dd < best.dd ? { q, dd } : best;
+    }, null);
+    return c && c.dd < 0.005 ** 2 ? { ...p, lat: c.q.lat, lon: c.q.lon, name_en: p.name_en ?? enName(c.q.name) } : undefined;
+  };
+  const from = station(leg.from);
+  const to = station(leg.to);
+  const near = (p: Pt) =>
+    all.reduce(
+      (best, c, i) => {
+        const d = (c[0] - p.lon) ** 2 + (c[1] - p.lat) ** 2;
+        return d < best.d ? { i, d } : best;
+      },
+      { i: 0, d: Number.POSITIVE_INFINITY },
+    );
+  const a = near(from ?? leg.from);
+  const b = near(to ?? leg.to);
+  // ~0.005 deg is about 500 m: the train has to really call at (or next to) both stations.
+  if (strict && (a.d > 0.005 ** 2 || b.d > 0.005 ** 2 || b.i <= a.i)) return null;
+  const [i0, i1] = [a.i, b.i].sort((x, y) => x - y);
+  const coords = all.slice(i0, i1 + 1);
+  if (coords.length < 2) return null;
+  const inside = (p: Json) => {
+    const k = near({ lat: p.lat, lon: p.lon }).i;
+    return k > i0 && k < i1;
+  };
+  return {
+    coords,
+    stops: (l.intermediateStops ?? []).filter(inside).map((p: Json) => ({ name: jaName(p.name), name_en: enName(p.name), lat: p.lat, lon: p.lon })),
+    line_en: enName(l.routeLongName) || l.routeShortName || undefined,
+    color: l.routeColor ? `#${l.routeColor}` : undefined,
+    from,
+    to,
+  };
+}
+
+// For hops the planner never offers (one stop on a line that a faster one shadows, e.g. 大江戸線
+// 本郷三丁目→春日 next to the 丸ノ内線): find a departure of the line at the boarding station, take
+// that train's whole trip, and cut it to our two stations.
+const TRANSITOUS_API = "https://api.transitous.org/api";
+async function snapByTrip(leg: Leg, core: string, at: number): Promise<Snap | null> {
+  const ua = { headers: { "User-Agent": "map-chat (personal)" }, signal: AbortSignal.timeout(8000) };
+  try {
+    const d = 0.0025; // about 250 m around the boarding station
+    const r = await fetch(`${TRANSITOUS_API}/v1/map/stops?min=${leg.from.lat - d},${leg.from.lon - d}&max=${leg.from.lat + d},${leg.from.lon + d}`, ua);
+    if (!r.ok) return null;
+    const stops: Json[] = await r.json();
+    const when = new Date(Number.isFinite(at) ? at : Date.now()).toISOString();
+    const tried = new Set<string>();
+    for (const st of stops.slice(0, 12)) {
+      const q = new URLSearchParams({ stopId: String(st.stopId), n: "12", time: when });
+      const sr = await fetch(`${TRANSITOUS_API}/v5/stoptimes?${q}`, ua);
+      if (!sr.ok) continue;
+      for (const t of (await sr.json()).stopTimes ?? []) {
+        const names = fold([t.routeLongName, t.routeShortName, t.displayName].filter(Boolean).join(" "));
+        if (!names.includes(core) || tried.has(t.tripId) || tried.size >= 6) continue;
+        tried.add(t.tripId);
+        const tr = await fetch(`${TRANSITOUS_API}/v5/trip?tripId=${encodeURIComponent(t.tripId)}`, ua);
+        if (!tr.ok) continue;
+        for (const l of (await tr.json()).legs ?? []) {
+          const cut = cutLeg(leg, l, true);
+          if (cut) return cut;
+        }
+      }
+    }
+  } catch {
+    // keep the straight line
+  }
+  return null;
 }
 
 async function snapLegAt(leg: Leg, core: string, at: number): Promise<Snap | null> {
@@ -433,26 +519,8 @@ async function snapLegAt(leg: Leg, core: string, at: number): Promise<Snap | nul
         if (!names.includes(core)) continue;
         const g = l.legGeometry;
         if (!g?.points) continue;
-        // The matching leg may board earlier or ride further than ours: cut it to our stations.
-        const all = decodePolyline(g.points, g.precision ?? 6);
-        const nearest = (p: Pt) =>
-          all.reduce((best, c, i) => {
-            const d = (c[0] - p.lon) ** 2 + (c[1] - p.lat) ** 2;
-            return d < best.d ? { i, d } : best;
-          }, { i: 0, d: Number.POSITIVE_INFINITY }).i;
-        const [i0, i1] = [nearest(leg.from), nearest(leg.to)].sort((x, y) => x - y);
-        const coords = all.slice(i0, i1 + 1);
-        if (coords.length < 2) continue;
-        const inside = (p: Json) => {
-          const k = nearest({ lat: p.lat, lon: p.lon });
-          return k > i0 && k < i1;
-        };
-        return {
-          coords,
-          stops: (l.intermediateStops ?? []).filter(inside).map((p: Json) => ({ name: jaName(p.name), name_en: enName(p.name), lat: p.lat, lon: p.lon })),
-          line_en: enName(l.routeLongName) || l.routeShortName || undefined,
-          color: l.routeColor ? `#${l.routeColor}` : undefined,
-        };
+        const cut = cutLeg(leg, l);
+        if (cut) return cut;
       }
     }
   } catch {
@@ -467,8 +535,8 @@ async function snapLegAt(leg: Leg, core: string, at: number): Promise<Snap | nul
 async function assembledOption(raw: Json[]): Promise<RouteOption> {
   const legs: Leg[] = await Promise.all(
     raw.map(async (l: Json) => {
-      const from = pt(l.from);
-      const to = pt(l.to);
+      let from = pt(l.from);
+      let to = pt(l.to);
       const stops = (Array.isArray(l.stops) ? l.stops : []).filter(okPoint).map(pt);
       const mode = String(l.mode ?? "RAIL").toUpperCase();
       let coords = [from, ...stops, to].map((p) => [p.lon, p.lat]);
@@ -493,6 +561,8 @@ async function assembledOption(raw: Json[]): Promise<RouteOption> {
           lineEn = snap.line_en;
           color ??= snap.color;
           if (!stops.length) snappedStops = snap.stops;
+          if (snap.from) from = snap.from;
+          if (snap.to) to = snap.to;
         }
       }
       return {
