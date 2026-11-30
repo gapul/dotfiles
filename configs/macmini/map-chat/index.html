@@ -217,6 +217,15 @@
   .rc-head .card-big { font-size: 24px; }
   .rc-sub { color: var(--fg) !important; font-weight: 600; font-size: 14px !important; }
   .rc { margin: 4px -14px 0; }
+  .rc-retime { display: flex; align-items: center; gap: 8px; margin: 10px 0 2px; }
+  .rt-btn { width: 34px; height: 34px; border-radius: 50%; background: var(--field); display: grid; place-items: center; flex: none; color: var(--fg); }
+  .rt-btn svg { width: 16px; height: 16px; }
+  .rt-mid { flex: 1; min-width: 0; }
+  .rt-range { width: 100%; accent-color: var(--accent); margin: 0; }
+  .rt-label { display: flex; justify-content: space-between; font-size: 12px; color: var(--muted); }
+  .rt-label b { color: var(--fg); font-variant-numeric: tabular-nums; }
+  .card.busy { opacity: .6; pointer-events: none; }
+  .card.busy .rc-head { animation: pulse 1.2s infinite; }
   .rc > * { cursor: pointer; }
   .rc-place { display: flex; align-items: baseline; gap: 10px; padding: 12px 14px; border-bottom: 1px solid var(--line); }
   .rc-place.end { border-bottom: 0; border-top: 1px solid var(--line); }
@@ -454,7 +463,7 @@ const STR = {
     tip1: "地図を長押し(PC は右クリック)でピン A, B, C… を立てる", tip2: "「ここ」は最後に立てたピン、なければ地図の中心",
     tip3: "写真を添付すると、写っている場所も読み取ります", tip4: "右上のボタンで背景地図・3D・描いたものの一覧",
     more: " ほか", failed: "(失敗 {n})", listSep: "、", photoAlt: "添付写真", running: " ・実行中", confirmDelete: "このチャットを削除しますか？",
-    sendFailed: "送れませんでした: {e}", photoMax: "写真は4枚までです", photoBad: "この画像は読めませんでした", photoGps: "撮影地点あり", walkDist: "{d}歩く", nthStop: "{n}駅目で降りる", fromPlace: "出発", toPlace: "到着", moveDist: "移動距離 {d}", yen: "{n}円", mapBtn: "地図", bikeRide: "自転車", passLabel: "定期", m1: "1か月", m3: "3か月", m6: "6か月", cash: "現金", ic: "IC", exitTo: "出口", bestCar: "乗り換えやすい号車", carStairs: "階段", carEsc: "エスカレーター", carElev: "エレベーター", carN: "{n}号車", crowd: "混雑予測", crowdL: ["座れる", "立つ人が少し", "やや混雑", "混雑"], source: "出典", close: "閉じる", imgFailed: "画像を読み込めませんでした",
+    sendFailed: "送れませんでした: {e}", photoMax: "写真は4枚までです", photoBad: "この画像は読めませんでした", photoGps: "撮影地点あり", walkDist: "{d}歩く", nthStop: "{n}駅目で降りる", fromPlace: "出発", toPlace: "到着", moveDist: "移動距離 {d}", yen: "{n}円", mapBtn: "地図", prevTrain: "前の電車", nextTrain: "次の電車", depTime: "出発時刻", retimeFail: "その時刻の電車が見つかりませんでした", searching: "検索中…", bikeRide: "自転車", passLabel: "定期", m1: "1か月", m3: "3か月", m6: "6か月", cash: "現金", ic: "IC", exitTo: "出口", bestCar: "乗り換えやすい号車", carStairs: "階段", carEsc: "エスカレーター", carElev: "エレベーター", carN: "{n}号車", crowd: "混雑予測", crowdL: ["座れる", "立つ人が少し", "やや混雑", "混雑"], source: "出典", close: "閉じる", imgFailed: "画像を読み込めませんでした",
   },
   en: {
     layersEmpty: "Nothing drawn yet", drawn: "On the map", basemap: "Base map", chat: "Chat", chats: "Chats",
@@ -473,7 +482,7 @@ const STR = {
     tip1: "Long-press the map (right-click on a computer) to drop pins A, B, C…", tip2: "\"Here\" means the last pin, or the map centre",
     tip3: "Attach a photo and the agent reads the place from it", tip4: "The buttons at the top right switch the base map, 3D and the list of drawn items",
     more: " and more", failed: " ({n} failed)", listSep: ", ", photoAlt: "Attached photo", running: " · running", confirmDelete: "Delete this chat?",
-    sendFailed: "Could not send: {e}", photoMax: "Up to 4 photos", photoBad: "Could not read this image", photoGps: "Has a location", walkDist: "Walk {d}", nthStop: "Get off at stop {n}", fromPlace: "From", toPlace: "To", moveDist: "Distance {d}", yen: "¥{n}", mapBtn: "Map", bikeRide: "Bike", passLabel: "Commuter pass", m1: "1 mo", m3: "3 mo", m6: "6 mo", cash: "cash", ic: "IC", exitTo: "Exit", bestCar: "Best car", carStairs: "stairs", carEsc: "escalator", carElev: "elevator", carN: "car {n}", crowd: "Crowding", crowdL: ["seats free", "some standing", "busy", "crowded"], source: "Source", close: "Close", imgFailed: "Could not load the image",
+    sendFailed: "Could not send: {e}", photoMax: "Up to 4 photos", photoBad: "Could not read this image", photoGps: "Has a location", walkDist: "Walk {d}", nthStop: "Get off at stop {n}", fromPlace: "From", toPlace: "To", moveDist: "Distance {d}", yen: "¥{n}", mapBtn: "Map", prevTrain: "Earlier train", nextTrain: "Later train", depTime: "Departure", retimeFail: "No train found for that time", searching: "Searching…", bikeRide: "Bike", passLabel: "Commuter pass", m1: "1 mo", m3: "3 mo", m6: "6 mo", cash: "cash", ic: "IC", exitTo: "Exit", bestCar: "Best car", carStairs: "stairs", carEsc: "escalator", carElev: "elevator", carN: "car {n}", crowd: "Crowding", crowdL: ["seats free", "some standing", "busy", "crowded"], source: "Source", close: "Close", imgFailed: "Could not load the image",
   },
 };
 const t = (k, v = {}) => String(STR[LANG][k] ?? STR.ja[k] ?? k).replace(/\{(\w+)\}/g, (_, x) => v[x] ?? "");
@@ -1010,6 +1019,68 @@ function rcRide(li, l, layer) {
     rcInfo(l) +
     `<details class="steps rc-stops"><summary>${esc(t("nthStop", { n: nth }))}</summary>${stops.length ? `<div class="stops">${stops.map((x) => esc(nm(x))).join("<span>·</span>")}</div>` : ""}</details></div></div>`;
 }
+// A time for the slider: ISO, or a bare HH:MM taken as today in Tokyo.
+function clockMs(v) {
+  if (!v) return NaN;
+  const m = String(v).match(/^(\d{1,2}):(\d{2})$/);
+  if (!m) return Date.parse(v);
+  const today = new Date(Date.now() + 9 * 3600e3).toISOString().slice(0, 10);
+  return Date.parse(`${today}T${m[1].padStart(2, "0")}:${m[2]}:00+09:00`);
+}
+// Earlier / later train buttons around a departure-time slider (-1 h .. +4 h, 5-minute steps).
+// Dragging previews the time; letting go searches that time again. A swipe on the card head steps.
+function retimeBar(layer, legs) {
+  if (layer.data.mode !== "transit") return "";
+  const ride = legs.find((l) => !isWalk(l.mode) && !isBike(l.mode));
+  const base = clockMs(ride?.depart);
+  if (!Number.isFinite(base)) return "";
+  return `<div class="rc-retime" data-base="${base}">` +
+    `<button type="button" class="rt-btn" data-shift="-1" title="${esc(t("prevTrain"))}">${icon("chevLeft", 2.6)}</button>` +
+    `<div class="rt-mid"><input type="range" class="rt-range" min="-60" max="240" step="5" value="0" aria-label="${esc(t("depTime"))}">` +
+    `<div class="rt-label"><span>${esc(t("depTime"))}</span><b>${esc(t("depAt", { t: hhmm(new Date(base).toISOString()) }))}</b></div></div>` +
+    `<button type="button" class="rt-btn" data-shift="1" title="${esc(t("nextTrain"))}">${icon("chevLeft", 2.6).replace("<svg", '<svg style="transform:scaleX(-1)"')}</button></div>`;
+}
+const retiming = new Set();
+async function retimeLayer(layerId, body, card) {
+  if (retiming.has(layerId)) return;
+  retiming.add(layerId);
+  card?.classList.add("busy");
+  const label = card?.querySelector(".rt-label b");
+  if (label) label.textContent = t("searching");
+  try {
+    const r = await fetch(`api/sessions/${session}/layers/${layerId}/retime`, { method: "POST", body: JSON.stringify(body) });
+    if (!r.ok) { alert(t("retimeFail")); renderCards(); }
+    else pendingFit.add(layerId); // the layer_update that follows re-renders the card
+  } finally {
+    retiming.delete(layerId);
+    card?.classList.remove("busy");
+  }
+}
+const pendingFit = new Set();
+document.addEventListener("input", (e) => {
+  const rg = e.target.closest(".rt-range"); if (!rg) return;
+  const bar = rg.closest(".rc-retime"), ms = Number(bar.dataset.base) + Number(rg.value) * 60000;
+  bar.querySelector(".rt-label b").textContent = t("depAt", { t: hhmm(new Date(ms).toISOString()) });
+});
+document.addEventListener("change", (e) => {
+  const rg = e.target.closest(".rt-range"); if (!rg || Number(rg.value) === 0) return;
+  const card = rg.closest(".card[data-layer]"), bar = rg.closest(".rc-retime");
+  retimeLayer(card.dataset.layer, { time: new Date(Number(bar.dataset.base) + Number(rg.value) * 60000).toISOString() }, card);
+});
+// Swipe the card head: left for a later train, right for an earlier one.
+let swipeX = null, swipeY = null;
+document.addEventListener("touchstart", (e) => {
+  if (!e.target.closest(".card[data-layer] .rc-head")) return;
+  swipeX = e.touches[0].clientX; swipeY = e.touches[0].clientY;
+}, { passive: true });
+document.addEventListener("touchend", (e) => {
+  if (swipeX == null) return;
+  const dx = e.changedTouches[0].clientX - swipeX, dy = e.changedTouches[0].clientY - swipeY;
+  const card = e.target.closest(".card[data-layer]");
+  swipeX = null;
+  if (!card || Math.abs(dx) < 60 || Math.abs(dy) > Math.abs(dx)) return;
+  retimeLayer(card.dataset.layer, { step: dx < 0 ? 1 : -1 }, card);
+}, { passive: true });
 function cardHtml(layer) {
   const opts = routeOptions(layer), sel = selectedOf(layer), o = opts[sel], legs = o.legs || [];
   const transit = !legs.every((l) => isRoad(l.mode) || l.mode === "line");
@@ -1065,7 +1136,7 @@ function cardHtml(layer) {
   const date = routeDate(o.depart);
   return `<div class="card-head rc-head"><div class="card-title">${esc([date, layer.title].filter(Boolean).join("　"))}</div><div class="card-big">${big}</div>` +
     `${sub ? `<div class="card-sub rc-sub">${esc(sub)}</div>` : ""}${pass ? `<div class="card-sub">${esc(t("passLabel"))}　${esc(pass)}</div>` : ""}${dist ? `<div class="card-sub">${esc(t("moveDist", { d: fmtM(dist) }))}</div>` : ""}</div>` +
-    `${tabs}${rows}` +
+    `${retimeBar(layer, legs)}${tabs}${rows}` +
     (apple ? `<div class="card-foot"><a href="${apple}" target="_blank" rel="noopener">${t("openApple")} ↗</a></div>` : "");
 }
 function renderCards() {
@@ -1080,6 +1151,9 @@ function renderCards() {
 document.addEventListener("click", (e) => {
   const card = e.target.closest(".card[data-layer]"); if (!card) return;
   const layer = layers.find((l) => l.id === card.dataset.layer); if (!layer) return;
+  const sh = e.target.closest("[data-shift]");
+  if (sh) { retimeLayer(layer.id, { step: Number(sh.dataset.shift) }, card); return; }
+  if (e.target.closest(".rc-retime")) return;
   const opt = e.target.closest("[data-opt]");
   if (opt) {
     layer.data.selected = Number(opt.dataset.opt); renderLayers(); fitTo(layer);
@@ -1267,7 +1341,10 @@ function connect(id) {
       if (el) { el.className = `act-item ${ev.status}`; el.querySelector(".res").textContent = ev.summary || ""; updateActivity(el.closest(".activity")); updateThinking(); }
     } else if (ev.type === "status") { setRunning(ev.running); if (!ev.running) refreshSessions(); }
     else if (ev.type === "layer") { layers.push(ev.layer); renderLayers(); if (sheet === "full" && isPhone()) setSheet("half"); if (ev.fit) fitTo(ev.layer); }
-    else if (ev.type === "layer_update") { layers = layers.map((l) => l.id === ev.layer.id ? ev.layer : l); renderLayers(); }
+    else if (ev.type === "layer_update") {
+      layers = layers.map((l) => l.id === ev.layer.id ? ev.layer : l); renderLayers();
+      if (pendingFit.delete(ev.layer.id)) fitTo(ev.layer);
+    }
     else if (ev.type === "remove") { layers = layers.filter((l) => l.id !== ev.id); renderLayers(); }
     else if (ev.type === "clear") { layers = []; renderLayers(); }
     else if (ev.type === "focus") { map.flyTo({ center: [ev.focus.lon, ev.focus.lat], zoom: ev.focus.zoom }); }
