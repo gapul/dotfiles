@@ -1008,8 +1008,8 @@ in
     /usr/libexec/ApplicationFirewall/socketfilterfw --add ${pkgs.temurin-bin-25}/bin/java >/dev/null 2>&1 || true
     /usr/libexec/ApplicationFirewall/socketfilterfw --unblockapp ${pkgs.temurin-bin-25}/bin/java >/dev/null 2>&1 || true
     # photon-proxy (TCP 2323, called by Dawarich on the homeserver), maps-mcp (TCP 2324) and the
-    # t3-pair-page agent (TCP 3774, home/macmini.nix) run the same bun, so this one pair covers all
-    # three. Re-registered whenever bun's store path changes.
+    # t3-pair-page and map-chat agents (TCP 3774 / 2325, home/macmini.nix) run the same bun, so this
+    # one pair covers all four. Re-registered whenever bun's store path changes.
     /usr/libexec/ApplicationFirewall/socketfilterfw --add ${pkgs.bun}/bin/bun >/dev/null 2>&1 || true
     /usr/libexec/ApplicationFirewall/socketfilterfw --unblockapp ${pkgs.bun}/bin/bun >/dev/null 2>&1 || true
     # AivisSpeech is served to workstation clients over Tailscale.  Like lazymc,

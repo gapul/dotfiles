@@ -232,6 +232,13 @@ rec {
       auth = true;
       probePath = "/health";
     };
+    # Map + chat page (configs/macmini/map-chat, home/macmini.nix). Every message drives Claude Code or
+    # Codex on the mini, and the agents can read the Dawarich history, so it sits behind Authelia.
+    map = {
+      upstream = "${macmini}:2325";
+      auth = true;
+      probePath = "/health";
+    };
     sync = {
       upstream = "127.0.0.1:8384"; # syncthing rejects requests whose Host it doesn't know
       extra = "header_up Host {upstream_hostport}";
