@@ -22,6 +22,10 @@
   libXrandr,
   libXcursor,
   libxkbfile,
+  libXi,
+  wayland,
+  libxkbcommon,
+  pipewire,
   cairo,
   libglvnd,
   fontconfig,
@@ -40,6 +44,7 @@
   flex,
 
   libbsd,
+  libxml2,
   openssl,
 
   xdg-user-dirs,
@@ -118,6 +123,11 @@ let
     libXrandr
     libXcursor
     libxkbfile
+    # added upstream in 2026-11: X11 input (Xi), the Wayland backend, and PipeWire audio
+    libXi
+    wayland
+    libxkbcommon
+    pipewire
     cairo
     libglvnd
     fontconfig
@@ -134,14 +144,24 @@ let
 in
 stdenv.mkDerivation {
   pname = "darling";
-  version = "0-unstable-2026-09-06";
+  version = "0-unstable-2026-11-30";
 
+  # Build this on a case-sensitive Linux machine only. The tree has files that differ only in case
+  # (src/frameworks/OpenCL/include/OpenCL/{OpenCL,opencl}.h, AGL/{AGL,agl}.h), and the darwin-hosted
+  # linux builder in /etc/nix/machines both fetches and unpacks on a case-insensitive
+  # filesystem: the fetch came out one header short with a different hash, and with the right
+  # source the build still lost agl.h. On nixos-laptop: `sudo nixos-rebuild switch --option
+  # max-jobs 8 --option builders ''`.
   src = fetchFromGitHub {
     owner = "darlinghq";
     repo = "darling";
-    rev = "60ba801decee7a00782f74f6be4c8ffb013f79ff";
+    rev = "faf2aca8d2e88cd156f8d0b4d1860772ab5fd6ec";
     fetchSubmodules = true;
-    hash = "sha256-jRmFodGqKH4YTCEY4UbvwizvlN9472K+zDi+FG6jY5U=";
+    # darling-icu's ICU data (icudt78l.dat.xz) and darling-swift's prebuilt Swift runtime
+    # dylibs are Git LFS objects; without this they check out as 132-byte pointer files and the
+    # build dies at `xz -d icudt78l.dat.xz` ("File format not recognized").
+    fetchLFS = true;
+    hash = "sha256-A3BmBk28lWZtht0DoYipPiiEtUiu4Y4i5AdHzia4FNE=";
     # Remove 500MB of dependency test files to get under Hydra output limit
     postFetch = ''
       rm -rf $out/src/external/openjdk/test
@@ -157,19 +177,32 @@ stdenv.mkDerivation {
 
   postPatch = ''
     # We have to be careful - Patching everything indiscriminately
-    # would affect Darwin scripts as well
+    # would affect Darwin scripts as well. darlingserver is the Linux-side half and none of its
+    # scripts land in the Darwin root; since 2026-11 its tests/host/*.sh generate headers at build time.
     chmod +x src/external/bootstrap_cmds/migcom.tproj/mig.sh
     patchShebangs \
       src/external/bootstrap_cmds/migcom.tproj/mig.sh \
-      src/external/darlingserver/scripts \
+      src/external/darlingserver \
       src/external/openssl_certificates/scripts
 
-    # Hardcoded /bin paths do not exist in the sandbox. A bare `mkdir` would resolve to Darling's
-    # own mkdir target in add_custom_command and make a dependency cycle.
-    substituteInPlace cmake/mig.cmake --replace-fail /bin/mkdir ${coreutils}/bin/mkdir
+    # Hardcoded /bin paths do not exist in the sandbox. (cmake/mig.cmake used to call /bin/mkdir
+    # too; upstream switched it to `cmake -E make_directory` in 2026-11.)
     substituteInPlace src/external/bootstrap_cmds/migcom.tproj/mig.sh --replace-fail /bin/rmdir rmdir
+    # build-mig is made executable with an absolute /bin/chmod (a bare `chmod` would bind to Darling's
+    # own Darwin chmod target and make a dependency cycle, upstream's comment says).
+    substituteInPlace src/external/bootstrap_cmds/CMakeLists.txt --replace-fail /bin/chmod ${coreutils}/bin/chmod
 
     substituteInPlace src/startup/CMakeLists.txt --replace SETUID ""
+
+    # darlingserver's host unit tests (tests/, new in 2026-11) are developer-only and installed
+    # nowhere, and one of them does not compile against glibc's headers here
+    # ('sys/_symbol_aliasing.h' not found from duct-tape's cdefs.h). Darling itself does not need them.
+    substituteInPlace src/external/darlingserver/CMakeLists.txt --replace-fail 'add_subdirectory(tests)' ""
+
+    # `make install` (since 2026-11) first runs tools/shutdown-user.sh to stop running Darling
+    # containers, which re-execs itself through sudo. There is nothing running in the sandbox and
+    # no sudo: run `true` instead (exit 0, arguments ignored).
+    substituteInPlace CMakeLists.txt --replace-fail 'execute_process(COMMAND bash' 'execute_process(COMMAND true'
     substituteInPlace src/external/basic_cmds/CMakeLists.txt --replace SETGID ""
   '';
 
@@ -186,6 +219,7 @@ stdenv.mkDerivation {
   ++ lib.optional compilePy2Bytecode python2;
   buildInputs = wrappedLibs ++ [
     libbsd
+    libxml2 # darlingserver, since 2026-11
     openssl
     stdenv.cc.libc.linuxHeaders
   ];
@@ -200,6 +234,10 @@ stdenv.mkDerivation {
 
   cmakeFlags = [
     "-DTARGET_i386=OFF"
+    # `stock` minus `python`: the python component is Apple's Python 2.7.16 for the Darwin root's
+    # /usr/bin/python, the vendored Python 2 that got Darling dropped from nixpkgs (#405727).
+    # Scripts that call /usr/bin/python inside the prefix will not find it; nothing else needs it.
+    "-DCOMPONENTS=cli,ruby,perl,dev_gui_common,dev_gui_frameworks_common,dev_gui_stubs_common,gui_frameworks,gui_stubs"
     "-DCOMPILE_PY2_BYTECODE=${if compilePy2Bytecode then "ON" else "OFF"}"
     "-DDARLINGSERVER_XDG_USER_DIR_CMD=${xdg-user-dirs}/bin/xdg-user-dir"
   ];
@@ -252,13 +290,17 @@ stdenv.mkDerivation {
   postFixup = ''
     echo "Checking for references to $NIX_STORE in Darling root..."
 
-    set +e
-    grep -r --exclude=mldr "$NIX_STORE" $out/libexec/darling
-    ret=$?
-    set -e
-
-    if [[ $ret == 0 ]]; then
-      echo "Found references to $NIX_STORE in Darling root (see above)"
+    # Linux ELF files in the Darling root run on the host and may point into the store (mldr,
+    # and since 2026-11 bin/darling-binfmt, usr/bin/darpath and the DarlingCLT host ld); only
+    # Darwin-side files must not, except usr/bin/darpath (Mach-O): it translates between host and
+    # Darwin paths and embeds the install prefix ($out/libexec/darling) as a string by design.
+    bad=$(grep -rl "$NIX_STORE" $out/libexec/darling | while read -r f; do
+      [[ "$f" == "$out/libexec/darling/usr/bin/darpath" ]] && continue
+      [[ "$(head -c 4 "$f")" == $'\x7fELF' ]] || echo "$f"
+    done)
+    if [[ -n "$bad" ]]; then
+      echo "Found references to $NIX_STORE in Darling root:"
+      echo "$bad"
       exit 1
     fi
 
