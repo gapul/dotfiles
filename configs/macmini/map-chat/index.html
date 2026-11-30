@@ -74,6 +74,14 @@
   #open-chat { position: fixed; top: 12px; left: 12px; z-index: 5; display: flex; align-items: center; gap: 8px; padding: 9px 14px 9px 12px;
                border-radius: 999px; background: var(--glass); -webkit-backdrop-filter: blur(18px); backdrop-filter: blur(18px); box-shadow: var(--shadow); font-weight: 600; font-size: 14px; }
   body:not(.chat-closed) #open-chat { display: none; }
+  /* the pull tab on the panel's edge; it follows the panel in and out */
+  #panel-tab { position: fixed; z-index: 5; top: 50%; left: 422px; width: 22px; height: 64px; margin-top: -32px; border-radius: 0 12px 12px 0;
+               background: var(--glass); -webkit-backdrop-filter: blur(18px); backdrop-filter: blur(18px); box-shadow: var(--shadow);
+               display: grid; place-items: center; color: var(--muted); transition: left .25s; }
+  #panel-tab:hover { color: var(--fg); }
+  #panel-tab svg { width: 16px; height: 16px; transition: transform .25s; }
+  body.chat-closed #panel-tab { left: 0; }
+  body.chat-closed #panel-tab svg { transform: rotate(180deg); }
 
   #log { flex: 1; overflow-y: auto; padding: 6px 16px 8px; overscroll-behavior: contain; min-height: 0; }
   .msg { margin: 0 0 14px; word-wrap: break-word; }
@@ -270,6 +278,7 @@
 <div id="layers-pop" class="pop" hidden><div class="pop-title">地図に描いたもの</div><div id="layers"></div></div>
 <div id="basemap-pop" class="pop" hidden><div class="pop-title">背景地図</div><div id="basemaps"></div></div>
 <button id="open-chat" class="desk-only" type="button"><svg class="i" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M21 15a2 2 0 0 1-2 2H7l-4 4V5a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2z"/></svg>チャット</button>
+<button id="panel-tab" class="desk-only" type="button" title="パネルを出し入れ ( \ キー)"></button>
 <section id="chat" data-sheet="half">
   <div id="grab" title="ドラッグで高さを変える"><i></i></div>
   <header>
@@ -279,7 +288,7 @@
     </div>
     <button id="new" class="icon" type="button" title="新しいチャット"></button>
     <button id="more" class="icon" type="button" title="メニュー"></button>
-    <button id="collapse" class="icon desk-only" type="button" title="パネルを閉じる"></button>
+    <button id="collapse" class="icon desk-only" type="button" title="パネルを閉じる ( \ キー)"></button>
     <div id="new-menu" class="menu" hidden>
       <div class="mtitle">新しいチャット</div>
       <button type="button" data-agent="claude:">Claude<small>標準</small></button>
@@ -1152,7 +1161,13 @@ function updatePadding() {
   const p = isPhone()
     ? { top: 10, left: 10, right: 52, bottom: chat.offsetHeight }
     : { top: 10, bottom: 10, right: 56, left: open ? chat.offsetWidth + 24 : 10 };
-  try { map.setPadding(p); } catch {}
+  // Change the padding without moving what is on screen: the new centre is whatever point already
+  // sits in the middle of the new free area.
+  try {
+    const c = map.getCanvas(), W = c.clientWidth, H = c.clientHeight;
+    const at = map.unproject([(p.left + W - p.right) / 2, (p.top + H - p.bottom) / 2]);
+    map.jumpTo({ center: at, padding: p });
+  } catch {}
 }
 function layout() {
   if (isPhone()) { chat.style.height = `${sheetPx(sheet)}px`; chat.dataset.sheet = sheet; }
@@ -1161,8 +1176,21 @@ function layout() {
 }
 phoneQuery.addEventListener?.("change", layout);
 addEventListener("resize", () => { clearTimeout(layout.t); layout.t = setTimeout(layout, 150); });
-$("collapse").onclick = () => { document.body.classList.add("chat-closed"); store.set("mapchat.closed", "1"); setTimeout(updatePadding, 260); };
-$("open-chat").onclick = () => { document.body.classList.remove("chat-closed"); store.set("mapchat.closed", "0"); setTimeout(updatePadding, 260); };
+function setPanel(open) {
+  document.body.classList.toggle("chat-closed", !open);
+  store.set("mapchat.closed", open ? "0" : "1");
+  setTimeout(updatePadding, 260);
+}
+$("panel-tab").innerHTML = icon("chevLeft", 2.4);
+$("collapse").onclick = () => setPanel(false);
+$("open-chat").onclick = () => setPanel(true);
+$("panel-tab").onclick = () => setPanel(document.body.classList.contains("chat-closed"));
+// \ toggles the panel, / jumps to the input (opening the panel first). Not while typing.
+document.addEventListener("keydown", (e) => {
+  if (e.metaKey || e.ctrlKey || e.altKey || e.isComposing || e.target.closest?.("textarea, input, select, [contenteditable]")) return;
+  if (e.key === "\\") { e.preventDefault(); setPanel(document.body.classList.contains("chat-closed")); }
+  else if (e.key === "/") { e.preventDefault(); setPanel(true); $("input").focus(); }
+});
 if (store.get("mapchat.closed") === "1") document.body.classList.add("chat-closed");
 // Drag the sheet by its handle or header; a tap on the handle steps it up.
 (() => {
