@@ -172,9 +172,9 @@ map mkCraft [
   }
   {
     name = "PdfCraft";
-    version = "0.22.0";
-    hash = "sha256-rUXKUqeTx82huuGstnV7XuEvB7+uwizkNE5eVGA0BjQ=";
-    linuxHash = "sha256-qJk/nuluh6zOz5CvQib/YKhLnheHrp/Y+kj/4Tlrw14=";
+    version = "0.23.0";
+    hash = "sha256-6EwBd5akz9SLSmOSziD+GHQrjMuXicc8q/VtUNT8q54=";
+    linuxHash = "sha256-Tt49vJZct8elE5KoOM7wVR8XN7HYpLkY5tG72IN05Lw=";
   }
   {
     name = "EffectCraft";
