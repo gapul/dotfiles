@@ -402,9 +402,10 @@ in
     ];
   };
 
-  # cachix: for the CI runner. GitHub's hosted runners have no choice but to reinstall every time, but
-  # this machine is permanent, so declare it. Reinstalling took over 30 seconds, which made setup-nix
-  # longer than the actual build (56s of setup vs 18s of build, measured 2026-09-10).
+  # attic-client: for the CI runner (scripts/ci-attic.sh pushes to cache.gapul.net). GitHub's hosted
+  # runners have no choice but to fetch it every time, but this machine is permanent, so declare it.
+  # Installing cachix per run took over 30 seconds, which made setup-nix longer than the actual
+  # build (56s of setup vs 18s of build, measured 2026-09-10).
   #
   # nodejs: runtime for the mac-control MCP (a plain `node index.js` checkout) and dsh below.
   # playwright-mcp: the Playwright MCP for Claude on this machine (`claude mcp` points at
@@ -422,7 +423,7 @@ in
   # PATH from /opt/homebrew and /run/current-system/sw, and the per-user profile is not on it.
   environment.systemPackages = [
     (pkgs.callPackage ../pkgs/syncclipboard.nix { })
-    pkgs.cachix
+    pkgs.attic-client
     pkgs.nodejs_22
     fastPkgs.playwright-mcp
     fastPkgs.bitwarden-cli

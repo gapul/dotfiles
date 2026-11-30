@@ -1,6 +1,6 @@
 name: Cold reproducibility build
 
-# GitHub/Cachix キャッシュを一切復元せず om ci を回し、全出力がソースから
+# GitHub/attic キャッシュを一切復元せず om ci を回し、全出力がソースから
 # 再現ビルドできるかを週次で確認する。対象リストは om.yaml + flake が単一の真実。
 on:
   schedule:
@@ -30,11 +30,11 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           fetch-depth: 0 # gitleaks detect が全履歴を走査するため必須
-      # この job の目的は全出力のソース再現性検証。cachix を有効にすると pull で
+      # この job の目的は全出力のソース再現性検証。attic を有効にすると pull で
       # 復元してしまい cold にならないため無効化 (push もしない。充填は ci.yml が担う)。
       - uses: ./.github/actions/setup-nix
         with:
-          cachix: 'false'
+          cache: 'false'
           mocopi-deploy-key: ${{ secrets.MOCOPI_DEPLOY_KEY }}
       - name: om ci run (no restored cache)
         run: |

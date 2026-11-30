@@ -480,6 +480,25 @@ in
   # 2026-09-26: DNS filtering moved to the two blocky hosts, handed out by the tailnet
   # (nix/lib/blocky-settings.nix). nix-darwin drops the org.nixos.nextdns daemon on switch.
 
+  # The fallback for when the tailnet is not there (Tailscale off, both blocky hosts down, a
+  # captive portal before login). With Tailscale up, its resolver takes every query and these are
+  # not consulted, so they never answer around the blocklists. Quad9: no logging of client IPs and
+  # it drops known malicious domains, the closest thing to blocky's threats list without it.
+  # Until 2026-11-30 this was Cloudflare set by hand in System Settings (Wi-Fi only), and the
+  # NextDNS account was the stand-in for "filtered DNS without the tailnet".
+  # "Pi KVM" (the USB gadget link to the console Pi) and "Tailscale" are left alone.
+  networking.knownNetworkServices = [
+    "Wi-Fi"
+    "AX88179B"
+    "USB 10/100/1000 LAN"
+  ];
+  networking.dns = [
+    "9.9.9.9"
+    "149.112.112.112"
+    "2620:fe::fe"
+    "2620:fe::9"
+  ];
+
   fonts.packages = with pkgs; [
     nerd-fonts.hack
     nerd-fonts.fira-code

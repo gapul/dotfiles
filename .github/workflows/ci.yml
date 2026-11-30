@@ -72,6 +72,10 @@ jobs:
   om-ci:
     name: om ci (${{ matrix.system }})
     needs: plan
+    # id-token: Tailscale の OIDC で tailnet に入るため (setup-nix)。contents は既定と同じ。
+    permissions:
+      contents: read
+      id-token: write
     strategy:
       # 1 system が落ちたら残りを即キャンセルして無駄な CI 時間/課金を抑える。
       # 全 system の失敗を一度に見たいときは workflow_dispatch で cold-build を回す。
@@ -129,7 +133,7 @@ jobs:
     # actually built — so a machine whose store persists skips nearly all of it (measured
     # 2026-09-10: 346s to 18s). `om ci run` on main is the opposite: it builds every output for
     # the system, including the closures and VM tests no pull request touches, and it is what
-    # fills cachix. That is real work, and it belongs on a machine that exists to be spent rather
+    # fills attic. That is real work, and it belongs on a machine that exists to be spent rather
     # than on one running things people depend on.
     #
     # A pull request from a fork never reaches a self-hosted runner. Both run as a real user with
@@ -157,24 +161,23 @@ jobs:
         with:
           fetch-depth: 0 # gitleaks detect が全履歴を走査するため必須
 
-      # cachix (gapul-dotfiles) を pull+push。token があるジョブ (owner の push/main)
-      # は build 出力を push し、以降の run と各実機 dev で共有する。fork PR は
-      # secret 不可なので pull のみ。詳細は setup-nix/action.yml を参照。
+      # attic (cache.gapul.net/dotfiles) を pull+push。token があるジョブ (owner の push/main
+      # と同じ repo からの PR) は build 出力を push し、以降の run と各実機で共有する。fork PR は
+      # secret 不可なので何もしない。GitHub のランナーは OIDC で tailnet に入る (id-token)。
+      # 詳細は setup-nix/action.yml と scripts/ci-attic.sh。cachix の頃は homeserver の
+      # ランナーだけ token を外していた (`cachix use` が trusted-user を要求したため) が、
+      # attic の push はデーモンに読みに行くだけなので要らない。
       - uses: ./.github/actions/setup-nix
         with:
-          # homeserver だけ token を渡さない。あの機械のランナーはサービスユーザーで、
-          # trusted-user ではないので `cachix use` が「権限が無い」で落ちる (入れない方針は
-          # macmini-ci-runner.nix)。substituter は宣言済みなので pull は効いており、push は
-          # main の run が担う。macmini はユーザーが trusted なので今まで通り push する。
-          # 条件は「渡す側」で書く。`X && '' || secret` は空文字が falsy なので
-          # secret 側に落ちる (一度踏んだ)。
-          cachix-token: ${{ (github.event_name != 'pull_request' || matrix.pr_runner != 'homeserver') && secrets.CACHIX_AUTH_TOKEN || '' }}
+          attic-token: ${{ secrets.ATTIC_TOKEN }}
+          ts-oauth-client-id: ${{ vars.TS_OAUTH_CLIENT_ID }}
+          ts-audience: ${{ vars.TS_AUDIENCE }}
           mocopi-deploy-key: ${{ secrets.MOCOPI_DEPLOY_KEY }}
 
       # PR は日常機だけを検証する (packages.<system>.pr-gate)。omnix は subflake の全出力を
       # 作る仕様で出力を選べないため、PR 用の部分集合は flake 側の集約パッケージで表現し、
       # ここでは素の nix build で叩く。macmini closure / NixOS 群 / VM テストは下の main
-      # 側で作られ、cachix もそこで埋まる。
+      # 側で作られ、attic もそこで埋まる。
       # --out-link で GC 根を残す。自前ランナーの store は週次 GC (macmini: launchd.daemons.nix-gc)
       # が掛かるが、pr-gate のクロージャはその機械のシステム世代に入っていないので、根が無いと
       # 毎回消されて次の PR が全部ビルドし直しになる (2026-09-23 に GC 直後の CI が 10 分超えた)。
@@ -214,11 +217,17 @@ jobs:
       # omnix は checkout 直下に `result` (ビルド結果の JSON) を out-link として書く。自前ランナーの
       # _work は run をまたいで残るので、これが main の全クロージャ (macmini の toplevel と
       # home-manager 世代込み、2026-10-16 の実測で 57.5G) の GC 根になり、darwin-common.nix の
-      # 「main の成果物は何も root しないので日次 GC が片付ける」前提が崩れていた。cachix に
+      # 「main の成果物は何も root しないので日次 GC が片付ける」前提が崩れていた。attic に
       # push 済みなので手元に残す理由は無い。pr-gate の根 (上の --out-link) はそのまま。
       - name: Drop omnix result link
         if: github.event_name != 'pull_request' && always()
         run: rm -f result
+
+      # watch-store が上げきれなかった分を上げ直して止める (scripts/ci-attic.sh)。
+      # start しなかったジョブ (token 無し) では何もしない。
+      - name: Finish attic push
+        if: always()
+        run: ./scripts/ci-attic.sh finish
 
   # system に依らない検査 (lint / gitleaks / generated-drift)。om ci の build/flake-check は
   # om.yaml の checks 構成側で無効にしてあるので、ここは custom step だけを回す。
@@ -228,6 +237,10 @@ jobs:
     name: checks (lint / gitleaks / generated)
     runs-on: ubuntu-24.04
     timeout-minutes: 30
+    # id-token: Tailscale の OIDC で tailnet に入るため (setup-nix)。contents は既定と同じ。
+    permissions:
+      contents: read
+      id-token: write
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -235,7 +248,9 @@ jobs:
 
       - uses: ./.github/actions/setup-nix
         with:
-          cachix-token: ${{ secrets.CACHIX_AUTH_TOKEN }}
+          attic-token: ${{ secrets.ATTIC_TOKEN }}
+          ts-oauth-client-id: ${{ vars.TS_OAUTH_CLIENT_ID }}
+          ts-audience: ${{ vars.TS_AUDIENCE }}
           mocopi-deploy-key: ${{ secrets.MOCOPI_DEPLOY_KEY }}
 
       - name: om ci run (checks)
@@ -245,3 +260,7 @@ jobs:
             --systems x86_64-linux \
             --extra-access-tokens ${{ secrets.GITHUB_TOKEN }} \
             -- --accept-flake-config
+
+      - name: Finish attic push
+        if: always()
+        run: ./scripts/ci-attic.sh finish
