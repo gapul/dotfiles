@@ -13,7 +13,13 @@
 // agents get no shell or file tools from here: Claude runs with --tools limited to web
 // search/fetch, Codex with a read-only sandbox.
 //
-// State (sessions, their chat log and map layers) lives in ~/.local/state/map-chat as JSON.
+// Messages can carry photos: they go to Claude as image blocks (stream-json input) and to Codex
+// as --image files, and a photo's EXIF location (read in the browser) joins the map context.
+// Routes are drawn as layers and also shown as a card in the chat: road routes carry Apple
+// Maps' turn-by-turn steps and alternatives, transit routes come from Transitous with each
+// line's real geometry, colour and stops (show_transit) or from legs the agent assembled.
+//
+// State (sessions, their chat log, map layers and photos) lives in ~/.local/state/map-chat.
 import { randomBytes, randomUUID } from "node:crypto";
 import { existsSync, mkdirSync, readdirSync, readFileSync, renameSync, rmSync, writeFileSync } from "node:fs";
 import { homedir } from "node:os";
@@ -33,9 +39,13 @@ const MAX_RUNS = 3;
 const PAGE_PATH = join(import.meta.dir, "index.html");
 
 const SESSIONS_DIR = join(STATE, "sessions");
+const IMAGES_DIR = join(STATE, "images");
+const TRANSITOUS = "https://api.transitous.org/api/v5/plan";
+const MAX_IMAGES = 4;
+const MAX_IMAGE_BYTES = 6 * 1024 * 1024;
 const WORK_DIR = join(STATE, "work"); // empty cwd for the agents: no project CLAUDE.md / AGENTS.md
 const RUN_DIR = join(STATE, "run");
-for (const d of [SESSIONS_DIR, WORK_DIR, RUN_DIR]) mkdirSync(d, { recursive: true, mode: 0o700 });
+for (const d of [SESSIONS_DIR, IMAGES_DIR, WORK_DIR, RUN_DIR]) mkdirSync(d, { recursive: true, mode: 0o700 });
 for (const f of readdirSync(RUN_DIR)) rmSync(join(RUN_DIR, f), { force: true }); // stale MCP configs
 
 type Json = any;
@@ -43,7 +53,8 @@ type Provider = "claude" | "codex";
 
 // What the page replays on (re)connect. Streaming deltas are not stored, only finished items.
 type LogItem =
-  | { kind: "user"; text: string; at: number }
+  | { kind: "user"; text: string; images?: string[]; at: number }
+  | { kind: "card"; layer: string; at: number }
   | { kind: "assistant"; text: string; at: number }
   | { kind: "tool"; id: string; name: string; input: Json; status: "running" | "done" | "error"; summary?: string; at: number }
   | { kind: "error"; text: string; at: number }
@@ -170,28 +181,309 @@ async function appleAccessToken(): Promise<string> {
 
 const APPLE_MODE: Record<string, string> = { walking: "Walking", driving: "Automobile", cycling: "Cycling" };
 
-// One leg's polyline as [lon, lat] (GeoJSON order) plus distance and duration.
-async function appleLeg(a: Json, b: Json, mode: string): Promise<{ coords: number[][]; m: number; s: number }> {
+type Pt = { lat: number; lon: number; name?: string };
+type Step = { text: string; m: number; coords: number[][] };
+type Leg = {
+  mode: string; // walking / driving / cycling / WALK / SUBWAY / RAIL / BUS / ...
+  line?: string;
+  color?: string;
+  headsign?: string;
+  platform?: string;
+  from: Pt;
+  to: Pt;
+  depart?: string;
+  arrive?: string;
+  minutes?: number;
+  m?: number;
+  stops?: Pt[];
+  steps?: Step[];
+  coords: number[][]; // [lon, lat], GeoJSON order
+};
+type RouteOption = { label?: string; minutes?: number; m?: number; transfers?: number; depart?: string; arrive?: string; legs: Leg[] };
+
+// Apple directions between two points: up to three routes, each with its polyline ([lon, lat])
+// and the turn-by-turn steps that have an instruction.
+async function appleDirections(a: Pt, b: Pt, mode: string, alternatives: boolean): Promise<Leg[]> {
   const q = new URLSearchParams({
     origin: `${a.lat},${a.lon}`,
     destination: `${b.lat},${b.lon}`,
     transportType: APPLE_MODE[mode],
     lang: "ja-JP",
+    requestsAlternateRoutes: String(alternatives),
   });
   const r = await fetch(`https://maps-api.apple.com/v1/directions?${q}`, {
     headers: { Authorization: `Bearer ${await appleAccessToken()}` },
   });
   if (!r.ok) throw new Error(`Apple directions ${r.status}`);
   const res: Json = await r.json();
-  const route = (res.routes ?? [])[0];
-  if (!route) throw new Error("no route");
   const steps: Json[] = res.steps ?? [];
   const paths: Json[][] = res.stepPaths ?? [];
-  const coords: number[][] = [];
-  for (const i of route.stepIndexes ?? []) {
-    for (const c of paths[steps[i]?.stepPathIndex] ?? []) coords.push([c.longitude, c.latitude]);
+  const routes: Json[] = (res.routes ?? []).slice(0, alternatives ? 3 : 1);
+  if (!routes.length) throw new Error("no route");
+  return routes.map((route) => {
+    const coords: number[][] = [];
+    const out: Step[] = [];
+    for (const i of route.stepIndexes ?? []) {
+      const st = steps[i] ?? {};
+      const c = (paths[st.stepPathIndex] ?? []).map((p: Json) => [p.longitude, p.latitude]);
+      coords.push(...c);
+      if (st.instructions) out.push({ text: st.instructions, m: st.distanceMeters ?? 0, coords: c });
+    }
+    return {
+      mode,
+      line: route.name,
+      from: a,
+      to: b,
+      minutes: Math.round((route.durationSeconds ?? 0) / 60),
+      m: route.distanceMeters ?? 0,
+      steps: out,
+      coords,
+    };
+  });
+}
+
+// Google's encoded polyline (Transitous uses precision 6 or 7) → [lon, lat].
+function decodePolyline(str: string, precision = 6): number[][] {
+  const f = 10 ** precision;
+  const out: number[][] = [];
+  let i = 0;
+  let lat = 0;
+  let lon = 0;
+  while (i < str.length) {
+    const d: number[] = [];
+    for (let k = 0; k < 2; k++) {
+      let r = 0;
+      let sh = 0;
+      let b: number;
+      do {
+        b = str.charCodeAt(i++) - 63;
+        r |= (b & 31) << sh;
+        sh += 5;
+      } while (b >= 32 && i < str.length);
+      d.push(r & 1 ? ~(r >> 1) : r >> 1);
+    }
+    lat += d[0];
+    lon += d[1];
+    out.push([lon / f, lat / f]);
   }
-  return { coords, m: route.distanceMeters ?? 0, s: route.durationSeconds ?? 0 };
+  return out;
+}
+
+function pt(p: Json): Pt {
+  return { lat: Number(p.lat), lon: Number(p.lon), ...(p.name ? { name: String(p.name) } : {}) };
+}
+
+function optionText(o: RouteOption, i: number): string {
+  const legs = o.legs
+    .filter((l) => l.mode !== "WALK")
+    .map((l) => `${l.line ?? l.mode}${l.from.name ? ` ${l.from.name}` : ""}→${l.to.name ?? ""}`)
+    .join(" / ");
+  const t = o.depart ? ` ${jst(o.depart)}→${jst(o.arrive)}` : "";
+  const d = o.m ? ` ${(o.m / 1000).toFixed(1)}km` : "";
+  return `#${i} ${o.minutes ?? "?"}分${d}${t}${o.transfers != null ? ` 乗換${o.transfers}` : ""}${legs ? ` ${legs}` : ""}`;
+}
+
+function jst(iso?: string): string {
+  if (!iso) return "?";
+  const d = new Date(iso);
+  return Number.isNaN(d.getTime()) ? iso : d.toLocaleTimeString("ja-JP", { timeZone: "Asia/Tokyo", hour: "2-digit", minute: "2-digit" });
+}
+
+// Transitous names in Japan carry a romanised copy: "門前仲町 Monzen-nakacho",
+// "東京メトロ東西線 Tokyo Metro Tōzai Line". Keep the Japanese part.
+function jaName(v: Json): string | undefined {
+  if (!v) return undefined;
+  const t = String(v).trim();
+  const latin = /^[\x00-\x7f\u00c0-\u024f\u1e00-\u1eff]*$/;
+  const strip = (x: string) =>
+    x
+      .split(/\s+/)
+      .filter((w) => w && !latin.test(w))
+      .join(" ");
+  const out = strip(t.replace(/\(([^)]*)\)/g, (_, inner: string) => (strip(inner) ? `(${strip(inner)})` : "")));
+  return out || t;
+}
+
+async function transitousOptions(a: Json): Promise<RouteOption[]> {
+  const from = pt(a.from);
+  const to = pt(a.to);
+  const q = new URLSearchParams({ fromPlace: `${from.lat},${from.lon}`, toPlace: `${to.lat},${to.lon}` });
+  if (a.time_iso) {
+    q.set("time", String(a.time_iso));
+    q.set("arriveBy", String(Boolean(a.arrive_by)));
+  }
+  const r = await fetch(`${TRANSITOUS}?${q}`, { headers: { "User-Agent": "map-chat (personal)" } });
+  if (!r.ok) throw new Error(`Transitous ${r.status}`);
+  const res: Json = await r.json();
+  const place = (p: Json, fallback: Pt): Pt => {
+    const name = p?.name === "START" || p?.name === "END" ? fallback.name : jaName(p?.name);
+    return { lat: Number(p?.lat ?? fallback.lat), lon: Number(p?.lon ?? fallback.lon), ...(name ? { name } : {}) };
+  };
+  return (res.itineraries ?? []).slice(0, 4).map((it: Json) => {
+    const legs: Leg[] = (it.legs ?? []).map((l: Json, i: number, all: Json[]) => {
+      const g = l.legGeometry;
+      const coords = g?.points ? decodePolyline(g.points, g.precision ?? 6) : [];
+      const f = place(l.from, i === 0 ? from : { lat: l.from?.lat, lon: l.from?.lon });
+      const t = place(l.to, i === all.length - 1 ? to : { lat: l.to?.lat, lon: l.to?.lon });
+      return {
+        mode: String(l.mode),
+        ...(l.mode !== "WALK"
+          ? {
+              line: jaName(l.routeLongName) || l.routeShortName || l.displayName,
+              headsign: jaName(l.headsign),
+              color: l.routeColor ? `#${l.routeColor}` : undefined,
+              platform: l.from?.track ?? l.from?.scheduledTrack,
+            }
+          : {}),
+        from: f,
+        to: t,
+        depart: l.startTime,
+        arrive: l.endTime,
+        minutes: Math.round((l.duration ?? 0) / 60),
+        m: l.distance,
+        stops: (l.intermediateStops ?? []).map((p: Json) => ({ name: jaName(p.name), lat: p.lat, lon: p.lon })),
+        coords: coords.length ? coords : [
+          [f.lon, f.lat],
+          [t.lon, t.lat],
+        ],
+      };
+    });
+    return {
+      minutes: Math.round((it.duration ?? 0) / 60),
+      transfers: it.transfers,
+      depart: it.startTime,
+      arrive: it.endTime,
+      legs,
+    };
+  });
+}
+
+// A time the agent wrote, either ISO 8601 or a bare HH:MM (taken as today, JST) → epoch ms.
+function timeMs(t?: string): number {
+  if (!t) return Number.NaN;
+  const m = t.match(/^(\d{1,2}):(\d{2})$/);
+  if (!m) return Date.parse(t);
+  const today = new Date(Date.now() + 9 * 3600_000).toISOString().slice(0, 10);
+  return Date.parse(`${today}T${m[1].padStart(2, "0")}:${m[2]}:00+09:00`);
+}
+
+// The core of a Japanese line name, for matching against Transitous: 東京メトロ東西線 → 東西,
+// JR中央線快速 → 中央, 都営大江戸線 → 大江戸.
+function lineCore(name: string): string {
+  return name
+    .replace(/^(東京メトロ|都営地下鉄|都営|ＪＲ|JR|東急|京王|小田急|西武|東武|京急|京成|相鉄|りんかい線|東京臨海高速鉄道)/, "")
+    .replace(/(線|ライン|本線).*$/, "")
+    .trim();
+}
+
+// Borrow a leg's real track geometry, stops and colour from Transitous: plan the same
+// station-to-station trip and take the first transit leg running on the same line.
+async function snapLeg(leg: Leg): Promise<Pick<Leg, "coords" | "stops" | "color"> | null> {
+  const core = leg.line ? lineCore(leg.line) : "";
+  if (!core) return null;
+  const q = new URLSearchParams({ fromPlace: `${leg.from.lat},${leg.from.lon}`, toPlace: `${leg.to.lat},${leg.to.lon}` });
+  const at = timeMs(leg.depart);
+  if (Number.isFinite(at)) q.set("time", new Date(at).toISOString());
+  try {
+    const r = await fetch(`${TRANSITOUS}?${q}`, { headers: { "User-Agent": "map-chat (personal)" }, signal: AbortSignal.timeout(8000) });
+    if (!r.ok) return null;
+    const res: Json = await r.json();
+    for (const it of res.itineraries ?? []) {
+      for (const l of it.legs ?? []) {
+        if (l.mode === "WALK") continue;
+        const names = [l.routeLongName, l.routeShortName, l.displayName].filter(Boolean).join(" ");
+        if (!names.includes(core)) continue;
+        const g = l.legGeometry;
+        if (!g?.points) continue;
+        // The matching leg may board earlier or ride further than ours: cut it to our stations.
+        const all = decodePolyline(g.points, g.precision ?? 6);
+        const nearest = (p: Pt) =>
+          all.reduce((best, c, i) => {
+            const d = (c[0] - p.lon) ** 2 + (c[1] - p.lat) ** 2;
+            return d < best.d ? { i, d } : best;
+          }, { i: 0, d: Number.POSITIVE_INFINITY }).i;
+        const [i0, i1] = [nearest(leg.from), nearest(leg.to)].sort((x, y) => x - y);
+        const coords = all.slice(i0, i1 + 1);
+        if (coords.length < 2) continue;
+        const inside = (p: Json) => {
+          const k = nearest({ lat: p.lat, lon: p.lon });
+          return k > i0 && k < i1;
+        };
+        return {
+          coords,
+          stops: (l.intermediateStops ?? []).filter(inside).map((p: Json) => ({ name: jaName(p.name), lat: p.lat, lon: p.lon })),
+          color: l.routeColor ? `#${l.routeColor}` : undefined,
+        };
+      }
+    }
+  } catch {
+    // keep the straight line
+  }
+  return null;
+}
+
+// Legs the agent assembled itself (e.g. from jre_route): walking legs get Apple's footpath,
+// transit legs borrow their track from Transitous when the line matches, the rest is a line
+// through their stops.
+async function assembledOption(raw: Json[]): Promise<RouteOption> {
+  const legs: Leg[] = await Promise.all(
+    raw.map(async (l: Json) => {
+      const from = pt(l.from);
+      const to = pt(l.to);
+      const stops = (Array.isArray(l.stops) ? l.stops : []).filter(okPoint).map(pt);
+      const mode = String(l.mode ?? "RAIL").toUpperCase();
+      let coords = [from, ...stops, to].map((p) => [p.lon, p.lat]);
+      let steps: Step[] | undefined;
+      let m: number | undefined;
+      let color = typeof l.color === "string" && /^#?[0-9a-fA-F]{6}$/.test(l.color) ? `#${l.color.replace("#", "")}` : undefined;
+      let snappedStops: Pt[] | undefined;
+      if (mode === "WALK") {
+        try {
+          const [w] = await appleDirections(from, to, "walking", false);
+          coords = w.coords.length ? w.coords : coords;
+          steps = w.steps;
+          m = w.m;
+        } catch {
+          // keep the straight line
+        }
+      } else {
+        const snap = await snapLeg({ mode, line: l.line ? String(l.line) : undefined, from, to, depart: l.depart ? String(l.depart) : undefined, coords });
+        if (snap) {
+          coords = snap.coords;
+          color ??= snap.color;
+          if (!stops.length) snappedStops = snap.stops;
+        }
+      }
+      return {
+        mode,
+        line: l.line ? String(l.line) : undefined,
+        color,
+        headsign: l.headsign ? String(l.headsign) : undefined,
+        platform: l.platform ? String(l.platform) : undefined,
+        from,
+        to,
+        depart: l.depart ? String(l.depart) : undefined,
+        arrive: l.arrive ? String(l.arrive) : undefined,
+        minutes: Number.isFinite(Number(l.minutes)) ? Number(l.minutes) : undefined,
+        m,
+        stops: snappedStops ?? stops,
+        steps,
+        coords,
+      };
+    }),
+  );
+  const first = legs[0];
+  const last = legs[legs.length - 1];
+  const mins = legs.reduce((t, l) => t + (l.minutes ?? 0), 0);
+  let span = Math.round((timeMs(last?.arrive) - timeMs(first?.depart)) / 60000);
+  if (span < 0) span += 24 * 60; // HH:MM across midnight
+  return {
+    legs,
+    depart: first?.depart,
+    arrive: last?.arrive,
+    minutes: Number.isFinite(span) && span > 0 ? span : mins || undefined,
+    transfers: Math.max(0, legs.filter((l) => l.mode !== "WALK").length - 1),
+  };
 }
 
 // --- mapui MCP (the agent's handle on the page) ----------------------------------------------
@@ -236,19 +528,64 @@ const UI_TOOLS = [
   {
     name: "show_route",
     description:
-      "Draw a route on the user's map. mode walking/driving/cycling: road geometry is fetched " +
-      "from Apple Maps between consecutive points (max 8 points), and the distance and time come " +
-      "back. mode transit or line: straight segments through the points in order (give every " +
-      "station / transfer point with its name). Returns the drawn layer's summary.",
+      "Draw a route on the user's map and show it as a route card in the chat. mode " +
+      "walking/driving/cycling: Apple Maps road geometry with turn-by-turn steps between " +
+      "consecutive points (max 8); with exactly 2 points up to 3 alternatives come back. mode " +
+      "transit: pass `legs` you assembled from a transit tool (jre_route, transit_route_jp, ...) " +
+      "with every leg's from/to coordinates, line, times and platform; walking legs get a real " +
+      "footpath. For transit prefer show_transit (real line geometry) unless the itinerary came " +
+      "from another source. mode line: straight segments through `points`.",
     inputSchema: {
       type: "object",
       properties: {
         title: { type: "string" },
         mode: { type: "string", enum: ["walking", "driving", "cycling", "transit", "line"] },
-        points: { type: "array", items: point, minItems: 2 },
+        points: { type: "array", items: point, description: "walking/driving/cycling/line" },
+        legs: {
+          type: "array",
+          description: "transit: the itinerary in order",
+          items: {
+            type: "object",
+            properties: {
+              mode: { type: "string", description: "WALK, RAIL, SUBWAY, BUS, HIGHSPEED_RAIL, FERRY, ..." },
+              line: { type: "string", description: "e.g. 大江戸線, JR中央線快速" },
+              color: { type: "string", description: "line colour as #rrggbb, if known" },
+              headsign: { type: "string" },
+              platform: { type: "string" },
+              from: point,
+              to: point,
+              depart: { type: "string", description: "ISO 8601 or HH:MM" },
+              arrive: { type: "string" },
+              minutes: num,
+              stops: { type: "array", items: point, description: "intermediate stations, if known" },
+            },
+            required: ["mode", "from", "to"],
+          },
+        },
         fit: { type: "boolean" },
       },
-      required: ["title", "mode", "points"],
+      required: ["title", "mode"],
+    },
+  },
+  {
+    name: "show_transit",
+    description:
+      "Public transit route from Transitous (the same source as maps' transit_route), drawn with " +
+      "each line's real geometry and colour, and shown as a card with up to 4 alternatives " +
+      "(times, lines, platforms, stops). pick selects which alternative is highlighted (0-based, " +
+      "same order as transit_route with the same arguments). Returns a one-line summary per option.",
+    inputSchema: {
+      type: "object",
+      properties: {
+        title: { type: "string" },
+        from: point,
+        to: point,
+        time_iso: { type: "string", description: "departure (or arrival with arrive_by) time, ISO 8601" },
+        arrive_by: { type: "boolean" },
+        pick: num,
+        fit: { type: "boolean" },
+      },
+      required: ["title", "from", "to"],
     },
   },
   {
@@ -309,30 +646,46 @@ async function uiTool(s: Session, name: string, a: Json): Promise<string> {
     const l = addLayer(s, "places", a.title, { places }, fit);
     return `shown ${places.length} places as layer ${l.id} (${l.title})`;
   }
-  if (name === "show_route") {
-    const pts = (Array.isArray(a.points) ? a.points : []).filter(okPoint).map((p: Json) => ({
-      lat: Number(p.lat),
-      lon: Number(p.lon),
-      name: p.name ? String(p.name) : undefined,
-    }));
-    if (pts.length < 2) throw new Error("need at least 2 points with lat/lon");
-    const mode = String(a.mode ?? "line");
-    let coords: number[][] = pts.map((p: Json) => [p.lon, p.lat]);
-    let summary = "";
-    if (APPLE_MODE[mode]) {
-      if (pts.length > 8) throw new Error("at most 8 points for road routes");
-      try {
-        const legs = await Promise.all(pts.slice(1).map((b: Json, i: number) => appleLeg(pts[i], b, mode)));
-        coords = legs.flatMap((l) => l.coords);
-        const m = legs.reduce((t, l) => t + l.m, 0);
-        const sec = legs.reduce((t, l) => t + l.s, 0);
-        summary = `${(m / 1000).toFixed(2)} km, ${Math.round(sec / 60)} min (Apple Maps)`;
-      } catch (e) {
-        summary = `road geometry unavailable (${(e as Error).message}); drew straight lines`;
+  if (name === "show_route" || name === "show_transit") {
+    const mode = name === "show_transit" ? "transit" : String(a.mode ?? "line");
+    let options: RouteOption[];
+    let note = "";
+    if (name === "show_transit") {
+      if (!okPoint(a.from) || !okPoint(a.to)) throw new Error("from and to need lat/lon");
+      options = await transitousOptions(a);
+      if (!options.length) throw new Error("Transitous returned no itinerary");
+    } else if (mode === "transit" && Array.isArray(a.legs) && a.legs.length) {
+      const legs = a.legs.filter((l: Json) => okPoint(l?.from) && okPoint(l?.to));
+      if (!legs.length) throw new Error("legs need from/to with lat/lon");
+      options = [await assembledOption(legs)];
+    } else {
+      const pts: Pt[] = (Array.isArray(a.points) ? a.points : []).filter(okPoint).map(pt);
+      if (pts.length < 2) throw new Error("need at least 2 points with lat/lon (or legs for transit)");
+      const straight = (): RouteOption => ({
+        legs: [{ mode, from: pts[0], to: pts[pts.length - 1], stops: pts.slice(1, -1), coords: pts.map((p) => [p.lon, p.lat]) }],
+      });
+      if (APPLE_MODE[mode]) {
+        if (pts.length > 8) throw new Error("at most 8 points for road routes");
+        try {
+          if (pts.length === 2) {
+            options = (await appleDirections(pts[0], pts[1], mode, true)).map((l) => ({ label: l.line, minutes: l.minutes, m: l.m, legs: [l] }));
+          } else {
+            const legs = (await Promise.all(pts.slice(1).map((b, i) => appleDirections(pts[i], b, mode, false)))).map((x) => x[0]);
+            options = [{ minutes: legs.reduce((t, l) => t + (l.minutes ?? 0), 0), m: legs.reduce((t, l) => t + (l.m ?? 0), 0), legs }];
+          }
+          note = " (Apple Maps)";
+        } catch (e) {
+          options = [straight()];
+          note = ` (road geometry unavailable: ${(e as Error).message}; drew straight lines)`;
+        }
+      } else {
+        options = [straight()];
       }
     }
-    const l = addLayer(s, "route", a.title, { mode, points: pts, coords, summary }, fit);
-    return `drew route layer ${l.id} (${l.title})${summary ? `: ${summary}` : ""}`;
+    const pick = Math.min(options.length - 1, Math.max(0, Math.floor(Number(a.pick) || 0)));
+    const l = addLayer(s, "route", a.title, { mode, options, selected: pick }, fit);
+    push(s, { kind: "card", layer: l.id, at: Date.now() });
+    return `drew route layer ${l.id} (${l.title})${note}, shown as a card with ${options.length} option(s), #${pick} highlighted:\n${options.map(optionText).join("\n")}`;
   }
   if (name === "show_area") {
     if (!okPoint(a) || !(Number(a.radius_m) > 0)) throw new Error("lat, lon and a positive radius_m are required");
@@ -394,7 +747,9 @@ async function uiMcp(sessionId: string, msg: Json): Promise<Json> {
 
 const SYSTEM_PROMPT = `あなたは「地図付きチャット」の裏側で動くエージェントです。ユーザーはこのチャットの横に地図を開いて見ています。
 - 場所・経路を調べるときは maps MCP(と、本人の行動履歴なら dawarich MCP)を使ってください。
-- 回答で触れる場所は、必ず mapui の show_places で地図に出してください。マーカーは番号付きなので、本文では「①」のように番号で参照します。経路は show_route、範囲は show_area で描きます。話題が変わったら clear_map で消してから描きます。
+- 回答で触れる場所は、必ず mapui の show_places で地図に出してください。マーカーは番号付きなので、本文では「①」のように番号で参照します。範囲は show_area で描きます。話題が変わったら clear_map で消してから描きます。
+- 経路は必ず地図に描きます。描いた経路はチャットに経路カード(候補・時刻・路線・番線・道順)として出るので、本文で道順を全部書き直さず、選んだ理由と注意点だけを書きます。徒歩・車・自転車は show_route、電車・バスは show_transit(Transitous。実際の線形と路線色で描けます)を使います。JRの精度が要るなどで jre_route や transit_route_jp の結果を使うときは、その区間を legs にして show_route(mode transit)で描きます。
+- ユーザーが写真を添付したら、写っているもの(看板・店・駅・景色)から場所や答えを読み取ります。[地図] 行に写真の撮影地点があれば手がかりにします。
 - ユーザーのメッセージ冒頭の [地図] 行は、ユーザーが今見ている地図の中心・範囲・落としたピンです。「ここ」「この辺」はピン(なければ地図の中心)を指します。より新しい状態が要るときは get_map_view を呼びます。
 - 答えは日本語で、結論から簡潔に書きます。地図に出したものは本文で全部を繰り返さず、要点と番号だけにします。出典(サイト名と日付)を添えます。
 - このマシンのファイルやシェルには触れません。調べ物と地図の操作だけをします。`;
@@ -419,6 +774,9 @@ function contextLine(ctx: Json): string {
   if (ctx.bounds) parts.push(`範囲 南西 ${f(ctx.bounds.s)},${f(ctx.bounds.w)} 〜 北東 ${f(ctx.bounds.n)},${f(ctx.bounds.e)}`);
   if (ctx.pin) parts.push(`ピン ${f(ctx.pin.lat)},${f(ctx.pin.lon)}`);
   if (ctx.here) parts.push(`端末の現在地 ${f(ctx.here.lat)},${f(ctx.here.lon)}`);
+  for (const [i, g] of (Array.isArray(ctx.photos) ? ctx.photos : []).entries()) {
+    if (g && Number.isFinite(Number(g.lat))) parts.push(`写真${i + 1}の撮影地点 ${f(g.lat)},${f(g.lon)}`);
+  }
   return parts.length ? `[地図] ${parts.join(" / ")}\n\n` : "";
 }
 
@@ -493,7 +851,9 @@ function toml(v: string): string {
   return JSON.stringify(v); // a JSON string is a valid TOML basic string
 }
 
-function startRun(s: Session, prompt: string): void {
+type Img = { path: string; mime: string };
+
+function startRun(s: Session, prompt: string, images: Img[] = []): void {
   const l = liveOf(s.id);
   const token = randomBytes(18).toString("base64url");
   tokens.set(token, s.id);
@@ -518,6 +878,8 @@ function startRun(s: Session, prompt: string): void {
       "stream-json",
       "--verbose",
       "--include-partial-messages",
+      "--input-format",
+      "stream-json",
       "--mcp-config",
       cfgPath,
       "--strict-mcp-config",
@@ -530,7 +892,13 @@ function startRun(s: Session, prompt: string): void {
       ...(s.model ? ["--model", s.model] : []),
       ...(s.agentSession ? ["--resume", s.agentSession] : []),
     ];
-    stdin = prompt;
+    // stream-json input: one user message whose content is the photos followed by the text.
+    const content: Json[] = images.map((im) => ({
+      type: "image",
+      source: { type: "base64", media_type: im.mime, data: readFileSync(im.path).toString("base64") },
+    }));
+    content.push({ type: "text", text: prompt });
+    stdin = `${JSON.stringify({ type: "user", message: { role: "user", content } })}\n`;
   } else {
     const c = (k: string, v: string) => ["-c", `${k}=${v}`];
     const approve = (n: string) => c(`mcp_servers.${n}.default_tools_approval_mode`, toml("approve"));
@@ -553,9 +921,11 @@ function startRun(s: Session, prompt: string): void {
       );
     }
     if (s.model) cfg.push(...c("model", toml(s.model)));
+    // --image takes several values, so each one is followed by a flag before the positionals.
+    const imgs = images.flatMap((im) => ["--image", im.path]);
     argv = s.agentSession
-      ? [CODEX, "exec", "resume", "--json", "--skip-git-repo-check", ...cfg, s.agentSession, "-"]
-      : [CODEX, "exec", "--json", "--skip-git-repo-check", ...cfg, "-"];
+      ? [CODEX, "exec", "resume", "--json", ...imgs, "--skip-git-repo-check", ...cfg, s.agentSession, "-"]
+      : [CODEX, "exec", "--json", ...imgs, "--skip-git-repo-check", ...cfg, "-"];
     // codex exec has no system-prompt flag; the first turn carries the instructions.
     stdin = s.agentSession ? prompt : `${SYSTEM_PROMPT}\n\n---\n\n${prompt}`;
   }
@@ -689,22 +1059,42 @@ async function api(req: Request, path: string[]): Promise<Response> {
     sessions.delete(s.id);
     live.delete(s.id);
     rmSync(join(SESSIONS_DIR, `${s.id}.json`), { force: true });
+    for (const it of s.log) if (it.kind === "user") for (const im of it.images ?? []) rmSync(join(IMAGES_DIR, im), { force: true });
     return json({ ok: true });
   }
   if (action === "events" && m === "GET") return sse(s);
   if (action === "messages" && m === "POST") {
     const b = await body(req);
-    const text = String(b.text ?? "").trim();
+    const rawImages: Json[] = Array.isArray(b.images) ? b.images : [];
+    const text = String(b.text ?? "").trim() || (rawImages.length ? "この写真について教えて" : "");
     if (!text) return json({ error: "empty" }, 400);
+    if (rawImages.length > MAX_IMAGES) return json({ error: `at most ${MAX_IMAGES} photos` }, 400);
+    const decoded: { buf: Buffer; mime: string }[] = [];
+    for (const im of rawImages) {
+      const mime = String(im?.mime ?? "");
+      if (!/^image\/(jpeg|png|webp|gif)$/.test(mime)) return json({ error: "photos must be jpeg/png/webp/gif" }, 400);
+      const buf = Buffer.from(String(im?.data ?? ""), "base64");
+      if (!buf.length || buf.length > MAX_IMAGE_BYTES) return json({ error: "photo too large" }, 400);
+      decoded.push({ buf, mime });
+    }
     if (text.length > 8000) return json({ error: "too long" }, 400);
     if (running(s.id)) return json({ error: "busy" }, 409);
     const busy = [...live.values()].filter((x) => x.proc).length;
     if (busy >= MAX_RUNS) return json({ error: "too many running chats" }, 429);
     if (b.context) s.view = b.context;
     if (!s.log.some((i) => i.kind === "user")) s.title = text.replace(/\s+/g, " ").slice(0, 40);
-    push(s, { kind: "user", text, at: Date.now() });
+    const imgs: Img[] = [];
+    const ids: string[] = [];
+    for (const d of decoded) {
+      const id = `${randomUUID()}.${d.mime.split("/")[1].replace("jpeg", "jpg")}`;
+      const path = join(IMAGES_DIR, id);
+      writeFileSync(path, d.buf, { mode: 0o600 });
+      imgs.push({ path, mime: d.mime });
+      ids.push(id);
+    }
+    push(s, { kind: "user", text, ...(ids.length ? { images: ids } : {}), at: Date.now() });
     save(s);
-    startRun(s, contextLine(b.context) + text);
+    startRun(s, contextLine(b.context) + text, imgs);
     return json({ ok: true }, 202);
   }
   if (action === "stop" && m === "POST") {
@@ -713,6 +1103,15 @@ async function api(req: Request, path: string[]): Promise<Response> {
   }
   if (action === "view" && m === "POST") {
     s.view = await body(req);
+    return json({ ok: true });
+  }
+  if (action === "layers" && path[3] && m === "POST") {
+    const l = s.layers.find((x) => x.id === path[3]);
+    const n = Math.floor(Number((await body(req)).selected));
+    if (!l || l.type !== "route" || !(n >= 0 && n < (l.data.options?.length ?? 0))) return json({ error: "bad option" }, 400);
+    l.data.selected = n;
+    save(s);
+    emit(s.id, { type: "layer_update", layer: l });
     return json({ ok: true });
   }
   if (action === "layers" && m === "DELETE") {
@@ -754,6 +1153,12 @@ Bun.serve({
       return new Response(Bun.file(PAGE_PATH), {
         headers: { "Content-Type": "text/html; charset=utf-8", "Cache-Control": "no-cache" },
       });
+    }
+    const img = url.pathname.match(/^\/api\/images\/([0-9a-f-]{36}\.(?:jpg|png|webp|gif))$/);
+    if (img && req.method === "GET") {
+      const f = Bun.file(join(IMAGES_DIR, img[1]));
+      if (!(await f.exists())) return new Response("not found\n", { status: 404 });
+      return new Response(f, { headers: { "Cache-Control": "private, max-age=31536000, immutable" } });
     }
     const parts = url.pathname.split("/").filter(Boolean);
     if (parts[0] === "api" && parts[1] === "sessions") {
