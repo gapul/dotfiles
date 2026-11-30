@@ -4,8 +4,8 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <title>Map Chat</title>
-<link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/maplibre-gl@4.7.1/dist/maplibre-gl.css">
-<script src="https://cdn.jsdelivr.net/npm/maplibre-gl@4.7.1/dist/maplibre-gl.js"></script>
+<link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/maplibre-gl@5.24.0/dist/maplibre-gl.css">
+<script src="https://cdn.jsdelivr.net/npm/maplibre-gl@5.24.0/dist/maplibre-gl.js"></script>
 <script src="https://cdn.jsdelivr.net/npm/marked@12.0.2/marked.min.js"></script>
 <script src="https://cdn.jsdelivr.net/npm/dompurify@3.1.6/dist/purify.min.js"></script>
 <style>
@@ -109,7 +109,17 @@
   .pin-num { width: 26px; height: 26px; border-radius: 50%; background: var(--c, #2f6fdf); color: #fff; font: 600 13px system-ui;
              display: grid; place-items: center; border: 2px solid #fff; box-shadow: 0 1px 4px rgba(0,0,0,.35); cursor: pointer; }
   .stop-dot { width: 12px; height: 12px; border-radius: 50%; background: #fff; border: 3px solid var(--c, #333); }
-  .user-pin { width: 18px; height: 18px; border-radius: 50% 50% 50% 0; transform: rotate(-45deg); background: #e0457b; border: 2px solid #fff; box-shadow: 0 1px 4px rgba(0,0,0,.4); }
+  .user-pin { width: 28px; height: 28px; border-radius: 50% 50% 50% 0; transform: rotate(-45deg); background: #e0457b; border: 2px solid #fff;
+              box-shadow: 0 1px 4px rgba(0,0,0,.4); display: grid; place-items: center; cursor: grab; }
+  .user-pin span { transform: rotate(45deg); color: #fff; font: 700 13px system-ui; }
+  .user-pin-root { width: 32px; height: 36px; display: grid; place-items: center; }
+  .tools button { font: 600 12px system-ui; color: #333; }
+  .tools button.on { background: #2f6fdf; color: #fff; }
+  .pin-name { width: 100%; margin: 4px 0; padding: 3px 6px; font: inherit; font-size: 13px; border: 1px solid var(--line); border-radius: 6px; background: var(--panel); color: var(--fg); }
+  .maplibregl-popup-content .coord { color: var(--muted); font-size: 11.5px; }
+  .pinchip b { color: #e0457b; cursor: pointer; } .pinchip span { cursor: pointer; }
+  #ctx { max-height: 64px; overflow-y: auto; }
+  .linkish { border: 0; background: none; color: var(--accent); padding: 0; font-size: 12px; }
   .here-dot { width: 16px; height: 16px; border-radius: 50%; background: #1a73e8; border: 3px solid #fff; box-shadow: 0 0 0 6px rgba(26,115,232,.2); }
   .maplibregl-popup-content { background: var(--panel); color: var(--fg); font-size: 13px; padding: 10px 12px; border-radius: 10px; max-width: 260px; }
   .maplibregl-popup-tip { display: none; }
@@ -175,15 +185,66 @@ const BASEMAPS = {
   pale: raster("https://cyberjapandata.gsi.go.jp/xyz/pale/{z}/{x}/{y}.png", GSI_ATTR),
   photo: raster("https://cyberjapandata.gsi.go.jp/xyz/seamlessphoto/{z}/{x}/{y}.jpg", GSI_ATTR),
 };
+// Elevation for the 3D terrain: the AWS / Mapzen terrain tiles (public, no key).
+const DEM = {
+  type: "raster-dem", encoding: "terrarium", tileSize: 256, maxzoom: 15,
+  tiles: ["https://s3.amazonaws.com/elevation-tiles-prod/terrarium/{z}/{x}/{y}.png"],
+  attribution: '<a href="https://registry.opendata.aws/terrain-tiles/" target="_blank">Terrain Tiles</a>',
+};
 const startView = JSON.parse(store.get("mapchat.view") || "null") || { center: [139.7986, 35.6824], zoom: 13 };
 let basemap = store.get("mapchat.basemap") || "ofm";
+let earth3d = store.get("mapchat.3d") === "1";
 $("basemap").value = basemap;
-const map = new maplibregl.Map({ container: "map", style: BASEMAPS[basemap], center: startView.center, zoom: startView.zoom, attributionControl: { compact: true } });
-map.addControl(new maplibregl.NavigationControl({ showCompass: true }), "top-right");
+const map = new maplibregl.Map({
+  container: "map", style: BASEMAPS[basemap], center: startView.center, zoom: startView.zoom,
+  pitch: startView.pitch || 0, bearing: startView.bearing || 0, maxPitch: 85, attributionControl: { compact: true },
+});
+map.addControl(new maplibregl.NavigationControl({ showCompass: true, visualizePitch: true }), "top-right");
 const geo = new maplibregl.GeolocateControl({ positionOptions: { enableHighAccuracy: true }, trackUserLocation: false, showUserLocation: true });
 map.addControl(geo, "top-right");
 let here = null;
 geo.on("geolocate", (p) => { here = { lat: p.coords.latitude, lon: p.coords.longitude }; renderCtx(); });
+
+// Two map buttons in the same style as the built-in controls: 3D terrain, and the pin tool.
+let pinMode = false;
+class ToolControl {
+  onAdd() {
+    const box = document.createElement("div"); box.className = "maplibregl-ctrl maplibregl-ctrl-group tools";
+    box.innerHTML = `<button type="button" id="t3d" title="3D(地形と傾き)">3D</button><button type="button" id="tpin" title="ピンを立てる(長押しでも立てられます)">📍</button>`;
+    box.querySelector("#t3d").onclick = () => setEarth3d(!earth3d);
+    box.querySelector("#tpin").onclick = () => setPinMode(!pinMode);
+    return box;
+  }
+  onRemove() {}
+}
+map.addControl(new ToolControl(), "top-right");
+function setPinMode(on) {
+  pinMode = on;
+  $("tpin").classList.toggle("on", on);
+  map.getCanvas().style.cursor = on ? "crosshair" : "";
+}
+function setEarth3d(on) {
+  earth3d = on; store.set("mapchat.3d", on ? "1" : "0");
+  $("t3d").classList.toggle("on", on);
+  applyEarth();
+  map.easeTo({ pitch: on ? 60 : 0, duration: 900 });
+}
+// The globe, sky and terrain live in the style, so every basemap switch has to put them back.
+function applyEarth() {
+  try { map.setProjection({ type: "globe" }); } catch {}
+  try {
+    map.setSky({
+      "sky-color": "#7fb2ec", "horizon-color": "#dbe9f7", "fog-color": "#eef3f8",
+      "sky-horizon-blend": 0.6, "horizon-fog-blend": 0.5, "fog-ground-blend": 0.3,
+      "atmosphere-blend": ["interpolate", ["linear"], ["zoom"], 0, 1, 8, 1, 12, 0],
+    });
+  } catch {}
+  try {
+    if (!map.getSource("dem")) map.addSource("dem", DEM);
+    map.setTerrain(earth3d ? { source: "dem", exaggeration: 1.2 } : null);
+  } catch {}
+  $("t3d")?.classList.toggle("on", earth3d);
+}
 
 $("basemap").onchange = () => {
   basemap = $("basemap").value; store.set("mapchat.basemap", basemap);
@@ -191,41 +252,93 @@ $("basemap").onchange = () => {
   map.setStyle(BASEMAPS[basemap]);
 };
 let styleReady = false;
-map.on("style.load", () => { styleReady = true; drawVectorLayers(); });
+map.on("style.load", () => { styleReady = true; applyEarth(); drawVectorLayers(); });
 map.on("moveend", () => {
   const c = map.getCenter();
-  store.set("mapchat.view", JSON.stringify({ center: [c.lng, c.lat], zoom: map.getZoom() }));
+  store.set("mapchat.view", JSON.stringify({ center: [c.lng, c.lat], zoom: map.getZoom(), pitch: map.getPitch(), bearing: map.getBearing() }));
   renderCtx();
   if (session) postView();
 });
 
-let pin = null, pinMarker = null;
-map.on("click", (e) => {
-  if (e.originalEvent.target.closest(".maplibregl-marker")) return;
-  setPin({ lat: e.lngLat.lat, lon: e.lngLat.lng });
-});
-function setPin(p) {
-  pin = p;
-  if (pinMarker) pinMarker.remove();
-  pinMarker = null;
-  if (p) {
-    const el = document.createElement("div"); el.className = "user-pin";
-    const pop = new maplibregl.Popup({ offset: 14, closeButton: false }).setHTML(
-      `<b>ピン</b>${p.lat.toFixed(5)}, ${p.lon.toFixed(5)}<div class="acts"><button data-ask="この地点の周りに何がある？">周辺を聞く</button><button data-unpin>外す</button></div>`);
-    pinMarker = new maplibregl.Marker({ element: el, anchor: "bottom-left" }).setLngLat([p.lon, p.lat]).setPopup(pop).addTo(map);
+// ---- the user's pins (A, B, C ...) ------------------------------------------
+// Kept in this browser and sent with every message, so "AとBの間で" or "Cまでの経路" work.
+let pins = (() => { try { return JSON.parse(store.get("mapchat.pins") || "[]").filter((p) => Number.isFinite(p.lat)); } catch { return []; } })();
+const pinMarkers = new Map();
+const LABELS = "ABCDEFGHIJKLMNOPQRSTUVWXYZ";
+const pinTitle = (p) => `ピン${p.label}${p.name ? `(${p.name})` : ""}`;
+function addPin(lat, lon) {
+  const used = new Set(pins.map((p) => p.label));
+  const label = [...LABELS].find((c) => !used.has(c));
+  if (!label) { alert("ピンは26本までです"); return; }
+  const p = { id: Math.random().toString(36).slice(2, 10), label, name: "", lat, lon };
+  pins.push(p); savePins(); renderPins(); nameFromAddress(p);
+}
+async function nameFromAddress(p) {
+  try {
+    const r = await fetch(`api/revgeo?lat=${p.lat}&lon=${p.lon}`);
+    const j = r.ok ? await r.json() : {};
+    if (j.name && pins.includes(p) && !p.name) { p.name = j.name; p.address = j.address || ""; savePins(); renderPins(); }
+  } catch {}
+}
+function savePins() { store.set("mapchat.pins", JSON.stringify(pins)); renderCtx(); if (session) postView(); }
+function removePin(id) { pins = pins.filter((p) => p.id !== id); savePins(); renderPins(); }
+function pinPopupHtml(p) {
+  return `<b>ピン${p.label}</b><input class="pin-name" data-pin-name="${p.id}" value="${esc(p.name)}" placeholder="名前">` +
+    `<div class="coord">${p.address ? esc(p.address) + "<br>" : ""}${p.lat.toFixed(5)}, ${p.lon.toFixed(5)}</div>` +
+    `<div class="acts"><button data-ask="${esc(`${pinTitle(p)}の周りに何がある？`)}">周辺を聞く</button>` +
+    `<button data-route-to="${esc(pinTitle(p))}">ここへの経路</button><button data-unpin="${p.id}">外す</button></div>`;
+}
+function renderPins() {
+  for (const [id, m] of pinMarkers) if (!pins.some((p) => p.id === id)) { m.remove(); pinMarkers.delete(id); }
+  for (const p of pins) {
+    let m = pinMarkers.get(p.id);
+    if (!m) {
+      // MapLibre owns the marker element's transform, so the rotated teardrop is a child of it.
+      const el = document.createElement("div"); el.className = "user-pin-root"; el.innerHTML = '<div class="user-pin"><span></span></div>';
+      m = new maplibregl.Marker({ element: el, anchor: "bottom", draggable: true }).setLngLat([p.lon, p.lat])
+        .setPopup(new maplibregl.Popup({ offset: 30 })).addTo(map);
+      m.on("dragend", () => { const ll = m.getLngLat(); p.lat = ll.lat; p.lon = ll.lng; p.name = ""; p.address = ""; savePins(); renderPins(); nameFromAddress(p); });
+      pinMarkers.set(p.id, m);
+    }
+    m.getElement().querySelector("span").textContent = p.label;
+    const pop = m.getPopup();
+    if (!pop.isOpen()) pop.setHTML(pinPopupHtml(p));
   }
   renderCtx();
-  if (session) postView();
 }
+map.on("click", (e) => {
+  if (!pinMode || e.originalEvent.target.closest(".maplibregl-marker")) return;
+  addPin(e.lngLat.lat, e.lngLat.lng);
+});
+// Right click on a desktop, a long press on a phone.
+map.on("contextmenu", (e) => { e.preventDefault?.(); addPin(e.lngLat.lat, e.lngLat.lng); });
+let pressTimer = null;
+map.on("touchstart", (e) => {
+  clearTimeout(pressTimer);
+  if (e.originalEvent.touches.length !== 1) return;
+  const ll = e.lngLat;
+  pressTimer = setTimeout(() => { addPin(ll.lat, ll.lng); navigator.vibrate?.(15); }, 550);
+});
+for (const ev of ["touchend", "touchcancel", "movestart", "touchmove"]) map.on(ev, () => clearTimeout(pressTimer));
+document.addEventListener("change", (e) => {
+  const inp = e.target.closest("[data-pin-name]"); if (!inp) return;
+  const p = pins.find((x) => x.id === inp.dataset.pinName);
+  if (p) { p.name = inp.value.trim(); savePins(); }
+});
 document.addEventListener("click", (e) => {
   const ask = e.target.closest("[data-ask]");
   if (ask) { $("input").value = ask.dataset.ask; $("input").focus(); autosize(); return; }
   const to = e.target.closest("[data-route-to]");
   if (to) {
-    const from = here ? "現在地" : pin ? "ピン" : "地図の中心";
+    const last = pins[pins.length - 1];
+    const from = here ? "現在地" : last && pinTitle(last) !== to.dataset.routeTo ? pinTitle(last) : "地図の中心";
     $("input").value = `${from}から「${to.dataset.routeTo}」までの経路を出して`; $("input").focus(); autosize(); return;
   }
-  if (e.target.closest("[data-unpin]")) setPin(null);
+  const un = e.target.closest("[data-unpin]");
+  if (un) { removePin(un.dataset.unpin); return; }
+  if (e.target.closest("[data-unpin-all]")) { if (confirm("ピンを全部外しますか？")) { pins = []; savePins(); renderPins(); } return; }
+  const go = e.target.closest("[data-pin-go]");
+  if (go) { const p = pins.find((x) => x.id === go.dataset.pinGo); if (p) { map.flyTo({ center: [p.lon, p.lat], zoom: Math.max(map.getZoom(), 15) }); pinMarkers.get(p.id)?.togglePopup(); } }
 });
 
 function viewContext() {
@@ -233,7 +346,7 @@ function viewContext() {
   return {
     center: { lat: c.lat, lon: c.lng }, zoom: map.getZoom(),
     bounds: { s: b.getSouth(), w: b.getWest(), n: b.getNorth(), e: b.getEast() },
-    pin, here,
+    pins: pins.map(({ label, name, lat, lon }) => ({ label, name, lat, lon })), here,
   };
 }
 let viewTimer = null;
@@ -478,18 +591,19 @@ document.addEventListener("click", (e) => {
 });
 
 // ---- chat -----------------------------------------------------------------
+let fittedFor = null;
 let session = null, es = null, isRunning = false, partialEl = null, partialText = "";
 const log = $("log");
 
 const EXAMPLES = [
   "清澄白河駅の近くで今から入れるカフェを3つ",
-  "このピンから歩いて15分で行ける公園は？",
+  "ピンAとピンBの中間あたりで集まりやすい駅は？",
   "門前仲町から新宿まで、乗り換えが少ない行き方",
   "先週行った場所を地図に出して",
 ];
 function renderEmpty() {
   if (log.children.length) return;
-  log.innerHTML = `<div class="empty">地図をタップするとピンを落とせます。「ここ」はピン、なければ地図の中心です。<ul>${EXAMPLES.map((x) => `<li data-ask="${esc(x)}">${esc(x)}</li>`).join("")}</ul></div>`;
+  log.innerHTML = `<div class="empty">地図を長押し(PCは右クリック)するか📍を押してからタップすると、ピン A, B, C… を立てられます。「ここ」は最後に立てたピン、なければ地図の中心です。3D を押すと地形と傾きが付きます。<ul>${EXAMPLES.map((x) => `<li data-ask="${esc(x)}">${esc(x)}</li>`).join("")}</ul></div>`;
 }
 function scrollDown(force) {
   const near = log.scrollHeight - log.scrollTop - log.clientHeight < 120;
@@ -542,7 +656,8 @@ function connect(id) {
       ev.log.forEach(addItem);
       if (ev.partial) onDelta(ev.partial);
       renderLayers();
-      if (layers.length) fitTo(layers);
+      if (layers.length && fittedFor !== id) fitTo(layers);
+      fittedFor = id;
       setRunning(ev.session.running);
       renderEmpty(); scrollDown(true);
       $("sessions").value = id;
@@ -592,8 +707,9 @@ $("stop").onclick = () => fetch(`api/sessions/${session}/stop`, { method: "POST"
 
 function renderCtx() {
   const chips = [];
-  if (pin) chips.push(`<span class="chip">📍 ピン ${pin.lat.toFixed(4)}, ${pin.lon.toFixed(4)}<button data-unpin title="外す">✕</button></span>`);
-  else chips.push(`<span>「ここ」= 地図の中心</span>`);
+  for (const p of pins) chips.push(`<span class="chip pinchip"><b data-pin-go="${p.id}">${p.label}</b> <span data-pin-go="${p.id}">${esc(p.name || `${p.lat.toFixed(4)}, ${p.lon.toFixed(4)}`)}</span><button data-unpin="${p.id}" title="外す">✕</button></span>`);
+  if (pins.length > 1) chips.push(`<button class="linkish" data-unpin-all>全部外す</button>`);
+  if (!pins.length) chips.push(`<span>「ここ」= 地図の中心 · 長押しか📍でピン</span>`);
   if (here) chips.push(`<span class="chip">現在地あり</span>`);
   $("ctx").innerHTML = chips.join("");
 }
@@ -683,6 +799,7 @@ $("chat").addEventListener("drop", (e) => {
 
 (async () => {
   const a = store.get("mapchat.agent"); if (a) $("agent").value = a;
+  renderPins();
   renderCtx();
   const list = await refreshSessions();
   const want = location.hash.slice(1) || store.get("mapchat.session");

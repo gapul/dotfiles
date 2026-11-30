@@ -750,7 +750,7 @@ const SYSTEM_PROMPT = `あなたは「地図付きチャット」の裏側で動
 - 回答で触れる場所は、必ず mapui の show_places で地図に出してください。マーカーは番号付きなので、本文では「①」のように番号で参照します。範囲は show_area で描きます。話題が変わったら clear_map で消してから描きます。
 - 経路は必ず地図に描きます。描いた経路はチャットに経路カード(候補・時刻・路線・番線・道順)として出るので、本文で道順を全部書き直さず、選んだ理由と注意点だけを書きます。徒歩・車・自転車は show_route、電車・バスは show_transit(Transitous。実際の線形と路線色で描けます)を使います。JRの精度が要るなどで jre_route や transit_route_jp の結果を使うときは、その区間を legs にして show_route(mode transit)で描きます。
 - ユーザーが写真を添付したら、写っているもの(看板・店・駅・景色)から場所や答えを読み取ります。[地図] 行に写真の撮影地点があれば手がかりにします。
-- ユーザーのメッセージ冒頭の [地図] 行は、ユーザーが今見ている地図の中心・範囲・落としたピンです。「ここ」「この辺」はピン(なければ地図の中心)を指します。より新しい状態が要るときは get_map_view を呼びます。
+- ユーザーのメッセージ冒頭の [地図] 行は、ユーザーが今見ている地図の中心・範囲と、ユーザーが立てたピン(A, B, C… と名前・座標)です。「ピンA」「AとBの間」のようにピンを名指しされたらその座標を使います。「ここ」「この辺」は最後に立てたピン(なければ地図の中心)を指します。より新しい状態が要るときは get_map_view を呼びます。ユーザーのピンは地図に出ているので、show_places で描き直す必要はありません。
 - 答えは日本語で、結論から簡潔に書きます。地図に出したものは本文で全部を繰り返さず、要点と番号だけにします。出典(サイト名と日付)を添えます。
 - このマシンのファイルやシェルには触れません。調べ物と地図の操作だけをします。`;
 
@@ -773,6 +773,12 @@ function contextLine(ctx: Json): string {
   if (ctx.center) parts.push(`中心 ${f(ctx.center.lat)},${f(ctx.center.lon)} zoom ${Number(ctx.zoom ?? 0).toFixed(1)}`);
   if (ctx.bounds) parts.push(`範囲 南西 ${f(ctx.bounds.s)},${f(ctx.bounds.w)} 〜 北東 ${f(ctx.bounds.n)},${f(ctx.bounds.e)}`);
   if (ctx.pin) parts.push(`ピン ${f(ctx.pin.lat)},${f(ctx.pin.lon)}`);
+  for (const p of Array.isArray(ctx.pins) ? ctx.pins.slice(0, 26) : []) {
+    if (!p || !Number.isFinite(Number(p.lat))) continue;
+    const label = String(p.label ?? "").slice(0, 2);
+    const name = p.name ? `(${String(p.name).slice(0, 60)})` : "";
+    parts.push(`ピン${label}${name} ${f(p.lat)},${f(p.lon)}`);
+  }
   if (ctx.here) parts.push(`端末の現在地 ${f(ctx.here.lat)},${f(ctx.here.lon)}`);
   for (const [i, g] of (Array.isArray(ctx.photos) ? ctx.photos : []).entries()) {
     if (g && Number.isFinite(Number(g.lat))) parts.push(`写真${i + 1}の撮影地点 ${f(g.lat)},${f(g.lon)}`);
@@ -1124,6 +1130,30 @@ async function api(req: Request, path: string[]): Promise<Response> {
   return json({ error: "not found" }, 404);
 }
 
+// A short name for a pin the user drops: the place photon knows, else the nearest address.
+async function revgeo(url: URL): Promise<Response> {
+  const lat = Number(url.searchParams.get("lat"));
+  const lon = Number(url.searchParams.get("lon"));
+  if (!Number.isFinite(lat) || !Number.isFinite(lon)) return json({ error: "lat/lon" }, 400);
+  try {
+    const r = await fetch(MAPS_MCP, {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ jsonrpc: "2.0", id: 1, method: "tools/call", params: { name: "reverse_geocode", arguments: { lat, lon } } }),
+      signal: AbortSignal.timeout(8000),
+    });
+    const res: Json = await r.json();
+    const d: Json = JSON.parse(res?.result?.content?.[0]?.text ?? "{}");
+    const ph = d.photon ?? {};
+    const address = d.nearest_address?.address ?? [ph.city, ph.street].filter(Boolean).join("");
+    const short = String(address).replace(/^(東京都|北海道|(京都|大阪)府|.{2,3}県)/, "");
+    const name = ph.name && ph.name !== ph.street ? ph.name : short || [ph.city, ph.street].filter(Boolean).join(" ");
+    return json({ name: name || null, address: address || null });
+  } catch (e) {
+    return json({ name: null, error: String((e as Error).message) }, 502);
+  }
+}
+
 Bun.serve({
   hostname: "0.0.0.0",
   port: PORT,
@@ -1160,6 +1190,7 @@ Bun.serve({
       if (!(await f.exists())) return new Response("not found\n", { status: 404 });
       return new Response(f, { headers: { "Cache-Control": "private, max-age=31536000, immutable" } });
     }
+    if (url.pathname === "/api/revgeo" && req.method === "GET") return revgeo(url);
     const parts = url.pathname.split("/").filter(Boolean);
     if (parts[0] === "api" && parts[1] === "sessions") {
       try {
