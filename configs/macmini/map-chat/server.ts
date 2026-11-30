@@ -80,6 +80,8 @@ type Session = {
   layers: Layer[];
   focus: Json | null;
   view: Json | null; // last view the page reported (center, zoom, bounds, pin)
+  lang?: "ja" | "en"; // the page language of the last message (server-made messages use it)
+  reply?: "ja" | "en"; // the language the last message was written in; the agent answers in it
 };
 
 type Live = {
@@ -181,13 +183,15 @@ async function appleAccessToken(): Promise<string> {
 
 const APPLE_MODE: Record<string, string> = { walking: "Walking", driving: "Automobile", cycling: "Cycling" };
 
-type Pt = { lat: number; lon: number; name?: string };
+type Pt = { lat: number; lon: number; name?: string; name_en?: string };
 type Step = { text: string; m: number; coords: number[][] };
 type Leg = {
   mode: string; // walking / driving / cycling / WALK / SUBWAY / RAIL / BUS / ...
   line?: string;
+  line_en?: string;
   color?: string;
   headsign?: string;
+  headsign_en?: string;
   platform?: string;
   from: Pt;
   to: Pt;
@@ -304,6 +308,20 @@ function jaName(v: Json): string | undefined {
   return out || t;
 }
 
+// The romanised part of the same names, for the English page: "門前仲町 Monzen-nakacho" →
+// "Monzen-nakacho", "(普通 Local) 中野 Nakano" → "(Local) Nakano". Undefined when there is none.
+function enName(v: Json): string | undefined {
+  if (!v) return undefined;
+  const latin = /^[\x00-\x7f\u00c0-\u024f\u1e00-\u1eff]*$/;
+  const keep = (x: string) =>
+    x
+      .split(/\s+/)
+      .filter((w) => w && latin.test(w))
+      .join(" ");
+  const out = keep(String(v).trim().replace(/\(([^)]*)\)/g, (_, inner: string) => (keep(inner) ? `(${keep(inner)})` : "")));
+  return /[A-Za-z]/.test(out) ? out : undefined;
+}
+
 async function transitousOptions(a: Json): Promise<RouteOption[]> {
   const from = pt(a.from);
   const to = pt(a.to);
@@ -316,8 +334,10 @@ async function transitousOptions(a: Json): Promise<RouteOption[]> {
   if (!r.ok) throw new Error(`Transitous ${r.status}`);
   const res: Json = await r.json();
   const place = (p: Json, fallback: Pt): Pt => {
-    const name = p?.name === "START" || p?.name === "END" ? fallback.name : jaName(p?.name);
-    return { lat: Number(p?.lat ?? fallback.lat), lon: Number(p?.lon ?? fallback.lon), ...(name ? { name } : {}) };
+    const edge = p?.name === "START" || p?.name === "END";
+    const name = edge ? fallback.name : jaName(p?.name);
+    const en = edge ? fallback.name_en : enName(p?.name);
+    return { lat: Number(p?.lat ?? fallback.lat), lon: Number(p?.lon ?? fallback.lon), ...(name ? { name } : {}), ...(en ? { name_en: en } : {}) };
   };
   return (res.itineraries ?? []).slice(0, 4).map((it: Json) => {
     const legs: Leg[] = (it.legs ?? []).map((l: Json, i: number, all: Json[]) => {
@@ -330,7 +350,9 @@ async function transitousOptions(a: Json): Promise<RouteOption[]> {
         ...(l.mode !== "WALK"
           ? {
               line: jaName(l.routeLongName) || l.routeShortName || l.displayName,
+              line_en: enName(l.routeLongName) || l.routeShortName || undefined,
               headsign: jaName(l.headsign),
+              headsign_en: enName(l.headsign),
               color: l.routeColor ? `#${l.routeColor}` : undefined,
               platform: l.from?.track ?? l.from?.scheduledTrack,
             }
@@ -341,7 +363,7 @@ async function transitousOptions(a: Json): Promise<RouteOption[]> {
         arrive: l.endTime,
         minutes: Math.round((l.duration ?? 0) / 60),
         m: l.distance,
-        stops: (l.intermediateStops ?? []).map((p: Json) => ({ name: jaName(p.name), lat: p.lat, lon: p.lon })),
+        stops: (l.intermediateStops ?? []).map((p: Json) => ({ name: jaName(p.name), name_en: enName(p.name), lat: p.lat, lon: p.lon })),
         coords: coords.length ? coords : [
           [f.lon, f.lat],
           [t.lon, t.lat],
@@ -370,19 +392,35 @@ function timeMs(t?: string): number {
 // The core of a Japanese line name, for matching against Transitous: 東京メトロ東西線 → 東西,
 // JR中央線快速 → 中央, 都営大江戸線 → 大江戸.
 function lineCore(name: string): string {
-  return name
-    .replace(/^(東京メトロ|都営地下鉄|都営|ＪＲ|JR|東急|京王|小田急|西武|東武|京急|京成|相鉄|りんかい線|東京臨海高速鉄道)/, "")
-    .replace(/(線|ライン|本線).*$/, "")
-    .trim();
+  return fold(
+    name
+      .replace(/^(東京メトロ|都営地下鉄|都営|ＪＲ|JR|東急|京王|小田急|西武|東武|京急|京成|相鉄|りんかい線|東京臨海高速鉄道)/, "")
+      .replace(/(線|ライン|本線).*$/, "")
+      // English names: Tokyo Metro Tozai Line → tozai, JR Chuo Rapid Line → chuo
+      .replace(/^(tokyo metro|toei|jr( east| central| west)?|tokyu|keio|odakyu|seibu|tobu|keikyu|keisei|sotetsu)\s+/i, "")
+      .replace(/\s+(line|main line|rapid|local|express)\b.*$/i, ""),
+  ).trim();
+}
+// Case- and accent-insensitive form for matching (Tōzai = Tozai = tozai).
+function fold(x: string): string {
+  return x.normalize("NFD").replace(/[\u0300-\u036f]/g, "").toLowerCase();
 }
 
 // Borrow a leg's real track geometry, stops and colour from Transitous: plan the same
 // station-to-station trip and take the first transit leg running on the same line.
-async function snapLeg(leg: Leg): Promise<Pick<Leg, "coords" | "stops" | "color"> | null> {
+type Snap = Pick<Leg, "coords" | "stops" | "color" | "line_en">;
+
+// Planned at the leg's own time first; a line may not run then (before the first train), so
+// fall back to planning for now.
+async function snapLeg(leg: Leg): Promise<Snap | null> {
   const core = leg.line ? lineCore(leg.line) : "";
   if (!core) return null;
-  const q = new URLSearchParams({ fromPlace: `${leg.from.lat},${leg.from.lon}`, toPlace: `${leg.to.lat},${leg.to.lon}` });
   const at = timeMs(leg.depart);
+  return (Number.isFinite(at) && (await snapLegAt(leg, core, at))) || (await snapLegAt(leg, core, Number.NaN));
+}
+
+async function snapLegAt(leg: Leg, core: string, at: number): Promise<Snap | null> {
+  const q = new URLSearchParams({ fromPlace: `${leg.from.lat},${leg.from.lon}`, toPlace: `${leg.to.lat},${leg.to.lon}` });
   if (Number.isFinite(at)) q.set("time", new Date(at).toISOString());
   try {
     const r = await fetch(`${TRANSITOUS}?${q}`, { headers: { "User-Agent": "map-chat (personal)" }, signal: AbortSignal.timeout(8000) });
@@ -391,7 +429,7 @@ async function snapLeg(leg: Leg): Promise<Pick<Leg, "coords" | "stops" | "color"
     for (const it of res.itineraries ?? []) {
       for (const l of it.legs ?? []) {
         if (l.mode === "WALK") continue;
-        const names = [l.routeLongName, l.routeShortName, l.displayName].filter(Boolean).join(" ");
+        const names = fold([l.routeLongName, l.routeShortName, l.displayName].filter(Boolean).join(" "));
         if (!names.includes(core)) continue;
         const g = l.legGeometry;
         if (!g?.points) continue;
@@ -411,7 +449,8 @@ async function snapLeg(leg: Leg): Promise<Pick<Leg, "coords" | "stops" | "color"
         };
         return {
           coords,
-          stops: (l.intermediateStops ?? []).filter(inside).map((p: Json) => ({ name: jaName(p.name), lat: p.lat, lon: p.lon })),
+          stops: (l.intermediateStops ?? []).filter(inside).map((p: Json) => ({ name: jaName(p.name), name_en: enName(p.name), lat: p.lat, lon: p.lon })),
+          line_en: enName(l.routeLongName) || l.routeShortName || undefined,
           color: l.routeColor ? `#${l.routeColor}` : undefined,
         };
       }
@@ -437,6 +476,7 @@ async function assembledOption(raw: Json[]): Promise<RouteOption> {
       let m: number | undefined;
       let color = typeof l.color === "string" && /^#?[0-9a-fA-F]{6}$/.test(l.color) ? `#${l.color.replace("#", "")}` : undefined;
       let snappedStops: Pt[] | undefined;
+      let lineEn: string | undefined;
       if (mode === "WALK") {
         try {
           const [w] = await appleDirections(from, to, "walking", false);
@@ -450,6 +490,7 @@ async function assembledOption(raw: Json[]): Promise<RouteOption> {
         const snap = await snapLeg({ mode, line: l.line ? String(l.line) : undefined, from, to, depart: l.depart ? String(l.depart) : undefined, coords });
         if (snap) {
           coords = snap.coords;
+          lineEn = snap.line_en;
           color ??= snap.color;
           if (!stops.length) snappedStops = snap.stops;
         }
@@ -457,6 +498,7 @@ async function assembledOption(raw: Json[]): Promise<RouteOption> {
       return {
         mode,
         line: l.line ? String(l.line) : undefined,
+        line_en: lineEn,
         color,
         headsign: l.headsign ? String(l.headsign) : undefined,
         platform: l.platform ? String(l.platform) : undefined,
@@ -751,8 +793,21 @@ const SYSTEM_PROMPT = `あなたは「地図付きチャット」の裏側で動
 - 経路は必ず地図に描きます。描いた経路はチャットに経路カード(候補・時刻・路線・番線・道順)として出るので、本文で道順を全部書き直さず、選んだ理由と注意点だけを書きます。徒歩・車・自転車は show_route、電車・バスは show_transit(Transitous。実際の線形と路線色で描けます)を使います。JRの精度が要るなどで jre_route や transit_route_jp の結果を使うときは、その区間を legs にして show_route(mode transit)で描きます。
 - ユーザーが写真を添付したら、写っているもの(看板・店・駅・景色)から場所や答えを読み取ります。[地図] 行に写真の撮影地点があれば手がかりにします。
 - ユーザーのメッセージ冒頭の [地図] 行は、ユーザーが今見ている地図の中心・範囲と、ユーザーが立てたピン(A, B, C… と名前・座標)です。「ピンA」「AとBの間」のようにピンを名指しされたらその座標を使います。「ここ」「この辺」は最後に立てたピン(なければ地図の中心)を指します。より新しい状態が要るときは get_map_view を呼びます。ユーザーのピンは地図に出ているので、show_places で描き直す必要はありません。
-- 答えは日本語で、結論から簡潔に書きます。地図に出したものは本文で全部を繰り返さず、要点と番号だけにします。出典(サイト名と日付)を添えます。
+- 答えはユーザーがメッセージを書いた言語で書きます(日本語なら日本語、英語なら英語)。結論から簡潔に書きます。地図に出したものは本文で全部を繰り返さず、要点と番号だけにします。出典(サイト名と日付)を添えます。
+- 絵文字は使いません(本文・見出し・箇条書きのどこにも)。
 - このマシンのファイルやシェルには触れません。調べ物と地図の操作だけをします。`;
+
+// The same instructions for the English page. The tools and the [地図] context line stay as they are.
+// The answer still follows the language of the user's own message, not the page.
+const SYSTEM_PROMPT_EN = `You are the agent behind a "map chat". The user has a map open next to this chat.
+- Use the maps MCP for places and routes (and the dawarich MCP for the user's own location history).
+- Put every place you mention on the map with mapui show_places. Markers are numbered, so refer to them as (1), (2) in your answer. Draw areas with show_area. When the topic changes, clear_map first.
+- Always draw routes. A drawn route also appears in the chat as a route card (options, times, lines, platforms, turn-by-turn steps), so do not repeat the directions; say why you chose it and what to watch out for. Use show_route for walking, driving and cycling, and show_transit (Transitous, drawn with the real track and line colours) for trains and buses. When you need jre_route or transit_route_jp (for example for JR accuracy), pass those legs to show_route with mode transit.
+- If the user attaches photos, read the place or the answer from what they show (signs, shops, stations, scenery). A photo location in the [地図] line is a hint.
+- The [地図] line at the start of each message is the map the user is looking at: centre, bounds, and the pins they dropped (A, B, C... with names and coordinates). Use a pin's coordinates when the user names it ("pin A", "between A and B"). "Here" means the last pin, or the map centre if there is none. Call get_map_view when you need a fresher state. The user's pins are already on the map; do not redraw them.
+- Answer in the language the user wrote the message in: Japanese if they write in Japanese, English if they write in English. Conclusion first, briefly. In English answers, give Japanese place names in their usual English / romanised form, with the Japanese in brackets when it helps. Do not list everything you drew; give the key points and the numbers. Cite sources (site and date).
+- Never use emoji anywhere in your answers.
+- Do not touch this machine's files or shell. Only research and drive the map.`;
 
 function claudeDawarich(): Json | null {
   // The Dawarich MCP and its bearer token are registered once in the user-scope Claude config;
@@ -894,7 +949,7 @@ function startRun(s: Session, prompt: string, images: Img[] = []): void {
       "--allowedTools",
       "mcp__maps,mcp__mapui,mcp__dawarich,WebSearch,WebFetch",
       "--append-system-prompt",
-      SYSTEM_PROMPT,
+      s.reply === "en" ? SYSTEM_PROMPT_EN : SYSTEM_PROMPT,
       ...(s.model ? ["--model", s.model] : []),
       ...(s.agentSession ? ["--resume", s.agentSession] : []),
     ];
@@ -933,7 +988,9 @@ function startRun(s: Session, prompt: string, images: Img[] = []): void {
       ? [CODEX, "exec", "resume", "--json", ...imgs, "--skip-git-repo-check", ...cfg, s.agentSession, "-"]
       : [CODEX, "exec", "--json", ...imgs, "--skip-git-repo-check", ...cfg, "-"];
     // codex exec has no system-prompt flag; the first turn carries the instructions.
-    stdin = s.agentSession ? prompt : `${SYSTEM_PROMPT}\n\n---\n\n${prompt}`;
+    const sys = s.reply === "en" ? SYSTEM_PROMPT_EN : SYSTEM_PROMPT;
+    // A resumed session keeps its first instructions; a language switch since then needs saying.
+    stdin = s.agentSession ? `${s.reply === "en" ? "(Answer in English, without emoji.)" : "(日本語で、絵文字なしで答えてください。)"}\n\n${prompt}` : `${sys}\n\n---\n\n${prompt}`;
   }
 
   const proc = Bun.spawn(argv, { cwd: WORK_DIR, env, stdin: "pipe", stdout: "pipe", stderr: "pipe" });
@@ -974,7 +1031,9 @@ function startRun(s: Session, prompt: string, images: Img[] = []): void {
     if (!sawDone) {
       if (l.partial) push(s, { kind: "assistant", text: l.partial, at: Date.now() });
       const tail = stderr.trim().split("\n").slice(-6).join("\n");
-      push(s, { kind: "error", text: code === 0 ? "応答が途中で終わりました" : `終了コード ${code}${tail ? `\n${tail}` : ""}`, at: Date.now() });
+      const en = s.lang === "en";
+      const what = code === 0 ? (en ? "The answer stopped part way." : "応答が途中で終わりました") : `${en ? "Exit code" : "終了コード"} ${code}`;
+      push(s, { kind: "error", text: `${what}${code !== 0 && tail ? `\n${tail}` : ""}`, at: Date.now() });
       push(s, { kind: "done", at: Date.now() });
     }
     for (const it of s.log) if (it.kind === "tool" && it.status === "running") it.status = "error";
@@ -1072,7 +1131,8 @@ async function api(req: Request, path: string[]): Promise<Response> {
   if (action === "messages" && m === "POST") {
     const b = await body(req);
     const rawImages: Json[] = Array.isArray(b.images) ? b.images : [];
-    const text = String(b.text ?? "").trim() || (rawImages.length ? "この写真について教えて" : "");
+    const lang = b.lang === "en" ? "en" : "ja";
+    const text = String(b.text ?? "").trim() || (rawImages.length ? (lang === "en" ? "Tell me about this photo." : "この写真について教えて") : "");
     if (!text) return json({ error: "empty" }, 400);
     if (rawImages.length > MAX_IMAGES) return json({ error: `at most ${MAX_IMAGES} photos` }, 400);
     const decoded: { buf: Buffer; mime: string }[] = [];
@@ -1100,6 +1160,10 @@ async function api(req: Request, path: string[]): Promise<Response> {
     }
     push(s, { kind: "user", text, ...(ids.length ? { images: ids } : {}), at: Date.now() });
     save(s);
+    s.lang = lang;
+    // Reply in the language the message is written in, whatever the page language: any kana or
+    // kanji means Japanese, otherwise Latin letters mean English, otherwise follow the page.
+    s.reply = /[\u3040-\u30ff\u3400-\u9fff]/.test(text) ? "ja" : /[A-Za-z]/.test(text) ? "en" : lang;
     startRun(s, contextLine(b.context) + text, imgs);
     return json({ ok: true }, 202);
   }
