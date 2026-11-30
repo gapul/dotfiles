@@ -20,7 +20,9 @@
 // line's real geometry, colour and stops (show_transit) or from legs the agent assembled.
 //
 // State (sessions, their chat log, map layers and photos) lives in ~/.local/state/map-chat.
-import { randomBytes, randomUUID } from "node:crypto";
+import { createHash, randomBytes, randomUUID } from "node:crypto";
+import { lookup } from "node:dns/promises";
+import { isIP } from "node:net";
 import { existsSync, mkdirSync, readdirSync, readFileSync, renameSync, rmSync, writeFileSync } from "node:fs";
 import { homedir } from "node:os";
 import { join } from "node:path";
@@ -40,12 +42,14 @@ const PAGE_PATH = join(import.meta.dir, "index.html");
 
 const SESSIONS_DIR = join(STATE, "sessions");
 const IMAGES_DIR = join(STATE, "images");
+const PROXY_DIR = join(STATE, "imgcache"); // remote pictures fetched for the page, by URL hash
+const PROXY_MAX_BYTES = 8 * 1024 * 1024;
 const TRANSITOUS = "https://api.transitous.org/api/v5/plan";
 const MAX_IMAGES = 4;
 const MAX_IMAGE_BYTES = 6 * 1024 * 1024;
 const WORK_DIR = join(STATE, "work"); // empty cwd for the agents: no project CLAUDE.md / AGENTS.md
 const RUN_DIR = join(STATE, "run");
-for (const d of [SESSIONS_DIR, IMAGES_DIR, WORK_DIR, RUN_DIR]) mkdirSync(d, { recursive: true, mode: 0o700 });
+for (const d of [SESSIONS_DIR, IMAGES_DIR, PROXY_DIR, WORK_DIR, RUN_DIR]) mkdirSync(d, { recursive: true, mode: 0o700 });
 for (const f of readdirSync(RUN_DIR)) rmSync(join(RUN_DIR, f), { force: true }); // stale MCP configs
 
 type Json = any;
@@ -55,6 +59,8 @@ type Provider = "claude" | "codex";
 type LogItem =
   | { kind: "user"; text: string; images?: string[]; at: number }
   | { kind: "card"; layer: string; at: number }
+  // Pictures in the chat: remote ones by URL (shown through /api/img), tool output saved under images/.
+  | { kind: "media"; title?: string; items: { url?: string; id?: string; caption?: string; source?: string }[]; at: number }
   | { kind: "assistant"; text: string; at: number }
   | { kind: "tool"; id: string; name: string; input: Json; status: "running" | "done" | "error"; summary?: string; at: number }
   | { kind: "error"; text: string; at: number }
@@ -627,6 +633,7 @@ const UI_TOOLS = [
               lat: num,
               lon: num,
               note: { type: "string", description: "One short line: rating, hours, why it is listed" },
+              image: { type: "string", description: "Optional photo URL of the place, as found on a page you read (shown in its popup)" },
               url: { type: "string" },
             },
             required: ["name", "lat", "lon"],
@@ -701,6 +708,33 @@ const UI_TOOLS = [
     },
   },
   {
+    name: "show_images",
+    description:
+      "Show pictures in the chat as a gallery the user can tap to enlarge: a shop's exterior or dishes, " +
+      "a landmark, a station exit, a view. Only use image URLs you actually found (og:image or <img> on " +
+      "a page you read, Wikimedia Commons, the official site); never invent one. Give each a short caption " +
+      "and the page it came from as source. At most 12.",
+    inputSchema: {
+      type: "object",
+      properties: {
+        title: { type: "string" },
+        images: {
+          type: "array",
+          items: {
+            type: "object",
+            properties: {
+              url: { type: "string", description: "Direct image URL (http or https)" },
+              caption: { type: "string" },
+              source: { type: "string", description: "The page the image is from" },
+            },
+            required: ["url"],
+          },
+        },
+      },
+      required: ["images"],
+    },
+  },
+  {
     name: "show_area",
     description: "Draw a circle (e.g. a walking radius or a search area) on the user's map.",
     inputSchema: {
@@ -743,6 +777,33 @@ function okPoint(p: Json): boolean {
   return p && Number.isFinite(Number(p.lat)) && Number.isFinite(Number(p.lon));
 }
 
+function httpUrl(v: Json): string | undefined {
+  if (typeof v !== "string") return undefined;
+  try {
+    const u = new URL(v);
+    return u.protocol === "http:" || u.protocol === "https:" ? u.href : undefined;
+  } catch {
+    return undefined;
+  }
+}
+
+// Pictures a tool returned (maps' map_image, ...): saved like a user photo and shown in the chat.
+function toolImages(s: Session, name: string, content: Json): void {
+  if (!Array.isArray(content)) return;
+  const items: { id: string; caption?: string }[] = [];
+  for (const c of content) {
+    if (c?.type !== "image") continue;
+    const data = c.source?.data ?? c.data;
+    const mime = String(c.source?.media_type ?? c.mimeType ?? c.mime_type ?? "image/png");
+    const ext = { "image/png": "png", "image/jpeg": "jpg", "image/webp": "webp", "image/gif": "gif" }[mime];
+    if (!data || !ext) continue;
+    const id = `${randomUUID()}.${ext}`;
+    writeFileSync(join(IMAGES_DIR, id), Buffer.from(String(data), "base64"), { mode: 0o600 });
+    items.push({ id, caption: String(name).split("__").pop() });
+  }
+  if (items.length) push(s, { kind: "media", items, at: Date.now() });
+}
+
 async function uiTool(s: Session, name: string, a: Json): Promise<string> {
   const fit = a.fit !== false;
   if (name === "show_places") {
@@ -753,6 +814,7 @@ async function uiTool(s: Session, name: string, a: Json): Promise<string> {
       lon: Number(p.lon),
       note: p.note ? String(p.note) : undefined,
       url: p.url ? String(p.url) : undefined,
+      image: httpUrl(p.image),
     }));
     if (!places.length) throw new Error("places is empty or has no valid lat/lon");
     const l = addLayer(s, "places", a.title, { places }, fit);
@@ -798,6 +860,15 @@ async function uiTool(s: Session, name: string, a: Json): Promise<string> {
     const l = addLayer(s, "route", a.title, { mode, options, selected: pick }, fit);
     push(s, { kind: "card", layer: l.id, at: Date.now() });
     return `drew route layer ${l.id} (${l.title})${note}, shown as a card with ${options.length} option(s), #${pick} highlighted:\n${options.map(optionText).join("\n")}`;
+  }
+  if (name === "show_images") {
+    const items = (Array.isArray(a.images) ? a.images : [])
+      .map((im: Json) => ({ url: httpUrl(im?.url), caption: im?.caption ? String(im.caption).slice(0, 200) : undefined, source: httpUrl(im?.source) }))
+      .filter((im: Json) => im.url)
+      .slice(0, 12);
+    if (!items.length) throw new Error("images needs at least one http(s) url");
+    push(s, { kind: "media", title: a.title ? String(a.title) : undefined, items, at: Date.now() });
+    return `showed ${items.length} image(s) in the chat`;
   }
   if (name === "show_area") {
     if (!okPoint(a) || !(Number(a.radius_m) > 0)) throw new Error("lat, lon and a positive radius_m are required");
@@ -864,6 +935,7 @@ const SYSTEM_PROMPT = `あなたは「地図付きチャット」の裏側で動
 - ユーザーが写真を添付したら、写っているもの(看板・店・駅・景色)から場所や答えを読み取ります。[地図] 行に写真の撮影地点があれば手がかりにします。
 - ユーザーのメッセージ冒頭の [地図] 行は、ユーザーが今見ている地図の中心・範囲と、ユーザーが立てたピン(A, B, C… と名前・座標)です。「ピンA」「AとBの間」のようにピンを名指しされたらその座標を使います。「ここ」「この辺」は最後に立てたピン(なければ地図の中心)を指します。より新しい状態が要るときは get_map_view を呼びます。ユーザーのピンは地図に出ているので、show_places で描き直す必要はありません。
 - 答えはユーザーがメッセージを書いた言語で書きます(日本語なら日本語、英語なら英語)。結論から簡潔に書きます。地図に出したものは本文で全部を繰り返さず、要点と番号だけにします。出典(サイト名と日付)を添えます。
+- 写真が答えの助けになるとき(店の外観や料理、名所、駅の出口、景色など)は、mapui の show_images でチャットに出します。読んだページで実際に見つけた画像 URL(og:image、ページ内の画像、Wikimedia Commons、公式サイト)だけを使い、URL を作り出したり書き換えたり(縮小画像の幅を変えるなど)しません。キャプションと出典ページを添えます。地点に写真があれば show_places の image にも入れます。
 - 絵文字は使いません(本文・見出し・箇条書きのどこにも)。
 - このマシンのファイルやシェルには触れません。調べ物と地図の操作だけをします。`;
 
@@ -876,6 +948,7 @@ const SYSTEM_PROMPT_EN = `You are the agent behind a "map chat". The user has a 
 - If the user attaches photos, read the place or the answer from what they show (signs, shops, stations, scenery). A photo location in the [地図] line is a hint.
 - The [地図] line at the start of each message is the map the user is looking at: centre, bounds, and the pins they dropped (A, B, C... with names and coordinates). Use a pin's coordinates when the user names it ("pin A", "between A and B"). "Here" means the last pin, or the map centre if there is none. Call get_map_view when you need a fresher state. The user's pins are already on the map; do not redraw them.
 - Answer in the language the user wrote the message in: Japanese if they write in Japanese, English if they write in English. Conclusion first, briefly. In English answers, give Japanese place names in their usual English / romanised form, with the Japanese in brackets when it helps. Do not list everything you drew; give the key points and the numbers. Cite sources (site and date).
+- When pictures help (a shop's exterior or dishes, a landmark, a station exit, a view), show them with mapui show_images. Only use image URLs you actually found on a page you read (og:image, an <img>, Wikimedia Commons, the official site), exactly as found; never invent or edit one (for example by changing a thumbnail's width). Add a caption and the source page. Put a place's photo in show_places' image too.
 - Never use emoji anywhere in your answers.
 - Do not touch this machine's files or shell. Only research and drive the map.`;
 
@@ -947,7 +1020,11 @@ function onClaude(s: Session, l: Live, e: Json): void {
     }
   } else if (e.type === "user") {
     for (const c of e.message?.content ?? []) {
-      if (c.type === "tool_result") finishTool(s, c.tool_use_id, c.is_error ? "error" : "done", summarize(c.content));
+      if (c.type === "tool_result") {
+        finishTool(s, c.tool_use_id, c.is_error ? "error" : "done", summarize(c.content));
+        const t = s.log.findLast((i) => i.kind === "tool" && i.id === c.tool_use_id) as Json;
+        if (!c.is_error) toolImages(s, t?.name ?? "tool", c.content);
+      }
     }
   } else if (e.type === "result") {
     if (e.is_error || e.subtype !== "success") push(s, { kind: "error", text: summarize(e.result ?? e.subtype), at: Date.now() });
@@ -967,7 +1044,10 @@ function onCodex(s: Session, _l: Live, e: Json): void {
     push(s, { kind: "tool", id: it.id, name: "web_search", input: { query: it.query }, status: "running", at: Date.now() });
   } else if (e.type === "item.completed" && it) {
     if (it.type === "agent_message" && it.text) push(s, { kind: "assistant", text: it.text, at: Date.now() });
-    else if (it.type === "mcp_tool_call") finishTool(s, it.id, it.error ? "error" : "done", summarize(it.error ?? it.result?.content));
+    else if (it.type === "mcp_tool_call") {
+      finishTool(s, it.id, it.error ? "error" : "done", summarize(it.error ?? it.result?.content));
+      if (!it.error) toolImages(s, `${it.server}__${it.tool}`, it.result?.content);
+    }
     else if (it.type === "web_search") finishTool(s, it.id, "done", String(it.query ?? ""));
     else if (it.type === "error") push(s, { kind: "error", text: String(it.message ?? "error"), at: Date.now() });
   } else if (e.type === "turn.completed") {
@@ -1194,7 +1274,10 @@ async function api(req: Request, path: string[]): Promise<Response> {
     sessions.delete(s.id);
     live.delete(s.id);
     rmSync(join(SESSIONS_DIR, `${s.id}.json`), { force: true });
-    for (const it of s.log) if (it.kind === "user") for (const im of it.images ?? []) rmSync(join(IMAGES_DIR, im), { force: true });
+    for (const it of s.log) {
+      if (it.kind === "user") for (const im of it.images ?? []) rmSync(join(IMAGES_DIR, im), { force: true });
+      if (it.kind === "media") for (const im of it.items) if (im.id) rmSync(join(IMAGES_DIR, im.id), { force: true });
+    }
     return json({ ok: true });
   }
   if (action === "events" && m === "GET") return sse(s);
@@ -1264,6 +1347,131 @@ async function api(req: Request, path: string[]): Promise<Response> {
   return json({ error: "not found" }, 404);
 }
 
+// Remote pictures go through here so the browser never talks to the image host (no referrer, no
+// hotlink blocks, the viewer's address stays home). Agent-chosen URLs are untrusted: only public
+// http(s) hosts (every resolved address checked, redirects re-checked), only image types, size-capped,
+// and cached on disk by URL hash.
+function privateAddr(ip: string): boolean {
+  if (isIP(ip) === 6) {
+    const v = ip.toLowerCase();
+    if (v.startsWith("::ffff:")) return privateAddr(v.slice(7));
+    return v === "::1" || v === "::" || v.startsWith("fc") || v.startsWith("fd") || v.startsWith("fe8") || v.startsWith("fe9") || v.startsWith("fea") || v.startsWith("feb");
+  }
+  const [a, b] = ip.split(".").map(Number);
+  return (
+    a === 0 || a === 10 || a === 127 || (a === 169 && b === 254) || (a === 172 && b >= 16 && b <= 31) ||
+    (a === 192 && b === 168) || (a === 100 && b >= 64 && b <= 127) || a >= 224
+  );
+}
+async function publicUrl(raw: string): Promise<URL | null> {
+  let u: URL;
+  try {
+    u = new URL(raw);
+  } catch {
+    return null;
+  }
+  if (u.protocol !== "http:" && u.protocol !== "https:") return null;
+  if (u.username || u.password) return null;
+  const host = u.hostname.replace(/^\[|\]$/g, "");
+  try {
+    const addrs = isIP(host) ? [{ address: host }] : await lookup(host, { all: true });
+    if (!addrs.length || addrs.some((x) => privateAddr(x.address))) return null;
+  } catch {
+    return null;
+  }
+  return u;
+}
+// SVG can carry script; it is only ever served as a picture, never as a document.
+function imageHeaders(type: string): Record<string, string> {
+  return {
+    "Content-Type": type,
+    "Cache-Control": "private, max-age=86400",
+    "X-Content-Type-Options": "nosniff",
+    "Content-Security-Policy": "default-src 'none'; style-src 'unsafe-inline'; sandbox",
+  };
+}
+// Wikimedia only renders thumbnails at its standard widths and answers 400 to others (agents like
+// to "upsize" a 330px thumb to 800px). Snap the width to the nearest allowed step.
+function wikimediaThumb(raw: string): string {
+  const m = raw.match(/^(https:\/\/upload\.wikimedia\.org\/wikipedia\/[^/]+\/thumb\/.+\/)(\d+)px-([^/]+)$/);
+  if (!m) return raw;
+  const steps = [120, 250, 330, 500, 960, 1280, 1920];
+  const want = Number(m[2]);
+  const w = steps.find((x) => x >= want) ?? 1920;
+  return `${m[1]}${w}px-${m[3]}`;
+}
+
+async function proxyImage(raw: string): Promise<Response> {
+  const key = createHash("sha256").update(raw).digest("hex").slice(0, 40);
+  const file = join(PROXY_DIR, key);
+  if (existsSync(file) && existsSync(`${file}.type`)) {
+    const type = readFileSync(`${file}.type`, "utf8");
+    return new Response(Bun.file(file), { headers: imageHeaders(type) });
+  }
+  const first = await fetchImage(wikimediaThumb(raw), file);
+  if (first.ok || !/upload\.wikimedia\.org\/.+\/thumb\//.test(raw)) return first;
+  // A Wikimedia thumbnail it will not render (rate limit, odd width): fall back to the original file.
+  return fetchImage(raw.replace(/\/thumb\/(.+)\/[^/]+$/, "/$1"), file);
+}
+
+// Fetched with curl rather than Bun's fetch: Wikimedia answers 429 to Bun's client however it is
+// dressed up, while curl gets the picture. Every hop is re-checked by publicUrl and pinned to the
+// address that check saw (--resolve), so a redirect or a DNS change cannot reach a private host.
+const PROXY_UA = "Mozilla/5.0 (compatible; map-chat/1.0; personal image proxy)";
+async function fetchImage(url: string, cacheAs?: string): Promise<Response> {
+  const file = cacheAs ?? join(PROXY_DIR, createHash("sha256").update(url).digest("hex").slice(0, 40));
+  let current = url;
+  let retried = false;
+  for (let hop = 0; hop < 5; hop++) {
+    const u = await publicUrl(current);
+    if (!u) return new Response("blocked\n", { status: 403 });
+    const host = u.hostname.replace(/^\[|\]$/g, "");
+    const port = u.port || (u.protocol === "https:" ? "443" : "80");
+    let ip = host;
+    if (!isIP(host)) {
+      try {
+        ip = (await lookup(host)).address;
+      } catch {
+        return new Response("dns failed\n", { status: 502 });
+      }
+    }
+    const tmp = `${file}.part`;
+    const proc = Bun.spawn(
+      [
+        "/usr/bin/curl", "-sS", "--proto", "=http,https", "--max-redirs", "0", "-m", "12",
+        "--max-filesize", String(PROXY_MAX_BYTES), "-A", PROXY_UA, "-H", "Accept: image/avif,image/webp,image/*,*/*;q=0.5",
+        "--resolve", `${host}:${port}:${isIP(ip) === 6 ? `[${ip}]` : ip}`,
+        "-o", tmp, "-w", "%{http_code}\t%{content_type}\t%{redirect_url}", u.href,
+      ],
+      { stdout: "pipe", stderr: "pipe" },
+    );
+    const out = (await new Response(proc.stdout).text()).trim();
+    await proc.exited;
+    const [codeS, ctype = "", redirect = ""] = out.split("\t");
+    const code = Number(codeS);
+    if (code >= 300 && code < 400 && redirect) {
+      rmSync(tmp, { force: true });
+      current = redirect;
+      continue;
+    }
+    if (code === 429 && !retried) {
+      rmSync(tmp, { force: true });
+      retried = true;
+      await Bun.sleep(3000);
+      continue;
+    }
+    const type = ctype.split(";")[0].trim().toLowerCase();
+    if (code !== 200 || !/^image\/(png|jpeg|jpg|webp|gif|avif|svg\+xml)$/.test(type) || !existsSync(tmp)) {
+      rmSync(tmp, { force: true });
+      return new Response(`upstream ${code || "error"}\n`, { status: code === 429 ? 429 : 415 });
+    }
+    renameSync(tmp, file);
+    writeFileSync(`${file}.type`, type, { mode: 0o600 });
+    return new Response(Bun.file(file), { headers: imageHeaders(type) });
+  }
+  return new Response("too many redirects\n", { status: 508 });
+}
+
 // A short name for a pin the user drops: the place photon knows, else the nearest address.
 async function revgeo(url: URL): Promise<Response> {
   const lat = Number(url.searchParams.get("lat"));
@@ -1321,6 +1529,7 @@ Bun.serve({
         headers: { "Content-Type": "text/html; charset=utf-8", "Cache-Control": "no-cache" },
       });
     }
+    if (url.pathname === "/api/img" && req.method === "GET") return proxyImage(url.searchParams.get("u") ?? "");
     const img = url.pathname.match(/^\/api\/images\/([0-9a-f-]{36}\.(?:jpg|png|webp|gif))$/);
     if (img && req.method === "GET") {
       const f = Bun.file(join(IMAGES_DIR, img[1]));

@@ -148,7 +148,26 @@
                    display: grid; place-items: center; font-size: 11px; box-shadow: 0 1px 3px rgba(0,0,0,.3); }
   .pthumb .gps { position: absolute; bottom: 4px; left: 4px; width: 18px; height: 18px; border-radius: 50%; background: var(--panel); color: var(--accent); display: grid; place-items: center; }
   .thumbs { display: flex; gap: 6px; flex-wrap: wrap; margin-bottom: 6px; }
-  .thumbs img { max-width: 160px; max-height: 160px; border-radius: 14px; display: block; }
+  .thumbs img { max-width: 160px; max-height: 160px; border-radius: 14px; display: block; cursor: zoom-in; }
+  /* pictures in the chat */
+  .media { margin: 0 0 12px; }
+  .media-title { font-size: 12px; color: var(--muted); margin: 0 0 6px; }
+  .media-strip { display: flex; gap: 8px; overflow-x: auto; scroll-snap-type: x mandatory; padding-bottom: 4px; scrollbar-width: thin; }
+  .media-strip figure { margin: 0; flex: none; width: 200px; scroll-snap-align: start; }
+  .media-strip.single figure { width: 100%; }
+  .media-strip img { width: 100%; height: 150px; object-fit: cover; border-radius: 14px; display: block; background: var(--field); cursor: zoom-in; }
+  .media-strip.single img { height: auto; max-height: 300px; }
+  .media-strip figcaption { font-size: 12px; color: var(--muted); margin-top: 4px; line-height: 1.4; }
+  .media-strip figcaption a { color: var(--accent); text-decoration: none; white-space: nowrap; }
+  .media-strip figure.broken img { height: 60px; object-fit: none; }
+  .msg.assistant img.md-img { max-width: 100%; max-height: 260px; border-radius: 12px; display: block; margin: 6px 0; cursor: zoom-in; }
+  .pop-photo { width: calc(100% + 28px); margin: -12px -14px 8px; height: 130px; object-fit: cover; border-radius: 14px 14px 0 0; display: block; cursor: zoom-in; background: var(--field); }
+  #lightbox { position: fixed; inset: 0; z-index: 50; background: rgba(0,0,0,.86); display: grid; place-items: center; padding: 16px; }
+  #lightbox figure { margin: 0; max-width: 100%; text-align: center; }
+  #lightbox img { max-width: min(1100px, calc(100vw - 32px)); max-height: 82dvh; border-radius: 12px; display: block; margin: 0 auto; }
+  #lightbox figcaption { color: #e8e8e8; font-size: 13.5px; margin-top: 10px; }
+  #lightbox figcaption a { color: #9cc0ff; }
+  #lightbox .lb-close { position: absolute; top: 14px; right: 14px; width: 40px; height: 40px; border-radius: 50%; background: rgba(255,255,255,.14); color: #fff; display: grid; place-items: center; }
   .card { border-radius: 14px; margin: 2px 0 12px; padding: 12px 14px 10px; font-size: 13.5px; background: var(--card);
           box-shadow: 0 0 0 1px var(--line), 0 6px 18px rgba(0,0,0,.06); }
   .card.gone { opacity: .55; }
@@ -281,6 +300,7 @@
 <div id="basemap-pop" class="pop" hidden><div class="pop-title" data-i18n="basemap"></div><div id="basemaps"></div></div>
 <button id="open-chat" class="desk-only" type="button"><svg class="i" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M21 15a2 2 0 0 1-2 2H7l-4 4V5a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2z"/></svg><span data-i18n="chat"></span></button>
 <button id="panel-tab" class="desk-only" type="button" data-i18n-title="panelToggle"></button>
+<div id="lightbox" hidden><figure><img alt=""><figcaption></figcaption></figure><button type="button" class="lb-close"></button></div>
 <section id="chat" data-sheet="half">
   <div id="grab" data-i18n-title="grab"><i></i></div>
   <header>
@@ -348,6 +368,16 @@ const icon = (name, sw = 2) => `<svg class="i" viewBox="0 0 24 24" fill="none" s
 $("new").innerHTML = icon("plus"); $("more").innerHTML = icon("more"); $("collapse").innerHTML = icon("chevLeft");
 $("attach").innerHTML = icon("clip"); $("send").innerHTML = icon("up", 2.4); $("stop").innerHTML = icon("stop");
 const esc = (s) => String(s ?? "").replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" })[c]);
+// Remote pictures always go through the server (no referrer, no hotlink blocks, the viewer stays home).
+const proxied = (u) => /^https?:\/\//i.test(String(u || "")) ? `api/img?u=${encodeURIComponent(u)}` : "";
+DOMPurify.addHook("afterSanitizeAttributes", (node) => {
+  if (node.tagName === "IMG") {
+    const src = node.getAttribute("src") || "";
+    if (/^https?:\/\//i.test(src)) { node.setAttribute("data-full", src); node.setAttribute("src", proxied(src)); }
+    else if (!src.startsWith("api/")) node.removeAttribute("src");
+    node.setAttribute("loading", "lazy"); node.classList.add("md-img");
+  }
+});
 const md = (s) => DOMPurify.sanitize(marked.parse(noEmoji(s), { breaks: true, gfm: true }), { ADD_ATTR: ["target"] });
 const COLORS = ["#2f6fdf", "#e0457b", "#1f9d6b", "#e08a1e", "#8a4fd8", "#0f9bb5", "#c2410c"];
 const ROUTE_COLORS = { walking: "#1f9d6b", driving: "#2f6fdf", cycling: "#e08a1e", transit: "#8a4fd8", line: "#555" };
@@ -375,7 +405,7 @@ const STR = {
     tip1: "地図を長押し(PC は右クリック)でピン A, B, C… を立てる", tip2: "「ここ」は最後に立てたピン、なければ地図の中心",
     tip3: "写真を添付すると、写っている場所も読み取ります", tip4: "右上のボタンで背景地図・3D・描いたものの一覧",
     more: " ほか", failed: "(失敗 {n})", listSep: "、", photoAlt: "添付写真", running: " ・実行中", confirmDelete: "このチャットを削除しますか？",
-    sendFailed: "送れませんでした: {e}", photoMax: "写真は4枚までです", photoBad: "この画像は読めませんでした", photoGps: "撮影地点あり",
+    sendFailed: "送れませんでした: {e}", photoMax: "写真は4枚までです", photoBad: "この画像は読めませんでした", photoGps: "撮影地点あり", source: "出典", close: "閉じる", imgFailed: "画像を読み込めませんでした",
   },
   en: {
     layersEmpty: "Nothing drawn yet", drawn: "On the map", basemap: "Base map", chat: "Chat", chats: "Chats",
@@ -394,7 +424,7 @@ const STR = {
     tip1: "Long-press the map (right-click on a computer) to drop pins A, B, C…", tip2: "\"Here\" means the last pin, or the map centre",
     tip3: "Attach a photo and the agent reads the place from it", tip4: "The buttons at the top right switch the base map, 3D and the list of drawn items",
     more: " and more", failed: " ({n} failed)", listSep: ", ", photoAlt: "Attached photo", running: " · running", confirmDelete: "Delete this chat?",
-    sendFailed: "Could not send: {e}", photoMax: "Up to 4 photos", photoBad: "Could not read this image", photoGps: "Has a location",
+    sendFailed: "Could not send: {e}", photoMax: "Up to 4 photos", photoBad: "Could not read this image", photoGps: "Has a location", source: "Source", close: "Close", imgFailed: "Could not load the image",
   },
 };
 const t = (k, v = {}) => String(STR[LANG][k] ?? STR.ja[k] ?? k).replace(/\{(\w+)\}/g, (_, x) => v[x] ?? "");
@@ -711,7 +741,8 @@ function legColor(leg, layer) { return leg.color || (isWalk(leg.mode) ? ROUTE_CO
 function popupHtml(p) {
   const link = p.url ? `<div><a href="${esc(p.url)}" target="_blank" rel="noopener">${t("link")}</a></div>` : "";
   const apple = `https://maps.apple.com/?ll=${p.lat},${p.lon}&q=${encodeURIComponent(p.name || "")}`;
-  return `<b>${p.n ? p.n + ". " : ""}${esc(p.name)}</b>${p.note ? `<div>${esc(p.note)}</div>` : ""}${link}` +
+  const photo = p.image ? `<img class="pop-photo" src="${esc(proxied(p.image))}" alt="" loading="lazy" data-lightbox="${esc(proxied(p.image))}" data-caption="${esc(p.name)}">` : "";
+  return `${photo}<b>${p.n ? p.n + ". " : ""}${esc(p.name)}</b>${p.note ? `<div>${esc(p.note)}</div>` : ""}${link}` +
     `<div class="acts"><button data-ask="${esc(t("askAbout", { n: p.name }))}">${t("askBtn")}</button>` +
     `<button data-route-to="${esc(p.name)}">${t("routeHere")}</button>` +
     `<a href="${apple}" target="_blank" rel="noopener"><button type="button">${t("appleMaps")}</button></a></div>`;
@@ -1030,9 +1061,19 @@ function addItem(it) {
     el = document.createElement("div"); el.className = "msg user"; el.textContent = it.text;
     if ((it.images || []).length) {
       const strip = document.createElement("div"); strip.className = "thumbs";
-      strip.innerHTML = it.images.map((id) => `<a href="api/images/${encodeURIComponent(id)}" target="_blank" rel="noopener"><img src="api/images/${encodeURIComponent(id)}" alt="${t("photoAlt")}" loading="lazy"></a>`).join("");
+      strip.innerHTML = it.images.map((id) => `<img src="api/images/${encodeURIComponent(id)}" alt="${t("photoAlt")}" loading="lazy" data-lightbox="api/images/${encodeURIComponent(id)}">`).join("");
       el.prepend(strip);
     }
+  } else if (it.kind === "media") {
+    el = document.createElement("div"); el.className = "media";
+    const src = (m) => m.id ? `api/images/${encodeURIComponent(m.id)}` : proxied(m.url);
+    // Tool output carries the tool's name as its caption; show it the way the activity line does.
+    it.items.forEach((m) => { if (m.id && m.caption) m.caption = toolLabel(m.caption); });
+    el.innerHTML = (it.title ? `<div class="media-title">${esc(it.title)}</div>` : "") +
+      `<div class="media-strip${it.items.length === 1 ? " single" : ""}">${it.items.map((m) =>
+        `<figure><img src="${esc(src(m))}" alt="${esc(m.caption || "")}" loading="lazy" data-lightbox="${esc(src(m))}" data-caption="${esc(m.caption || "")}" data-source="${esc(m.source || "")}">` +
+        `${m.caption || m.source ? `<figcaption>${esc(m.caption || "")}${m.source ? ` <a href="${esc(m.source)}" target="_blank" rel="noopener">${(() => { try { return esc(new URL(m.source).hostname.replace(/^www\./, "")); } catch { return t("source"); } })()}</a>` : ""}</figcaption>` : ""}</figure>`).join("")}</div>`;
+    el.querySelectorAll("img").forEach((im) => { im.onerror = () => { im.closest("figure")?.classList.add("broken"); im.alt = t("imgFailed"); }; });
   } else if (it.kind === "card") {
     el = document.createElement("div"); el.className = "card"; el.dataset.layer = it.layer;
     const layer = layers.find((l) => l.id === it.layer);
@@ -1167,6 +1208,24 @@ $("form").onsubmit = async (e) => {
   if (r.ok) { $("input").value = ""; autosize(); scrollDown(true); pending = []; renderPending(); if (isPhone() && sheet === "peek") setSheet("half"); }
   else { const j = await r.json().catch(() => ({})); alert(t("sendFailed", { e: j.error || r.status })); }
 };
+
+// ---- lightbox ---------------------------------------------------------------
+function openLightbox(src, caption, source) {
+  const lb = $("lightbox");
+  lb.querySelector("img").src = src;
+  lb.querySelector("figcaption").innerHTML = esc(caption || "") + (source ? ` <a href="${esc(source)}" target="_blank" rel="noopener">${t("source")}</a>` : "");
+  lb.hidden = false;
+}
+$("lightbox").querySelector(".lb-close").innerHTML = icon("x", 2.4);
+$("lightbox").querySelector(".lb-close").title = t("close");
+$("lightbox").addEventListener("click", (e) => { if (!e.target.closest("a, img")) $("lightbox").hidden = true; });
+document.addEventListener("keydown", (e) => { if (e.key === "Escape") $("lightbox").hidden = true; });
+document.addEventListener("click", (e) => {
+  const im = e.target.closest("img[data-lightbox], img.md-img");
+  if (!im || im.closest("#lightbox")) return;
+  e.preventDefault();
+  openLightbox(im.dataset.lightbox || im.getAttribute("src"), im.dataset.caption || im.alt, im.dataset.source || im.dataset.full);
+});
 
 // ---- photos ---------------------------------------------------------------
 let pending = []; // { data (base64 jpeg), mime, url, gps }
