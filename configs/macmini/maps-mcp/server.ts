@@ -9,6 +9,8 @@
 //     nearby_places               Overture places (Japan) from the local SQLite
 //     apple_search / apple_route  Apple Maps Server API (key from sops, 25k calls/day)
 //     transit_route               Transitous (open MOTIS instance; Google's API returns nothing in Japan)
+//     transit_route_jp            api.transit.ls8h.com (unofficial, free; JR timetables scraped from
+//                                 the operators' own pages, so it covers what Transitous misses)
 //     web_search                  self-hosted SearXNG; google + google cse is an anonymous Google search
 //     hotpepper                   Hot Pepper Gourmet (restaurants with opening hours / closed days;
 //                                 key from sops, free, needs the credit shown)
@@ -33,6 +35,7 @@ const HOME = homedir();
 const PHOTON = process.env.PHOTON_URL ?? "http://127.0.0.1:2323";
 const SEARXNG = process.env.SEARXNG_URL ?? "https://search.gapul.net";
 const TRANSITOUS = "https://api.transitous.org/api/v5/plan";
+const TRANSIT_JP = "https://api.transit.ls8h.com/api/v1/plan";
 const OVERTURE_DB = `${HOME}/.local/share/overture/japan.sqlite`;
 // Under launchd these come from the daemon's environment (nix/hosts/macmini.nix, keys from sops);
 // the fallback env file lets the selftest run by hand.
@@ -519,6 +522,64 @@ async function transitRoute(a: Json): Promise<Json> {
   return { itineraries: out, attribution: "https://transitous.org/sources/" };
 }
 
+// Seconds from 00:00 of the service date (may pass 86400 or go negative) → ISO 8601 in JST.
+function serviceTime(date: string, secs: number): string {
+  const day = Date.UTC(+date.slice(0, 4), +date.slice(4, 6) - 1, +date.slice(6, 8));
+  return `${new Date(day + secs * 1000).toISOString().slice(0, 19)}+09:00`;
+}
+
+async function transitRouteJp(a: Json): Promise<Json> {
+  const { from_lat, from_lon, to_lat, to_lon, time_iso = null, search = "departure", limit = 4 } = a;
+  const params: Record<string, Json> = {
+    from: `geo:${str(from_lat)},${str(from_lon)}`,
+    to: `geo:${str(to_lat)},${str(to_lon)}`,
+    type: search,
+  };
+  if (truthy(time_iso)) {
+    const t = new Date(str(time_iso));
+    if (Number.isNaN(t.getTime())) {
+      throw new PyError(`ValueError(${strRepr(`Invalid isoformat string: ${str(time_iso)}`)})`, true);
+    }
+    const jst = new Date(t.getTime() + 9 * 3600 * 1000).toISOString();
+    Object.assign(params, { date: jst.slice(0, 10).replaceAll("-", ""), time: jst.slice(11, 16) });
+  }
+  const res = await httpJson(`${TRANSIT_JP}?${urlencode(params)}`);
+  const date = str(G(res, "date"));
+  const at = (x: Json) => serviceTime(date, Number(G(x, "departureSecs", 0)));
+  const until = (x: Json) => serviceTime(date, Number(G(x, "arrivalSecs", 0)));
+  const out = head(G(res, "journeys") || [], limit).map((j: Json) => {
+    const it: Json = {
+      minutes: pyRound(G(j, "durationSecs", 0) / 60),
+      depart: at(j),
+      arrive: until(j),
+      transfers: G(j, "transferCount"),
+    };
+    if (G(j, "fare") != null) it.fare = G(j, "fare");
+    it.legs = (G(j, "legs", []) as Json[]).map((seg) => {
+      const leg: Json = {
+        mode: G(seg, "kind") === "walk" ? "WALK" : G(seg, "mode"),
+        from: G(G(seg, "from") || {}, "name"),
+        to: G(G(seg, "to") || {}, "name"),
+        depart: at(seg),
+        arrive: until(seg),
+        minutes: pyRound((G(seg, "arrivalSecs", 0) - G(seg, "departureSecs", 0)) / 60),
+      };
+      if (G(seg, "kind") !== "walk") {
+        Object.assign(leg, {
+          line: G(seg, "routeName"),
+          train_type: G(seg, "trainType"),
+          headsign: G(seg, "headsign"),
+          platform: G(G(seg, "from") || {}, "platformCode"),
+        });
+        if (G(seg, "headwayBased")) leg.approximate = true;
+      }
+      return leg;
+    });
+    return it;
+  });
+  return { itineraries: out, attribution: "https://api.transit.ls8h.com/api/v1/feeds" };
+}
+
 async function webSearch(a: Json): Promise<Json> {
   const { query, engines = "google,google cse", limit = 8 } = a;
   const res = await httpJson(`${SEARXNG}/search?${urlencode({ q: query, format: "json", engines })}`);
@@ -686,6 +747,26 @@ const TOOLS: Record<string, Tool> = {
     },
     requiredArgs: ["from_lat", "from_lon", "to_lat", "to_lon"],
   },
+  transit_route_jp: {
+    fn: transitRouteJp,
+    params: ["from_lat", "from_lon", "to_lat", "to_lon", "time_iso", "search", "limit"],
+    required: 4,
+    description:
+      "Japanese public transport itineraries from an unofficial free API (api.transit.ls8h.com) that " +
+      "also has JR timetables (scraped) and ~1100 open GTFS/ODPT feeds, so it covers JR, private " +
+      "railways and buses better than transit_route. Times are JST; fare (ticket/ic yen) only when known. " +
+      "time_iso: ISO 8601 with offset; search: departure, arrival, first (始発) or last (終電).",
+    properties: {
+      from_lat: NUM,
+      from_lon: NUM,
+      to_lat: NUM,
+      to_lon: NUM,
+      time_iso: STR,
+      search: { type: "string", enum: ["departure", "arrival", "first", "last"] },
+      limit: { type: "integer" },
+    },
+    requiredArgs: ["from_lat", "from_lon", "to_lat", "to_lon"],
+  },
   web_search: {
     fn: webSearch,
     params: ["query", "engines", "limit"],
@@ -764,7 +845,7 @@ function bind(name: string, tool: Tool, args: Json): Record<string, Json> {
 
 const INSTRUCTIONS =
   "Read-only map tools: geocoding, nearby places (Overture), Apple Maps search and " +
-  "driving/walking/cycling routes, Japanese transit (Transitous), anonymous web " +
+  "driving/walking/cycling routes, Japanese transit (Transitous; transit_route_jp adds JR), anonymous web " +
   "search, restaurant opening hours (Hot Pepper), weather. The user's own location history is in the separate dawarich MCP.";
 
 async function handle(msg: Json): Promise<Json> {
@@ -895,6 +976,7 @@ async function selftest(): Promise<void> {
   assert(await appleSearch({ query: "日比谷公園", near_lat: k.lat, near_lon: k.lon }), "apple_search");
   assert((await appleRoute({ ...from, ...h }))[0].duration_min > 0, "apple_route");
   assert((await transitRoute({ ...from, ...h })).itineraries, "transit_route");
+  assert((await transitRouteJp({ ...from, ...h })).itineraries.length, "transit_route_jp");
   assert((await webSearch({ query: "有楽町 カフェ" })).results, "web_search");
   assert((await weather(k)).hourly.time, "weather");
   if (existsSync(HOTPEPPER_KEY)) assert((await hotpepper(k)).shops, "hotpepper");

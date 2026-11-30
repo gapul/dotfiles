@@ -32,7 +32,7 @@ Bun.serve = (options) => {
 
 const INSTRUCTIONS =
   "Read-only map tools: geocoding, nearby places (Overture), Apple Maps search and " +
-  "driving/walking/cycling routes, Japanese transit (Transitous), anonymous web " +
+  "driving/walking/cycling routes, Japanese transit (Transitous; transit_route_jp adds JR), anonymous web " +
   "search, restaurant opening hours (Hot Pepper), weather. The user's own location history is in the separate dawarich MCP.";
 
 type Json = any;
@@ -82,6 +82,46 @@ beforeAll(async () => {
           })),
         );
       }
+      if (url.pathname === "/api/v1/plan") {
+        if (q.get("time") === "04:00") return Response.json({ error: "bad" }, { status: 400 });
+        return Response.json({
+          date: "20261130",
+          type: q.get("type"),
+          timezone: "Asia/Tokyo",
+          journeys: [
+            {
+              departureSecs: 75674,
+              arrivalSecs: 87000,
+              durationSecs: 11326,
+              transferCount: 0,
+              fare: { currency: "JPY", ticket: 500, ic: 495 },
+              legs: [
+                {
+                  kind: "walk",
+                  from: { id: "a:1", name: "本郷三丁目" },
+                  to: { id: "b:2", name: "東京" },
+                  departureSecs: 75674,
+                  arrivalSecs: 75794,
+                },
+                {
+                  kind: "transit",
+                  routeName: "東海道線",
+                  trainType: "普通",
+                  mode: "rail",
+                  headsign: "小田原",
+                  tripId: "t",
+                  from: { id: "b:2", name: "東京", platformCode: "9" },
+                  to: { id: "c:3", name: "横浜" },
+                  departureSecs: 76200,
+                  arrivalSecs: 87000,
+                  headwayBased: true,
+                },
+              ],
+            },
+            { departureSecs: 0, arrivalSecs: 60, durationSecs: 60, transferCount: 0, legs: [] },
+          ],
+        });
+      }
       if (url.pathname === "/search") {
         return Response.json({
           results: [
@@ -115,6 +155,7 @@ beforeAll(async () => {
         TEST_FETCH_MAP: JSON.stringify({
           [fakeOrigin]: fakeOrigin,
           "https://msearch.gsi.go.jp": fakeOrigin,
+          "https://api.transit.ls8h.com": fakeOrigin,
         }),
       },
       stdout: "pipe",
@@ -194,6 +235,7 @@ test("tools/list: names, order, annotations and input schemas", async () => {
     "apple_search",
     "apple_route",
     "transit_route",
+    "transit_route_jp",
     "web_search",
     "hotpepper",
     "weather",
@@ -232,6 +274,19 @@ test("tools/list: names, order, annotations and input schemas", async () => {
         to_lon: N,
         time_iso: S,
         arrive_by: { type: "boolean" },
+        limit: I,
+      },
+      required: ["from_lat", "from_lon", "to_lat", "to_lon"],
+    },
+    transit_route_jp: {
+      type: "object",
+      properties: {
+        from_lat: N,
+        from_lon: N,
+        to_lat: N,
+        to_lon: N,
+        time_iso: S,
+        search: { type: "string", enum: ["departure", "arrival", "first", "last"] },
         limit: I,
       },
       required: ["from_lat", "from_lon", "to_lat", "to_lon"],
@@ -362,6 +417,71 @@ test("hosts other than the fakes are never reached (the shim's refusal surfaces 
   expect(r.isError).toBe(true);
   expect(r.text).toStartWith("transit_route failed: URLError('blocked by test shim: https://api.transitous.org/api/v5/plan?");
   expect(r.text).toContain("fromPlace=35.68%2C139.77&toPlace=35.69%2C139.7");
+});
+
+test("transit_route_jp: geo query, JST time conversion and trimmed itineraries", async () => {
+  const r = await call("transit_route_jp", {
+    from_lat: 35.7126,
+    from_lon: 139.762,
+    to_lat: 35.4658,
+    to_lon: 139.6223,
+    time_iso: "2026-11-30T12:05:00Z",
+    search: "last",
+    limit: 1,
+  });
+  expect(upstream).toEqual([
+    "/api/v1/plan?from=geo%3A35.7126%2C139.762&to=geo%3A35.4658%2C139.6223&type=last&date=20261130&time=21%3A05",
+  ]);
+  expect(r.isError).toBe(false);
+  expect(JSON.parse(r.text)).toEqual({
+    itineraries: [
+      {
+        minutes: 189,
+        depart: "2026-11-30T21:01:14+09:00",
+        arrive: "2026-12-01T00:10:00+09:00",
+        transfers: 0,
+        fare: { currency: "JPY", ticket: 500, ic: 495 },
+        legs: [
+          {
+            mode: "WALK",
+            from: "本郷三丁目",
+            to: "東京",
+            depart: "2026-11-30T21:01:14+09:00",
+            arrive: "2026-11-30T21:03:14+09:00",
+            minutes: 2,
+          },
+          {
+            mode: "rail",
+            from: "東京",
+            to: "横浜",
+            depart: "2026-11-30T21:10:00+09:00",
+            arrive: "2026-12-01T00:10:00+09:00",
+            minutes: 180,
+            line: "東海道線",
+            train_type: "普通",
+            headsign: "小田原",
+            platform: "9",
+            approximate: true,
+          },
+        ],
+      },
+    ],
+    attribution: "https://api.transit.ls8h.com/api/v1/feeds",
+  });
+});
+
+test("transit_route_jp: a bad time_iso is a bad request, an upstream error a tool error", async () => {
+  const bad = await call("transit_route_jp", { from_lat: 1, from_lon: 2, to_lat: 3, to_lon: 4, time_iso: "nope" });
+  expect(bad).toEqual({ text: "bad request: ValueError('Invalid isoformat string: nope')", isError: true });
+  const down = await call("transit_route_jp", {
+    from_lat: 1,
+    from_lon: 2,
+    to_lat: 3,
+    to_lon: 4,
+    time_iso: "2026-11-30T04:00:00+09:00",
+  });
+  expect(down.isError).toBe(true);
+  expect(down.text).toStartWith("transit_route_jp failed: <HTTPError 400");
 });
 
 test("web_search: SearXNG query and trimmed results", async () => {
