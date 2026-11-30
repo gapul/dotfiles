@@ -13,10 +13,12 @@
     color-scheme: light dark;
     --bg: #f6f6f3; --panel: #ffffff; --fg: #1b1b1b; --muted: #6b6b6b; --line: #e2e2dc;
     --accent: #2f6fdf; --user: #e8effc; --tool: #f1f1ec; --err: #c0392b; --ok: #2e8b57;
+    --card: #ffffff; --accent-soft: #edf3fd; --hover: rgba(0,0,0,.035); --pin: #334155;
   }
   @media (prefers-color-scheme: dark) {
     :root { --bg: #141414; --panel: #1d1d1d; --fg: #ececec; --muted: #9a9a9a; --line: #2e2e2e;
-            --accent: #6a9cff; --user: #22304a; --tool: #262626; --err: #ff6b5b; --ok: #5cc98a; }
+            --accent: #6a9cff; --user: #22304a; --tool: #262626; --err: #ff6b5b; --ok: #5cc98a;
+            --card: #202020; --accent-soft: #1d2a44; --hover: rgba(255,255,255,.05); --pin: #a9b4c6; }
   }
   * { box-sizing: border-box; }
   html, body { height: 100%; margin: 0; }
@@ -70,63 +72,102 @@
   .pthumb span { position: absolute; bottom: 2px; left: 2px; font-size: 11px; }
   .thumbs { display: flex; gap: 6px; flex-wrap: wrap; margin-bottom: 6px; }
   .thumbs img { max-width: 140px; max-height: 140px; border-radius: 8px; display: block; }
-  .card { border: 1px solid var(--line); border-radius: 12px; margin: 0 0 10px; padding: 10px 12px; font-size: 13.5px; background: var(--panel); }
-  .card.gone { opacity: .6; }
-  .card-head { display: flex; flex-wrap: wrap; gap: 4px 10px; align-items: baseline; cursor: pointer; }
-  .card-head span { color: var(--muted); font-size: 12.5px; }
-  .card .tabs { display: flex; gap: 6px; overflow-x: auto; margin: 8px 0 2px; padding-bottom: 2px; }
-  .card .tabs button { font-size: 12px; padding: 3px 9px; border-radius: 999px; }
-  .card .tabs button.on { background: var(--accent); color: #fff; border-color: var(--accent); }
-  .timeline { margin-top: 8px; }
-  .station { display: flex; gap: 8px; align-items: baseline; cursor: pointer; padding: 2px 0; }
-  .station .t { width: 64px; flex: none; text-align: right; font-variant-numeric: tabular-nums; color: var(--muted); font-size: 12.5px; }
-  .station .pf { font-size: 11.5px; color: var(--muted); border: 1px solid var(--line); border-radius: 4px; padding: 0 4px; }
-  .seg { display: flex; gap: 8px; cursor: pointer; }
-  .seg .segline { width: 64px; flex: none; position: relative; }
-  .seg .segline::after { content: ""; position: absolute; right: 6px; top: 0; bottom: 0; width: 5px; border-radius: 3px; background: var(--lc); }
-  .seg.walk .segline::after { background: none; border-right: 3px dotted var(--lc); width: 0; right: 7px; }
-  .seg .segbody { padding: 4px 0 8px; min-width: 0; flex: 1; }
-  .seg .meta { color: var(--muted); font-size: 12.5px; }
-  .badge { color: #fff; border-radius: 4px; padding: 1px 6px; font-size: 12px; font-weight: 600; }
-  details.steps summary { cursor: pointer; color: var(--accent); font-size: 12.5px; }
-  details.steps ol { margin: 4px 0 0; padding-left: 20px; }
-  details.steps li { cursor: pointer; padding: 1px 0; }
+  .card { border-radius: 14px; margin: 2px 0 12px; padding: 12px 14px 10px; font-size: 13.5px; background: var(--card);
+          box-shadow: 0 0 0 1px var(--line), 0 6px 18px rgba(0,0,0,.06); }
+  .card.gone { opacity: .55; }
+  .card-head { cursor: pointer; }
+  .card-title { font-size: 12px; color: var(--muted); }
+  .card-big { font: 700 21px/1.25 system-ui, sans-serif; font-variant-numeric: tabular-nums; letter-spacing: .01em; }
+  .card-big .arrow { color: var(--muted); font-weight: 400; margin: 0 6px; }
+  .card-big small { font-size: 14px; margin-left: 2px; }
+  .card-sub { font-size: 12.5px; color: var(--muted); }
+  .card .tabs { display: flex; gap: 6px; overflow-x: auto; margin: 10px -2px 4px; padding: 2px; scrollbar-width: none; }
+  .card .tabs button { display: flex; flex-direction: column; align-items: flex-start; gap: 0; padding: 5px 11px; border-radius: 10px; line-height: 1.3; flex: none; }
+  .card .tabs button b { font-size: 13.5px; }
+  .card .tabs button span { font-size: 11px; color: var(--muted); }
+  .card .tabs button.on { border-color: var(--accent); box-shadow: inset 0 0 0 1px var(--accent); background: var(--accent-soft); }
+  .timeline { margin-top: 10px; }
+  .tl-row { display: grid; grid-template-columns: 42px 16px minmax(0, 1fr); column-gap: 10px; cursor: pointer; border-radius: 8px; }
+  .tl-row:hover { background: var(--hover); }
+  .tl-row .t { text-align: right; font: 600 12.5px/20px system-ui; font-variant-numeric: tabular-nums; }
+  .tl-row .rail { position: relative; display: flex; justify-content: center; }
+  .tl-row .b { min-width: 0; padding: 0 4px 0 0; }
+  .station .b { line-height: 20px; display: flex; flex-wrap: wrap; align-items: baseline; gap: 2px 8px; }
+  .station .b b { font-size: 14px; }
+  .station .dot { width: 12px; height: 12px; border-radius: 50%; background: var(--card); border: 3px solid var(--lc); margin-top: 4px; z-index: 1; box-sizing: border-box; }
+  .station .dot.end { width: 14px; height: 14px; margin-top: 3px; background: var(--lc); border: 3px solid var(--card); box-shadow: 0 0 0 2px var(--lc); }
+  .station .arr { color: var(--muted); font-size: 11.5px; }
+  .station .pf { font-size: 11px; color: var(--muted); border: 1px solid var(--line); border-radius: 5px; padding: 0 5px; line-height: 17px; }
+  .seg .bar { position: absolute; top: -6px; bottom: -6px; width: 6px; border-radius: 3px; background: var(--lc); }
+  .seg.walk .bar { width: 0; background: none; border-left: 4px dotted var(--lc); border-radius: 0; }
+  .seg .b { padding: 8px 4px 10px 0; }
+  .seg .ride { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 8px; }
+  .seg .hs { font-size: 13px; }
+  .seg .meta { color: var(--muted); font-size: 12px; margin-top: 2px; }
+  .badge { color: #fff; background: var(--lc); border-radius: 6px; padding: 1px 8px; font-size: 12px; font-weight: 700; line-height: 20px; }
+  details.steps { margin-top: 4px; }
+  details.steps summary { cursor: pointer; color: var(--accent); font-size: 12px; list-style: none; }
+  details.steps summary::-webkit-details-marker { display: none; }
+  details.steps summary::before { content: "▸ "; } details.steps[open] summary::before { content: "▾ "; }
+  details.steps ol { margin: 6px 0 0; padding: 0; list-style: none; counter-reset: st; }
+  details.steps li { cursor: pointer; padding: 4px 0; display: flex; gap: 8px; justify-content: space-between; border-top: 1px solid var(--line); font-size: 12.5px; }
+  details.steps li span::before { counter-increment: st; content: counter(st) ". "; color: var(--muted); }
+  details.steps li small { color: var(--muted); white-space: nowrap; }
   details.steps li:hover { color: var(--accent); }
-  details.steps .stops { color: var(--muted); font-size: 12.5px; }
-  .card-foot { margin-top: 6px; font-size: 12.5px; } .card-foot a { color: var(--accent); }
+  details.steps .stops { color: var(--muted); font-size: 12px; line-height: 1.7; }
+  details.steps .stops span { margin: 0 5px; opacity: .5; }
+  .card-foot { margin-top: 8px; padding-top: 8px; border-top: 1px solid var(--line); font-size: 12.5px; }
+  .card-foot a { color: var(--accent); text-decoration: none; font-weight: 600; }
   .stop-dot.big { width: 16px; height: 16px; }
   .empty { color: var(--muted); font-size: 13.5px; padding: 8px 2px; }
   .empty li { margin: 4px 0; cursor: pointer; } .empty li:hover { color: var(--accent); }
   /* map overlays */
-  #layers { position: absolute; top: 10px; left: 10px; z-index: 2; background: var(--panel); border: 1px solid var(--line);
-            border-radius: 10px; font-size: 12.5px; max-width: min(260px, 60vw); max-height: 40%; overflow-y: auto; }
+  #layers { position: absolute; top: 10px; left: 10px; z-index: 2; background: var(--panel); border-radius: 12px; font-size: 12.5px;
+            max-width: min(280px, 62vw); max-height: 40%; overflow-y: auto; box-shadow: 0 2px 12px rgba(0,0,0,.14), 0 0 0 1px var(--line); }
   #layers:empty { display: none; }
-  #layers .row { display: flex; align-items: center; gap: 6px; padding: 4px 8px; }
+  #layers .row { display: flex; align-items: center; gap: 8px; padding: 6px 10px; }
+  #layers .row small { color: var(--muted); }
   #layers .row + .row { border-top: 1px solid var(--line); }
   #layers .row span { flex: 1; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; cursor: pointer; }
   #layers .row button { border: 0; padding: 0 2px; background: none; color: var(--muted); }
-  #basemap { position: absolute; bottom: 28px; left: 10px; z-index: 2; }
-  .pin-num { width: 26px; height: 26px; border-radius: 50%; background: var(--c, #2f6fdf); color: #fff; font: 600 13px system-ui;
-             display: grid; place-items: center; border: 2px solid #fff; box-shadow: 0 1px 4px rgba(0,0,0,.35); cursor: pointer; }
-  .stop-dot { width: 12px; height: 12px; border-radius: 50%; background: #fff; border: 3px solid var(--c, #333); }
-  .user-pin { width: 28px; height: 28px; border-radius: 50% 50% 50% 0; transform: rotate(-45deg); background: #e0457b; border: 2px solid #fff;
-              box-shadow: 0 1px 4px rgba(0,0,0,.4); display: grid; place-items: center; cursor: grab; }
-  .user-pin span { transform: rotate(45deg); color: #fff; font: 700 13px system-ui; }
-  .user-pin-root { width: 32px; height: 36px; display: grid; place-items: center; }
+  #basemap { position: absolute; bottom: 28px; left: 10px; z-index: 2; border: 0; border-radius: 10px; padding: 6px 8px;
+             box-shadow: 0 2px 10px rgba(0,0,0,.16), 0 0 0 1px var(--line); }
+  /* markers */
+  .pm-root { position: relative; width: 30px; height: 40px; cursor: pointer; }
+  .pm { position: absolute; left: 1px; top: 1px; width: 28px; height: 28px; border-radius: 50% 50% 50% 0; transform: rotate(-45deg) translate(-3px, 3px);
+        background: var(--c); border: 2.5px solid #fff; box-shadow: 0 2px 6px rgba(0,0,0,.3); display: grid; place-items: center; transition: transform .12s; }
+  .pm span { transform: rotate(45deg); color: #fff; font: 700 13px system-ui; }
+  .pm-root:hover .pm { transform: rotate(-45deg) translate(-3px, 3px) scale(1.12); }
+  .pm-root.user { cursor: grab; }
+  .pm-label { position: absolute; left: 30px; top: 6px; max-width: 150px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap;
+              background: var(--panel); color: var(--fg); font: 600 11.5px/18px system-ui; padding: 0 8px; border-radius: 999px;
+              box-shadow: 0 1px 4px rgba(0,0,0,.22); pointer-events: none; }
+  .rs-root { position: relative; width: 14px; height: 14px; display: grid; place-items: center; cursor: pointer; }
+  .rs-dot { width: 11px; height: 11px; border-radius: 50%; background: #fff; border: 3px solid var(--c); box-shadow: 0 1px 3px rgba(0,0,0,.3); box-sizing: content-box; }
+  .rs-root.start .rs-dot, .rs-root.end .rs-dot { width: 12px; height: 12px; background: var(--c); border: 3px solid #fff; box-shadow: 0 0 0 2px var(--c), 0 2px 6px rgba(0,0,0,.3); }
+  .rs-label { position: absolute; left: 16px; top: -2px; white-space: nowrap; background: var(--panel); color: var(--fg); font: 600 11.5px/18px system-ui;
+              padding: 0 7px; border-radius: 6px; box-shadow: 0 1px 4px rgba(0,0,0,.22); pointer-events: none; }
+  .rs-label small { color: var(--muted); font-weight: 500; margin-left: 3px; }
+  .rs-root.mid .rs-label { font-weight: 500; }
+  .lowzoom .pm-label, .lowzoom .rs-root.mid .rs-label { display: none; }
   .tools button { font: 600 12px system-ui; color: #333; }
   .tools button.on { background: #2f6fdf; color: #fff; }
   .pin-name { width: 100%; margin: 4px 0; padding: 3px 6px; font: inherit; font-size: 13px; border: 1px solid var(--line); border-radius: 6px; background: var(--panel); color: var(--fg); }
   .maplibregl-popup-content .coord { color: var(--muted); font-size: 11.5px; }
-  .pinchip b { color: #e0457b; cursor: pointer; } .pinchip span { cursor: pointer; }
+  .pinchip b { color: var(--pin); cursor: pointer; } .pinchip span { cursor: pointer; }
   #ctx { max-height: 64px; overflow-y: auto; }
   .linkish { border: 0; background: none; color: var(--accent); padding: 0; font-size: 12px; }
   .here-dot { width: 16px; height: 16px; border-radius: 50%; background: #1a73e8; border: 3px solid #fff; box-shadow: 0 0 0 6px rgba(26,115,232,.2); }
-  .maplibregl-popup-content { background: var(--panel); color: var(--fg); font-size: 13px; padding: 10px 12px; border-radius: 10px; max-width: 260px; }
+  .maplibregl-popup-content { background: var(--panel); color: var(--fg); font-size: 13px; line-height: 1.5; padding: 12px 14px; border-radius: 14px;
+                              box-shadow: 0 8px 28px rgba(0,0,0,.18), 0 0 0 1px var(--line); }
   .maplibregl-popup-tip { display: none; }
-  .maplibregl-popup-content b { display: block; margin-bottom: 2px; }
+  .maplibregl-popup-content b { display: block; margin: 0 18px 2px 0; font-size: 14px; }
   .maplibregl-popup-content a { color: var(--accent); }
-  .maplibregl-popup-content .acts { margin-top: 6px; display: flex; gap: 6px; flex-wrap: wrap; }
-  .maplibregl-popup-content .acts button { font-size: 12px; padding: 3px 8px; }
+  .maplibregl-popup-content .acts { margin-top: 10px; display: flex; gap: 6px; flex-wrap: wrap; }
+  .maplibregl-popup-content .acts button { font-size: 12px; padding: 4px 10px; border: 0; border-radius: 999px; background: var(--tool); }
+  .maplibregl-popup-content .acts button:first-child { background: var(--accent); color: #fff; }
+  .maplibregl-popup-content .acts a { text-decoration: none; }
+  .maplibregl-popup-close-button { font-size: 18px; padding: 2px 8px; border-radius: 0 14px 0 8px; }
   .maplibregl-popup-close-button { color: var(--muted); }
 </style>
 </head>
@@ -134,7 +175,8 @@
 <div id="map">
   <div id="layers"></div>
   <select id="basemap" aria-label="背景地図">
-    <option value="ofm">標準 (OSM)</option>
+    <option value="simple">シンプル</option>
+    <option value="ofm">詳細 (OSM)</option>
     <option value="gsi">地理院 標準</option>
     <option value="pale">地理院 淡色</option>
     <option value="photo">航空写真</option>
@@ -179,8 +221,12 @@ const raster = (tiles, attribution, maxzoom = 18) => ({
   sources: { base: { type: "raster", tiles: [tiles], tileSize: 256, attribution, maxzoom } },
   layers: [{ id: "base", type: "raster", source: "base" }],
 });
+const OFM = (name) => `https://tiles.openfreemap.org/styles/${name}`;
+const darkQuery = matchMedia("(prefers-color-scheme: dark)");
+const isDarkMap = () => basemap === "simple" && darkQuery.matches;
 const BASEMAPS = {
-  ofm: "https://tiles.openfreemap.org/styles/liberty",
+  simple: "simple", // OpenFreeMap positron by day, dark at night, without road-number shields
+  ofm: OFM("liberty"),
   gsi: raster("https://cyberjapandata.gsi.go.jp/xyz/std/{z}/{x}/{y}.png", GSI_ATTR),
   pale: raster("https://cyberjapandata.gsi.go.jp/xyz/pale/{z}/{x}/{y}.png", GSI_ATTR),
   photo: raster("https://cyberjapandata.gsi.go.jp/xyz/seamlessphoto/{z}/{x}/{y}.jpg", GSI_ATTR),
@@ -192,11 +238,14 @@ const DEM = {
   attribution: '<a href="https://registry.opendata.aws/terrain-tiles/" target="_blank">Terrain Tiles</a>',
 };
 const startView = JSON.parse(store.get("mapchat.view") || "null") || { center: [139.7986, 35.6824], zoom: 13 };
-let basemap = store.get("mapchat.basemap") || "ofm";
+// "シンプル" became the default on 2026-12-01; move everyone onto it once.
+if (!store.get("mapchat.style2")) { store.set("mapchat.style2", "1"); store.set("mapchat.basemap", "simple"); }
+let basemap = store.get("mapchat.basemap") || "simple";
 let earth3d = store.get("mapchat.3d") === "1";
 $("basemap").value = basemap;
 const map = new maplibregl.Map({
-  container: "map", style: BASEMAPS[basemap], center: startView.center, zoom: startView.zoom,
+  container: "map", style: { version: 8, sources: {}, layers: [{ id: "bg", type: "background", paint: { "background-color": darkQuery.matches ? "#1b1d22" : "#f2f1ee" } }] },
+  center: startView.center, zoom: startView.zoom,
   pitch: startView.pitch || 0, bearing: startView.bearing || 0, maxPitch: 85, attributionControl: { compact: true },
 });
 map.addControl(new maplibregl.NavigationControl({ showCompass: true, visualizePitch: true }), "top-right");
@@ -243,16 +292,56 @@ function applyEarth() {
     if (!map.getSource("dem")) map.addSource("dem", DEM);
     map.setTerrain(earth3d ? { source: "dem", exaggeration: 1.2 } : null);
   } catch {}
+  try { if (map.getLayer("ov3d-building")) map.setLayoutProperty("ov3d-building", "visibility", earth3d ? "visible" : "none"); } catch {}
   $("t3d")?.classList.toggle("on", earth3d);
 }
 
-$("basemap").onchange = () => {
-  basemap = $("basemap").value; store.set("mapchat.basemap", basemap);
+// A style object for a basemap key. The simple style is patched: road-number shields go, and
+// a building extrusion layer (shown with 3D) is slipped in under the labels.
+async function loadStyle(key) {
+  let src = BASEMAPS[key] ?? BASEMAPS.simple;
+  const simple = src === "simple";
+  if (simple) src = OFM(darkQuery.matches ? "dark" : "positron");
+  if (typeof src !== "string") return src;
+  const st = await (await fetch(src)).json();
+  if (simple) {
+    st.layers = st.layers.filter((l) => !/shield/.test(l.id));
+    if (st.sources.openmaptiles) {
+      const at = st.layers.findIndex((l) => l.type === "symbol");
+      st.layers.splice(at < 0 ? st.layers.length : at, 0, {
+        id: "ov3d-building", type: "fill-extrusion", source: "openmaptiles", "source-layer": "building", minzoom: 14,
+        layout: { visibility: "none" },
+        paint: {
+          "fill-extrusion-color": darkQuery.matches ? "#30343c" : "#e2e0db",
+          "fill-extrusion-height": ["coalesce", ["get", "render_height"], 8],
+          "fill-extrusion-base": ["coalesce", ["get", "render_min_height"], 0],
+          "fill-extrusion-opacity": 0.9,
+        },
+      });
+    }
+  }
+  return st;
+}
+let styleSeq = 0;
+async function setBasemap(key) {
+  const seq = ++styleSeq;
+  let st;
+  try { st = await loadStyle(key); } catch { st = BASEMAPS.pale; }
+  if (seq !== styleSeq) return;
   styleReady = false;
-  map.setStyle(BASEMAPS[basemap]);
-};
+  document.body.classList.toggle("darkmap", isDarkMap());
+  map.setStyle(st, { diff: false });
+}
+$("basemap").onchange = () => { basemap = $("basemap").value; store.set("mapchat.basemap", basemap); setBasemap(basemap); };
+darkQuery.addEventListener?.("change", () => { if (basemap === "simple") setBasemap(basemap); });
+setBasemap(basemap);
+map.on("zoom", () => $("map").classList.toggle("lowzoom", map.getZoom() < 12.5));
 let styleReady = false;
 map.on("style.load", () => { styleReady = true; applyEarth(); drawVectorLayers(); });
+// Belt and braces: if a style swap ever lands without our overlay layers, put them back once idle.
+map.on("idle", () => {
+  if (styleReady && layers.some((l) => l.type !== "places") && !map.getStyle().layers.some((l) => l.id.startsWith("ov-"))) drawVectorLayers();
+});
 map.on("moveend", () => {
   const c = map.getCenter();
   store.set("mapchat.view", JSON.stringify({ center: [c.lng, c.lat], zoom: map.getZoom(), pitch: map.getPitch(), bearing: map.getBearing() }));
@@ -294,13 +383,15 @@ function renderPins() {
     let m = pinMarkers.get(p.id);
     if (!m) {
       // MapLibre owns the marker element's transform, so the rotated teardrop is a child of it.
-      const el = document.createElement("div"); el.className = "user-pin-root"; el.innerHTML = '<div class="user-pin"><span></span></div>';
+      const el = document.createElement("div"); el.className = "pm-root user"; el.innerHTML = '<div class="pm" style="--c:#334155"><span></span></div><div class="pm-label"></div>';
       m = new maplibregl.Marker({ element: el, anchor: "bottom", draggable: true }).setLngLat([p.lon, p.lat])
-        .setPopup(new maplibregl.Popup({ offset: 30 })).addTo(map);
+        .setPopup(new maplibregl.Popup({ offset: [0, -34], maxWidth: "280px" })).addTo(map);
       m.on("dragend", () => { const ll = m.getLngLat(); p.lat = ll.lat; p.lon = ll.lng; p.name = ""; p.address = ""; savePins(); renderPins(); nameFromAddress(p); });
       pinMarkers.set(p.id, m);
     }
-    m.getElement().querySelector("span").textContent = p.label;
+    m.getElement().querySelector(".pm span").textContent = p.label;
+    const tag = m.getElement().querySelector(".pm-label");
+    tag.textContent = p.name; tag.hidden = !p.name;
     const pop = m.getPopup();
     if (!pop.isOpen()) pop.setHTML(pinPopupHtml(p));
   }
@@ -391,19 +482,25 @@ function popupHtml(p) {
     `<button data-route-to="${esc(p.name)}">ここへの経路</button>` +
     `<a href="${apple}" target="_blank" rel="noopener"><button type="button">Apple マップ</button></a></div>`;
 }
-function dotMarker(p, color, html, big) {
-  const el = document.createElement("div"); el.className = big ? "stop-dot big" : "stop-dot"; el.style.setProperty("--c", color);
-  return new maplibregl.Marker({ element: el }).setLngLat([p.lon, p.lat]).setPopup(new maplibregl.Popup({ offset: 10 }).setHTML(html)).addTo(map);
+function placeMarker(p, color, label) {
+  const el = document.createElement("div"); el.className = "pm-root";
+  el.innerHTML = `<div class="pm" style="--c:${color}"><span>${p.n}</span></div>${label ? `<div class="pm-label">${esc(p.name)}</div>` : ""}`;
+  return new maplibregl.Marker({ element: el, anchor: "bottom" }).setLngLat([p.lon, p.lat])
+    .setPopup(new maplibregl.Popup({ offset: [0, -34], maxWidth: "280px" }).setHTML(popupHtml(p))).addTo(map);
+}
+function stopMarker(p, color, kind, label, html) {
+  const el = document.createElement("div"); el.className = `rs-root ${kind}`;
+  el.innerHTML = `<div class="rs-dot" style="--c:${color}"></div>${label ? `<div class="rs-label">${label}</div>` : ""}`;
+  return new maplibregl.Marker({ element: el, anchor: "center" }).setLngLat([p.lon, p.lat])
+    .setPopup(new maplibregl.Popup({ offset: 12 }).setHTML(html)).addTo(map);
 }
 function drawMarkers(layer, idx) {
   (markers.get(layer.id) || []).forEach((m) => m.remove());
   const list = [];
   const color = layerColor(idx);
   if (layer.type === "places") {
-    for (const p of layer.data.places) {
-      const el = document.createElement("div"); el.className = "pin-num"; el.textContent = p.n; el.style.setProperty("--c", color);
-      list.push(new maplibregl.Marker({ element: el }).setLngLat([p.lon, p.lat]).setPopup(new maplibregl.Popup({ offset: 16 }).setHTML(popupHtml(p))).addTo(map));
-    }
+    const label = layer.data.places.length <= 8;
+    for (const p of layer.data.places) list.push(placeMarker(p, color, label));
   } else if (layer.type === "route") {
     const o = routeOptions(layer)[selectedOf(layer)], legs = o.legs || [];
     const seen = [];
@@ -413,12 +510,18 @@ function drawMarkers(layer, idx) {
       if (!p || !Number.isFinite(p.lat) || near(p)) return;
       seen.push(p);
       const prev = legs[i - 1];
-      const when = [prev?.arrive ? `${hhmm(prev.arrive)}着` : "", leg.depart && !isWalk(leg.mode) ? `${hhmm(leg.depart)}発` : ""].filter(Boolean).join(" / ");
+      const time = !isWalk(leg.mode) && leg.depart ? hhmm(leg.depart) : prev?.arrive ? hhmm(prev.arrive) : "";
       const name = p.name || (i === 0 ? "出発" : "");
-      list.push(dotMarker(p, legColor(leg, layer), `<b>${esc(name)}</b>${esc(when)}${leg.platform ? `<div>${esc(leg.platform)}番線</div>` : ""}`, i === 0));
+      const when = [prev?.arrive ? `${hhmm(prev.arrive)}着` : "", leg.depart && !isWalk(leg.mode) ? `${hhmm(leg.depart)}発` : ""].filter(Boolean).join(" / ");
+      const tag = name ? `${esc(name)}${time ? ` <small>${esc(time)}</small>` : ""}` : "";
+      list.push(stopMarker(p, legColor(leg, layer), i === 0 ? "start" : "mid", tag,
+        `<b>${esc(name || "経由")}</b>${esc(when)}${leg.platform ? `<div>${esc(leg.platform)}番線</div>` : ""}`));
     });
     const last = legs[legs.length - 1];
-    if (last?.to && Number.isFinite(last.to.lat)) list.push(dotMarker(last.to, legColor(last, layer), `<b>${esc(last.to.name || "到着")}</b>${last.arrive ? esc(hhmm(last.arrive) + "着") : ""}`, true));
+    if (last?.to && Number.isFinite(last.to.lat)) {
+      const name = last.to.name || "到着", time = last.arrive ? hhmm(last.arrive) : "";
+      list.push(stopMarker(last.to, legColor(last, layer), "end", `${esc(name)}${time ? ` <small>${esc(time)}</small>` : ""}`, `<b>${esc(name)}</b>${time ? esc(time + "着") : ""}`));
+    }
   }
   markers.set(layer.id, list);
   if (hidden.has(layer.id)) list.forEach((m) => m.getElement().style.display = "none");
@@ -448,12 +551,14 @@ function drawVectorLayers() {
     if (layer.type === "route") {
       map.addSource(src, { type: "geojson", data: routeGeojson(layer) });
       const line = { "line-join": "round", "line-cap": "round", visibility: vis };
-      map.addLayer({ id: `${src}-alt`, type: "line", source: src, filter: ["==", ["get", "kind"], "alt"], layout: line, paint: { "line-color": "#8a8a8a", "line-width": 4, "line-opacity": .55 } });
-      map.addLayer({ id: `${src}-casing`, type: "line", source: src, filter: ["in", ["get", "kind"], ["literal", ["leg", "walk"]]], layout: line, paint: { "line-color": "#fff", "line-width": 8, "line-opacity": .9 } });
-      map.addLayer({ id: `${src}-walk`, type: "line", source: src, filter: ["==", ["get", "kind"], "walk"], layout: line, paint: { "line-color": ["get", "color"], "line-width": 4, "line-dasharray": [1, 1.6] } });
-      map.addLayer({ id: `${src}-leg`, type: "line", source: src, filter: ["all", ["==", ["get", "kind"], "leg"], ["==", ["get", "dash"], 0]], layout: line, paint: { "line-color": ["get", "color"], "line-width": 5.5 } });
-      map.addLayer({ id: `${src}-legdash`, type: "line", source: src, filter: ["all", ["==", ["get", "kind"], "leg"], ["==", ["get", "dash"], 1]], layout: line, paint: { "line-color": ["get", "color"], "line-width": 5, "line-dasharray": [2, 1.2] } });
-      map.addLayer({ id: `${src}-stop`, type: "circle", source: src, filter: ["==", ["get", "kind"], "stop"], layout: { visibility: vis }, paint: { "circle-radius": 3.5, "circle-color": "#fff", "circle-stroke-color": ["get", "color"], "circle-stroke-width": 2 } });
+      const w = (a, b) => ["interpolate", ["linear"], ["zoom"], 9, a, 16, b];
+      const casing = isDarkMap() ? "#15171b" : "#ffffff";
+      map.addLayer({ id: `${src}-alt`, type: "line", source: src, filter: ["==", ["get", "kind"], "alt"], layout: line, paint: { "line-color": isDarkMap() ? "#7a7f88" : "#9aa0a8", "line-width": w(2.5, 5), "line-opacity": .7, "line-dasharray": [1.5, 1.2] } });
+      map.addLayer({ id: `${src}-casing`, type: "line", source: src, filter: ["==", ["get", "kind"], "leg"], layout: line, paint: { "line-color": casing, "line-width": w(6, 11) } });
+      map.addLayer({ id: `${src}-walk`, type: "line", source: src, filter: ["==", ["get", "kind"], "walk"], layout: line, paint: { "line-color": ["get", "color"], "line-width": w(3.5, 6), "line-dasharray": [0.01, 1.9] } });
+      map.addLayer({ id: `${src}-leg`, type: "line", source: src, filter: ["all", ["==", ["get", "kind"], "leg"], ["==", ["get", "dash"], 0]], layout: line, paint: { "line-color": ["get", "color"], "line-width": w(3.5, 7) } });
+      map.addLayer({ id: `${src}-legdash`, type: "line", source: src, filter: ["all", ["==", ["get", "kind"], "leg"], ["==", ["get", "dash"], 1]], layout: line, paint: { "line-color": ["get", "color"], "line-width": w(3, 6), "line-dasharray": [2, 1.2] } });
+      map.addLayer({ id: `${src}-stop`, type: "circle", source: src, filter: ["==", ["get", "kind"], "stop"], minzoom: 11, layout: { visibility: vis }, paint: { "circle-radius": ["interpolate", ["linear"], ["zoom"], 11, 2.5, 16, 5], "circle-color": casing, "circle-stroke-color": ["get", "color"], "circle-stroke-width": ["interpolate", ["linear"], ["zoom"], 11, 1.5, 16, 2.5] } });
     } else if (layer.type === "area") {
       const d = layer.data, c = layerColor(idx);
       map.addSource(src, { type: "geojson", data: circle(d.lat, d.lon, d.radius_m) });
@@ -518,45 +623,61 @@ function appleDirectionsUrl(layer, o) {
 }
 function stepsHtml(leg, li) {
   if (!(leg.steps || []).length) return "";
-  return `<details class="steps"><summary>道順 ${leg.steps.length}</summary><ol>${leg.steps.map((st, si) =>
-    `<li data-step="${li}:${si}">${esc(st.text)}${st.m ? ` <small>${fmtM(st.m)}</small>` : ""}</li>`).join("")}</ol></details>`;
+  return `<details class="steps"><summary>道順を見る（${leg.steps.length}）</summary><ol>${leg.steps.map((st, si) =>
+    `<li data-step="${li}:${si}"><span>${esc(st.text)}</span>${st.m ? `<small>${fmtM(st.m)}</small>` : ""}</li>`).join("")}</ol></details>`;
+}
+function tlStation(li, time, name, extra, color, kind) {
+  return `<div class="tl-row station" data-leg="${li}"><div class="t">${time || ""}</div><div class="rail"><i class="dot ${kind}" style="--lc:${color}"></i></div>` +
+    `<div class="b"><b>${esc(name)}</b>${extra || ""}</div></div>`;
+}
+function tlSeg(li, color, walk, body) {
+  return `<div class="tl-row seg${walk ? " walk" : ""}" data-leg="${li}" style="--lc:${color}"><div class="t"></div><div class="rail"><i class="bar"></i></div><div class="b">${body}</div></div>`;
 }
 function cardHtml(layer) {
   const opts = routeOptions(layer), sel = selectedOf(layer), o = opts[sel], legs = o.legs || [];
+  const transit = !legs.every((l) => isRoad(l.mode) || l.mode === "line");
+  const big = o.depart ? `${hhmm(o.depart)}<span class="arrow">→</span>${hhmm(o.arrive)}` : o.minutes != null ? `${o.minutes}<small>分</small>` : "";
+  const sub = [o.depart && o.minutes != null ? `${o.minutes}分` : "", fmtM(o.m),
+    transit ? (o.transfers ? `乗換${o.transfers}回` : o.transfers === 0 ? "乗換なし" : "") : MODE_LABEL[layer.data.mode] || ""].filter(Boolean).join(" · ");
   const tabs = opts.length > 1 ? `<div class="tabs">${opts.map((x, i) =>
-    `<button type="button" data-opt="${i}" class="${i === sel ? "on" : ""}">${esc([x.depart ? hhmm(x.depart) + "発" : "", x.minutes != null ? x.minutes + "分" : "", x.transfers ? "乗換" + x.transfers : "", x.label || ""].filter(Boolean).join(" "))}</button>`).join("")}</div>` : "";
-  let body = "";
-  if (legs.every((l) => isRoad(l.mode) || l.mode === "line")) {
-    body = legs.map((l, li) => `<div class="seg" data-leg="${li}" style="--lc:${legColor(l, layer)}"><div class="segline"></div><div class="segbody">` +
-      `<div><b>${esc(l.from?.name || (li === 0 ? "出発" : "経由"))} → ${esc(l.to?.name || "到着")}</b></div>` +
-      `<div class="meta">${esc([MODE_LABEL[l.mode] || l.mode, l.minutes != null ? l.minutes + "分" : "", fmtM(l.m), l.line || ""].filter(Boolean).join(" · "))}</div>${stepsHtml(l, li)}</div></div>`).join("");
+    `<button type="button" data-opt="${i}" class="${i === sel ? "on" : ""}"><b>${x.minutes != null ? x.minutes + "分" : "?"}</b>` +
+    `<span>${esc([x.depart ? hhmm(x.depart) + "発" : x.label || "", x.transfers ? "乗換" + x.transfers : transit ? "乗換なし" : ""].filter(Boolean).join(" · "))}</span></button>`).join("")}</div>` : "";
+  let rows = "";
+  if (!transit) {
+    legs.forEach((l, li) => {
+      const c = legColor(l, layer);
+      rows += tlStation(li, "", l.from?.name || (li === 0 ? "出発" : "経由"), "", c, li === 0 ? "end" : "");
+      rows += tlSeg(li, c, false, `<div class="meta">${esc([MODE_LABEL[l.mode] || l.mode, l.minutes != null ? l.minutes + "分" : "", fmtM(l.m), l.line ? `${l.line}経由` : ""].filter(Boolean).join(" · "))}</div>${stepsHtml(l, li)}`);
+    });
+    const last = legs[legs.length - 1];
+    if (last) rows += tlStation(legs.length - 1, "", last.to?.name || "到着", "", legColor(last, layer), "end");
   } else {
     legs.forEach((l, li) => {
-      const prev = legs[li - 1];
-      if (!(isWalk(l.mode) && prev && !isWalk(prev.mode))) {
-        const arr = prev?.arrive && hhmm(prev.arrive) !== hhmm(l.depart) ? `<small>${hhmm(prev.arrive)}着</small> ` : "";
-        body += `<div class="station" data-leg="${li}"><span class="t">${arr}${hhmm(l.depart)}</span><b>${esc(l.from?.name || (li === 0 ? "出発" : ""))}</b>${l.platform && !isWalk(l.mode) ? `<span class="pf">${esc(l.platform)}番線</span>` : ""}</div>`;
+      const prev = legs[li - 1], c = legColor(l, layer);
+      if (isWalk(l.mode) && prev && !isWalk(prev.mode)) {
+        rows += tlStation(li, hhmm(prev.arrive), l.from?.name || prev.to?.name || "", "", legColor(prev, layer), "");
       } else {
-        body += `<div class="station" data-leg="${li}"><span class="t">${hhmm(prev.arrive)}</span><b>${esc(l.from?.name || prev.to?.name || "")}</b></div>`;
+        const arr = prev?.arrive && hhmm(prev.arrive) !== hhmm(l.depart) ? `<small class="arr">${hhmm(prev.arrive)}着</small>` : "";
+        const pf = l.platform && !isWalk(l.mode) ? `<span class="pf">${esc(l.platform)}番線</span>` : "";
+        rows += tlStation(li, hhmm(l.depart), l.from?.name || (li === 0 ? "出発" : ""), arr + pf, isWalk(l.mode) && prev ? legColor(prev, layer) : c, li === 0 ? "end" : "");
       }
-      const c = legColor(l, layer);
       if (isWalk(l.mode)) {
-        body += `<div class="seg walk" data-leg="${li}" style="--lc:${c}"><div class="segline"></div><div class="segbody"><div class="meta">🚶 徒歩 ${esc([l.minutes != null ? l.minutes + "分" : "", fmtM(l.m)].filter(Boolean).join(" · "))}</div>${stepsHtml(l, li)}</div></div>`;
+        rows += tlSeg(li, c, true, `<div class="meta">徒歩 ${esc([l.minutes != null ? l.minutes + "分" : "", fmtM(l.m)].filter(Boolean).join(" · "))}</div>${stepsHtml(l, li)}`);
       } else {
         const stops = (l.stops || []).filter((x) => x.name);
-        body += `<div class="seg" data-leg="${li}" style="--lc:${c}"><div class="segline"></div><div class="segbody">` +
-          `<div><span class="badge" style="background:${c}">${esc(l.line || MODE_LABEL[l.mode] || l.mode)}</span> ${esc(l.headsign ? l.headsign + " 行き" : "")}</div>` +
-          `<div class="meta">${esc([MODE_LABEL[l.mode] || "", l.minutes != null ? l.minutes + "分" : ""].filter(Boolean).join(" · "))}</div>` +
-          (stops.length ? `<details class="steps"><summary>${stops.length}駅に停車</summary><div class="stops">${stops.map((x) => esc(x.name)).join(" · ")}</div></details>` : "") +
-          `</div></div>`;
+        rows += tlSeg(li, c, false,
+          `<div class="ride"><span class="badge" style="--lc:${c}">${esc(l.line || MODE_LABEL[l.mode] || l.mode)}</span>${l.headsign ? `<span class="hs">${esc(l.headsign)} 行き</span>` : ""}</div>` +
+          `<div class="meta">${esc([MODE_LABEL[l.mode] || "", l.minutes != null ? l.minutes + "分" : "", stops.length ? `${stops.length}駅` : ""].filter(Boolean).join(" · "))}</div>` +
+          (stops.length ? `<details class="steps"><summary>停車駅</summary><div class="stops">${stops.map((x) => esc(x.name)).join("<span>·</span>")}</div></details>` : ""));
       }
     });
     const last = legs[legs.length - 1];
-    if (last) body += `<div class="station" data-leg="${legs.length - 1}"><span class="t">${hhmm(last.arrive)}</span><b>${esc(last.to?.name || "到着")}</b></div>`;
+    if (last) rows += tlStation(legs.length - 1, hhmm(last.arrive), last.to?.name || "到着", "", legColor(last, layer), "end");
   }
   const apple = appleDirectionsUrl(layer, o);
-  return `<div class="card-head"><b>${esc(layer.title)}</b><span>${esc(optSummary(o))}</span></div>${tabs}<div class="timeline">${body}</div>` +
-    (apple ? `<div class="card-foot"><a href="${apple}" target="_blank" rel="noopener">Apple マップで開く</a></div>` : "");
+  return `<div class="card-head"><div class="card-title">${esc(layer.title)}</div><div class="card-big">${big}</div>${sub ? `<div class="card-sub">${esc(sub)}</div>` : ""}</div>` +
+    `${tabs}<div class="timeline">${rows}</div>` +
+    (apple ? `<div class="card-foot"><a href="${apple}" target="_blank" rel="noopener">Apple マップで開く ↗</a></div>` : "");
 }
 function renderCards() {
   log.querySelectorAll(".card[data-layer]").forEach((el) => {
