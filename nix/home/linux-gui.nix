@@ -579,14 +579,11 @@ in
     kicad
     godot
     calibre
-    # Zotero 10 fails to build against the current Firefox ESR; use the stable input.
-    (withXdgHome nixpkgsStable.legacyPackages.${pkgs.stdenv.hostPlatform.system}.zotero "zotero"
-      "zotero"
-      [
-        "Downloads"
-        "Documents"
-      ]
-    )
+    # zotero: dropped 2026-11-30. The stable input is nixpkgs-26.05-darwin, which has no Linux
+    # binaries, and its Zotero 9 pulls in a source build of firefox-unwrapped 140 ESR that fails
+    # to compile (mozpkix: 'CheckRevocation' marked 'override' but does not override). Unstable's
+    # Zotero 10 bundles firefox-esr-140-bin, which is marked insecure (see hosts/darwin.nix).
+    # Re-add as (withXdgHome <zotero> "zotero" "zotero" [ "Downloads" "Documents" ]) once either builds.
     anki
     retroarch
     moonlight-qt
