@@ -1838,6 +1838,30 @@ Bun.serve({
       console.error(`refused ${ip} ${req.method} ${url.pathname}`);
       return new Response("forbidden\n", { status: 403 });
     }
+    // Add-to-home-screen: the manifest and its icons (behind Authelia like the page itself).
+    if (url.pathname === "/manifest.webmanifest" && req.method === "GET") {
+      return new Response(
+        JSON.stringify({
+          name: "Map Chat",
+          short_name: "Map Chat",
+          start_url: "./",
+          scope: "./",
+          display: "standalone",
+          background_color: "#f6f6f3",
+          theme_color: "#2f6fdf",
+          icons: [
+            { src: "icon-180.png", sizes: "180x180", type: "image/png" },
+            { src: "icon-512.png", sizes: "512x512", type: "image/png", purpose: "any maskable" },
+          ],
+        }),
+        { headers: { "Content-Type": "application/manifest+json", "Cache-Control": "no-cache" } },
+      );
+    }
+    if ((url.pathname === "/icon-180.png" || url.pathname === "/icon-512.png") && req.method === "GET") {
+      return new Response(Bun.file(join(import.meta.dir, url.pathname.slice(1))), {
+        headers: { "Content-Type": "image/png", "Cache-Control": "public, max-age=604800" },
+      });
+    }
     if (url.pathname === "/" && req.method === "GET") {
       return new Response(Bun.file(PAGE_PATH), {
         headers: { "Content-Type": "text/html; charset=utf-8", "Cache-Control": "no-cache" },
