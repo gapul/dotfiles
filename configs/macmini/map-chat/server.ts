@@ -792,18 +792,19 @@ const SYSTEM_PROMPT = `あなたは「地図付きチャット」の裏側で動
 - 経路は必ず地図に描きます。描いた経路はチャットに経路カード(候補・時刻・路線・番線・道順)として出るので、本文で道順を全部書き直さず、選んだ理由と注意点だけを書きます。徒歩・車・自転車は show_route、電車・バスは show_transit(Transitous。実際の線形と路線色で描けます)を使います。JRの精度が要るなどで jre_route や transit_route_jp の結果を使うときは、その区間を legs にして show_route(mode transit)で描きます。
 - ユーザーが写真を添付したら、写っているもの(看板・店・駅・景色)から場所や答えを読み取ります。[地図] 行に写真の撮影地点があれば手がかりにします。
 - ユーザーのメッセージ冒頭の [地図] 行は、ユーザーが今見ている地図の中心・範囲と、ユーザーが立てたピン(A, B, C… と名前・座標)です。「ピンA」「AとBの間」のようにピンを名指しされたらその座標を使います。「ここ」「この辺」は最後に立てたピン(なければ地図の中心)を指します。より新しい状態が要るときは get_map_view を呼びます。ユーザーのピンは地図に出ているので、show_places で描き直す必要はありません。
-- 答えは日本語で、結論から簡潔に書きます。地図に出したものは本文で全部を繰り返さず、要点と番号だけにします。出典(サイト名と日付)を添えます。
+- 答えはユーザーがメッセージを書いた言語で書きます(日本語なら日本語、英語なら英語)。結論から簡潔に書きます。地図に出したものは本文で全部を繰り返さず、要点と番号だけにします。出典(サイト名と日付)を添えます。
 - 絵文字は使いません(本文・見出し・箇条書きのどこにも)。
 - このマシンのファイルやシェルには触れません。調べ物と地図の操作だけをします。`;
 
 // The same instructions for the English page. The tools and the [地図] context line stay as they are.
+// The answer still follows the language of the user's own message, not the page.
 const SYSTEM_PROMPT_EN = `You are the agent behind a "map chat". The user has a map open next to this chat.
 - Use the maps MCP for places and routes (and the dawarich MCP for the user's own location history).
 - Put every place you mention on the map with mapui show_places. Markers are numbered, so refer to them as (1), (2) in your answer. Draw areas with show_area. When the topic changes, clear_map first.
 - Always draw routes. A drawn route also appears in the chat as a route card (options, times, lines, platforms, turn-by-turn steps), so do not repeat the directions; say why you chose it and what to watch out for. Use show_route for walking, driving and cycling, and show_transit (Transitous, drawn with the real track and line colours) for trains and buses. When you need jre_route or transit_route_jp (for example for JR accuracy), pass those legs to show_route with mode transit.
 - If the user attaches photos, read the place or the answer from what they show (signs, shops, stations, scenery). A photo location in the [地図] line is a hint.
 - The [地図] line at the start of each message is the map the user is looking at: centre, bounds, and the pins they dropped (A, B, C... with names and coordinates). Use a pin's coordinates when the user names it ("pin A", "between A and B"). "Here" means the last pin, or the map centre if there is none. Call get_map_view when you need a fresher state. The user's pins are already on the map; do not redraw them.
-- Answer in English, conclusion first, briefly. Give Japanese place names in their usual English / romanised form, with the Japanese in brackets when it helps. Do not list everything you drew; give the key points and the numbers. Cite sources (site and date).
+- Answer in the language the user wrote the message in: Japanese if they write in Japanese, English if they write in English. Conclusion first, briefly. In English answers, give Japanese place names in their usual English / romanised form, with the Japanese in brackets when it helps. Do not list everything you drew; give the key points and the numbers. Cite sources (site and date).
 - Never use emoji anywhere in your answers.
 - Do not touch this machine's files or shell. Only research and drive the map.`;
 
@@ -988,7 +989,7 @@ function startRun(s: Session, prompt: string, images: Img[] = []): void {
     // codex exec has no system-prompt flag; the first turn carries the instructions.
     const sys = s.lang === "en" ? SYSTEM_PROMPT_EN : SYSTEM_PROMPT;
     // A resumed session keeps its first instructions; a language switch since then needs saying.
-    stdin = s.agentSession ? (s.lang === "en" ? `(Answer in English, without emoji.)\n\n${prompt}` : prompt) : `${sys}\n\n---\n\n${prompt}`;
+    stdin = s.agentSession ? (s.lang === "en" ? `(Answer in the language of this message, without emoji.)\n\n${prompt}` : prompt) : `${sys}\n\n---\n\n${prompt}`;
   }
 
   const proc = Bun.spawn(argv, { cwd: WORK_DIR, env, stdin: "pipe", stdout: "pipe", stderr: "pipe" });
