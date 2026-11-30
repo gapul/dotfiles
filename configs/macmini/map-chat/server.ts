@@ -1353,14 +1353,19 @@ async function api(req: Request, path: string[]): Promise<Response> {
 // and cached on disk by URL hash.
 function privateAddr(ip: string): boolean {
   if (isIP(ip) === 6) {
+    // Only global unicast (2000::/3) is public. Everything else is refused, which also covers
+    // IPv4-mapped forms like [::ffff:127.0.0.1] (URL normalises it to ::ffff:7f00:1), loopback,
+    // unique-local, link-local and NAT64. Inside 2000::/3, 6to4 (2002::/16) and Teredo
+    // (2001::/32) embed an IPv4 address, and 2001:db8::/32 is documentation: refused too.
     const v = ip.toLowerCase();
-    if (v.startsWith("::ffff:")) return privateAddr(v.slice(7));
-    return v === "::1" || v === "::" || v.startsWith("fc") || v.startsWith("fd") || v.startsWith("fe8") || v.startsWith("fe9") || v.startsWith("fea") || v.startsWith("feb");
+    const first = Number.parseInt(v.split(":")[0] || "0", 16);
+    if (!(first >= 0x2000 && first <= 0x3fff)) return true;
+    return v.startsWith("2002:") || /^2001:0?:/.test(v) || v.startsWith("2001:db8:");
   }
   const [a, b] = ip.split(".").map(Number);
   return (
-    a === 0 || a === 10 || a === 127 || (a === 169 && b === 254) || (a === 172 && b >= 16 && b <= 31) ||
-    (a === 192 && b === 168) || (a === 100 && b >= 64 && b <= 127) || a >= 224
+    !(a >= 0 && a <= 255) || a === 0 || a === 10 || a === 127 || (a === 169 && b === 254) || (a === 172 && b >= 16 && b <= 31) ||
+    (a === 192 && b === 168) || (a === 192 && b === 0) || (a === 100 && b >= 64 && b <= 127) || (a === 198 && (b === 18 || b === 19)) || a >= 224
   );
 }
 async function publicUrl(raw: string): Promise<URL | null> {
