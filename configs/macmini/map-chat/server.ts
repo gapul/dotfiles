@@ -80,7 +80,8 @@ type Session = {
   layers: Layer[];
   focus: Json | null;
   view: Json | null; // last view the page reported (center, zoom, bounds, pin)
-  lang?: "ja" | "en"; // the page language of the last message; the agent answers in it
+  lang?: "ja" | "en"; // the page language of the last message (server-made messages use it)
+  reply?: "ja" | "en"; // the language the last message was written in; the agent answers in it
 };
 
 type Live = {
@@ -948,7 +949,7 @@ function startRun(s: Session, prompt: string, images: Img[] = []): void {
       "--allowedTools",
       "mcp__maps,mcp__mapui,mcp__dawarich,WebSearch,WebFetch",
       "--append-system-prompt",
-      s.lang === "en" ? SYSTEM_PROMPT_EN : SYSTEM_PROMPT,
+      s.reply === "en" ? SYSTEM_PROMPT_EN : SYSTEM_PROMPT,
       ...(s.model ? ["--model", s.model] : []),
       ...(s.agentSession ? ["--resume", s.agentSession] : []),
     ];
@@ -987,9 +988,9 @@ function startRun(s: Session, prompt: string, images: Img[] = []): void {
       ? [CODEX, "exec", "resume", "--json", ...imgs, "--skip-git-repo-check", ...cfg, s.agentSession, "-"]
       : [CODEX, "exec", "--json", ...imgs, "--skip-git-repo-check", ...cfg, "-"];
     // codex exec has no system-prompt flag; the first turn carries the instructions.
-    const sys = s.lang === "en" ? SYSTEM_PROMPT_EN : SYSTEM_PROMPT;
+    const sys = s.reply === "en" ? SYSTEM_PROMPT_EN : SYSTEM_PROMPT;
     // A resumed session keeps its first instructions; a language switch since then needs saying.
-    stdin = s.agentSession ? (s.lang === "en" ? `(Answer in the language of this message, without emoji.)\n\n${prompt}` : prompt) : `${sys}\n\n---\n\n${prompt}`;
+    stdin = s.agentSession ? `${s.reply === "en" ? "(Answer in English, without emoji.)" : "(日本語で、絵文字なしで答えてください。)"}\n\n${prompt}` : `${sys}\n\n---\n\n${prompt}`;
   }
 
   const proc = Bun.spawn(argv, { cwd: WORK_DIR, env, stdin: "pipe", stdout: "pipe", stderr: "pipe" });
@@ -1160,6 +1161,9 @@ async function api(req: Request, path: string[]): Promise<Response> {
     push(s, { kind: "user", text, ...(ids.length ? { images: ids } : {}), at: Date.now() });
     save(s);
     s.lang = lang;
+    // Reply in the language the message is written in, whatever the page language: any kana or
+    // kanji means Japanese, otherwise Latin letters mean English, otherwise follow the page.
+    s.reply = /[\u3040-\u30ff\u3400-\u9fff]/.test(text) ? "ja" : /[A-Za-z]/.test(text) ? "en" : lang;
     startRun(s, contextLine(b.context) + text, imgs);
     return json({ ok: true }, 202);
   }
