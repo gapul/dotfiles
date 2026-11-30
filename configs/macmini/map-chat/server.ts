@@ -106,9 +106,22 @@ for (const f of readdirSync(SESSIONS_DIR)) {
   try {
     const s: Session = JSON.parse(readFileSync(join(SESSIONS_DIR, f), "utf8"));
     sessions.set(s.id, s);
+    if (closeInterrupted(s)) save(s);
   } catch (e) {
     console.error(`skipping ${f}: ${e}`);
   }
+}
+
+// A turn that never finished (the server stopped mid-run): its running tools become failed and
+// the turn gets an "interrupted" note, so the page does not show it as still in progress.
+function closeInterrupted(s: Session): boolean {
+  const lastUser = s.log.findLastIndex((i) => i.kind === "user");
+  if (lastUser < 0 || s.log.slice(lastUser).some((i) => i.kind === "done")) return false;
+  for (const it of s.log) if (it.kind === "tool" && it.status === "running") it.status = "error";
+  const at = Date.now();
+  s.log.push({ kind: "error", text: s.lang === "en" ? "Interrupted: the server restarted during this answer." : "サーバーの再起動で、この返答は途中で止まりました。", at });
+  s.log.push({ kind: "done", at });
+  return true;
 }
 
 function liveOf(id: string): Live {
@@ -1497,6 +1510,20 @@ async function revgeo(url: URL): Promise<Response> {
   } catch (e) {
     return json({ name: null, error: String((e as Error).message) }, 502);
   }
+}
+
+// launchd (rebuilds, kickstart) stops us with SIGTERM: stop the agents too and leave the
+// interrupted turns marked, instead of orphaning claude / codex processes that keep spending.
+for (const sig of ["SIGTERM", "SIGINT"] as const) {
+  process.on(sig, () => {
+    for (const [id, l] of live) {
+      if (!l.proc) continue;
+      l.proc.kill();
+      const s = sessions.get(id);
+      if (s && closeInterrupted(s)) save(s);
+    }
+    process.exit(0);
+  });
 }
 
 Bun.serve({
