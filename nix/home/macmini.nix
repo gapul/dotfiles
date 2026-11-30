@@ -380,6 +380,43 @@ in
     };
   };
 
+  # map.gapul.net: a map and a chat on one page (configs/macmini/map-chat). Each message runs
+  # `claude -p` or `codex exec` with the maps / Dawarich MCPs plus the page's own "mapui" MCP, so
+  # the agent can draw markers and routes on the map the user is looking at. Like t3pair it only
+  # answers the homeserver's Caddy (Authelia in front) and loopback, and runs the bun that
+  # hosts/macmini.nix already admits through the firewall. The env mirrors launchd.agents.t3code so
+  # both agents find the same logins; the Apple Maps key (road geometry for routes) is the sops
+  # secret maps-mcp uses, placed at ~/.config/apple-maps/AuthKey.p8.
+  launchd.agents.map-chat = {
+    enable = true;
+    config = {
+      ProgramArguments = [
+        "/bin/sh"
+        "-c"
+        ''
+          [ -r "$HOME/.config/claude/oauth-token" ] && export CLAUDE_CODE_OAUTH_TOKEN="$(cat "$HOME/.config/claude/oauth-token")"
+          exec ${bunRun.cmd} ${../../configs/macmini/map-chat}/server.ts
+        ''
+      ];
+      EnvironmentVariables = {
+        PATH = "${config.home.homeDirectory}/.local/bin:${config.home.profileDirectory}/bin:/run/current-system/sw/bin:/usr/bin:/bin:/usr/sbin:/sbin";
+        CLAUDE_CONFIG_DIR = "${config.xdg.configHome}/claude";
+        CODEX_HOME = "${config.xdg.dataHome}/codex";
+        CODEX_SQLITE_HOME = "${config.xdg.stateHome}/codex/sqlite";
+        XDG_CONFIG_HOME = "${config.xdg.configHome}";
+        APPLE_MAPS_TEAM_ID = "S3H296G6Q5";
+        APPLE_MAPS_KEY_ID = "545ZH5BY4Z";
+      };
+      WorkingDirectory = "${config.xdg.stateHome}";
+      RunAtLoad = true;
+      KeepAlive = true;
+      ThrottleInterval = 30;
+      ProcessType = "Background";
+      StandardOutPath = "${config.xdg.stateHome}/map-chat.log";
+      StandardErrorPath = "${config.xdg.stateHome}/map-chat.log";
+    };
+  };
+
   # t3pair.gapul.net: mints a one-time pairing link and its QR on demand. The script only answers the
   # homeserver's Caddy (Authelia in front). Runs the same bun as photon-proxy, which
   # hosts/macmini.nix already admits through the firewall.

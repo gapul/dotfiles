@@ -1,0 +1,434 @@
+<!doctype html>
+<html lang="ja">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Map Chat</title>
+<link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/maplibre-gl@4.7.1/dist/maplibre-gl.css">
+<script src="https://cdn.jsdelivr.net/npm/maplibre-gl@4.7.1/dist/maplibre-gl.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/marked@12.0.2/marked.min.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/dompurify@3.1.6/dist/purify.min.js"></script>
+<style>
+  :root {
+    color-scheme: light dark;
+    --bg: #f6f6f3; --panel: #ffffff; --fg: #1b1b1b; --muted: #6b6b6b; --line: #e2e2dc;
+    --accent: #2f6fdf; --user: #e8effc; --tool: #f1f1ec; --err: #c0392b; --ok: #2e8b57;
+  }
+  @media (prefers-color-scheme: dark) {
+    :root { --bg: #141414; --panel: #1d1d1d; --fg: #ececec; --muted: #9a9a9a; --line: #2e2e2e;
+            --accent: #6a9cff; --user: #22304a; --tool: #262626; --err: #ff6b5b; --ok: #5cc98a; }
+  }
+  * { box-sizing: border-box; }
+  html, body { height: 100%; margin: 0; }
+  body { font: 15px/1.55 system-ui, -apple-system, "Hiragino Sans", sans-serif; background: var(--bg); color: var(--fg);
+         display: grid; grid-template-columns: minmax(0, 1fr) 440px; height: 100dvh; overflow: hidden; }
+  #map { position: relative; min-height: 0; }
+  #chat { display: flex; flex-direction: column; min-height: 0; min-width: 0; background: var(--panel); border-left: 1px solid var(--line); }
+  @media (max-width: 820px) {
+    body { grid-template-columns: minmax(0, 1fr); grid-template-rows: 46dvh minmax(0, 1fr); }
+    #chat { border-left: 0; border-top: 1px solid var(--line); }
+  }
+  header { display: flex; gap: 6px; align-items: center; padding: 8px 10px; border-bottom: 1px solid var(--line); }
+  header select { flex: 1 1 0; min-width: 0; width: 0; }
+  header #agent { flex: 0 1 auto; width: auto; max-width: 40%; }
+  select, button, textarea { font: inherit; color: var(--fg); background: var(--panel); border: 1px solid var(--line); border-radius: 8px; }
+  select { padding: 5px 6px; }
+  button { padding: 5px 10px; cursor: pointer; white-space: nowrap; }
+  button:disabled { opacity: .45; cursor: default; }
+  button.primary { background: var(--accent); border-color: var(--accent); color: #fff; }
+  #log { flex: 1; overflow-y: auto; padding: 12px 12px 4px; overscroll-behavior: contain; }
+  .msg { margin: 0 0 10px; word-wrap: break-word; }
+  .msg.user { background: var(--user); padding: 8px 11px; border-radius: 12px; margin-left: 32px; white-space: pre-wrap; }
+  .msg.assistant > :first-child { margin-top: 0; } .msg.assistant > :last-child { margin-bottom: 0; }
+  .msg.assistant table { border-collapse: collapse; font-size: 13px; display: block; overflow-x: auto; }
+  .msg.assistant th, .msg.assistant td { border: 1px solid var(--line); padding: 3px 6px; }
+  .msg.assistant code { font: 12.5px ui-monospace, monospace; background: var(--tool); padding: 1px 4px; border-radius: 4px; }
+  .msg.assistant pre { background: var(--tool); padding: 8px; border-radius: 8px; overflow-x: auto; }
+  .msg.assistant pre code { background: none; padding: 0; }
+  .msg.assistant a { color: var(--accent); }
+  .msg.error { color: var(--err); white-space: pre-wrap; font-size: 13px; }
+  .msg.done { color: var(--muted); font-size: 12px; text-align: right; }
+  details.tool { background: var(--tool); border-radius: 8px; margin: 0 0 6px; font-size: 12.5px; }
+  details.tool summary { padding: 4px 9px; cursor: pointer; list-style: none; color: var(--muted); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  details.tool summary::before { content: "● "; color: var(--muted); }
+  details.tool.running summary::before { color: var(--accent); animation: blink 1s infinite; }
+  details.tool.done summary::before { color: var(--ok); }
+  details.tool.error summary::before { color: var(--err); }
+  details.tool pre { margin: 0; padding: 4px 9px 8px; white-space: pre-wrap; word-break: break-all; font: 11.5px ui-monospace, monospace; }
+  @keyframes blink { 50% { opacity: .2; } }
+  #ctx { padding: 4px 12px; font-size: 12px; color: var(--muted); display: flex; gap: 8px; align-items: center; flex-wrap: wrap; }
+  #ctx .chip { background: var(--tool); border-radius: 999px; padding: 1px 8px; }
+  #ctx .chip button { border: 0; background: none; padding: 0 0 0 4px; color: var(--muted); }
+  form { display: flex; gap: 6px; padding: 6px 10px calc(10px + env(safe-area-inset-bottom)); }
+  textarea { flex: 1; resize: none; padding: 8px 10px; max-height: 160px; min-height: 40px; }
+  .empty { color: var(--muted); font-size: 13.5px; padding: 8px 2px; }
+  .empty li { margin: 4px 0; cursor: pointer; } .empty li:hover { color: var(--accent); }
+  /* map overlays */
+  #layers { position: absolute; top: 10px; left: 10px; z-index: 2; background: var(--panel); border: 1px solid var(--line);
+            border-radius: 10px; font-size: 12.5px; max-width: min(260px, 60vw); max-height: 40%; overflow-y: auto; }
+  #layers:empty { display: none; }
+  #layers .row { display: flex; align-items: center; gap: 6px; padding: 4px 8px; }
+  #layers .row + .row { border-top: 1px solid var(--line); }
+  #layers .row span { flex: 1; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; cursor: pointer; }
+  #layers .row button { border: 0; padding: 0 2px; background: none; color: var(--muted); }
+  #basemap { position: absolute; bottom: 28px; left: 10px; z-index: 2; }
+  .pin-num { width: 26px; height: 26px; border-radius: 50%; background: var(--c, #2f6fdf); color: #fff; font: 600 13px system-ui;
+             display: grid; place-items: center; border: 2px solid #fff; box-shadow: 0 1px 4px rgba(0,0,0,.35); cursor: pointer; }
+  .stop-dot { width: 12px; height: 12px; border-radius: 50%; background: #fff; border: 3px solid var(--c, #333); }
+  .user-pin { width: 18px; height: 18px; border-radius: 50% 50% 50% 0; transform: rotate(-45deg); background: #e0457b; border: 2px solid #fff; box-shadow: 0 1px 4px rgba(0,0,0,.4); }
+  .here-dot { width: 16px; height: 16px; border-radius: 50%; background: #1a73e8; border: 3px solid #fff; box-shadow: 0 0 0 6px rgba(26,115,232,.2); }
+  .maplibregl-popup-content { background: var(--panel); color: var(--fg); font-size: 13px; padding: 10px 12px; border-radius: 10px; max-width: 260px; }
+  .maplibregl-popup-tip { display: none; }
+  .maplibregl-popup-content b { display: block; margin-bottom: 2px; }
+  .maplibregl-popup-content a { color: var(--accent); }
+  .maplibregl-popup-content .acts { margin-top: 6px; display: flex; gap: 6px; flex-wrap: wrap; }
+  .maplibregl-popup-content .acts button { font-size: 12px; padding: 3px 8px; }
+  .maplibregl-popup-close-button { color: var(--muted); }
+</style>
+</head>
+<body>
+<div id="map">
+  <div id="layers"></div>
+  <select id="basemap" aria-label="背景地図">
+    <option value="ofm">標準 (OSM)</option>
+    <option value="gsi">地理院 標準</option>
+    <option value="pale">地理院 淡色</option>
+    <option value="photo">航空写真</option>
+  </select>
+</div>
+<section id="chat">
+  <header>
+    <select id="sessions" aria-label="チャット"></select>
+    <select id="agent" aria-label="新規チャットのエージェント" title="新規チャットのエージェント">
+      <option value="claude:">Claude</option>
+      <option value="claude:sonnet">Claude Sonnet</option>
+      <option value="codex:">Codex</option>
+    </select>
+    <button id="new" title="新しいチャット">＋</button>
+    <button id="del" title="このチャットを削除">🗑</button>
+  </header>
+  <div id="log"></div>
+  <div id="ctx"></div>
+  <form id="form">
+    <textarea id="input" rows="1" placeholder="地図で調べたいこと"></textarea>
+    <button id="send" class="primary" type="submit">送信</button>
+    <button id="stop" type="button" hidden>停止</button>
+  </form>
+</section>
+<script>
+"use strict";
+const $ = (id) => document.getElementById(id);
+const esc = (s) => String(s ?? "").replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" })[c]);
+const md = (s) => DOMPurify.sanitize(marked.parse(String(s ?? ""), { breaks: true, gfm: true }), { ADD_ATTR: ["target"] });
+const COLORS = ["#2f6fdf", "#e0457b", "#1f9d6b", "#e08a1e", "#8a4fd8", "#0f9bb5", "#c2410c"];
+const ROUTE_COLORS = { walking: "#1f9d6b", driving: "#2f6fdf", cycling: "#e08a1e", transit: "#8a4fd8", line: "#555" };
+const store = { get(k) { try { return localStorage.getItem(k); } catch { return null; } }, set(k, v) { try { localStorage.setItem(k, v); } catch {} } };
+
+// ---- map ------------------------------------------------------------------
+const GSI_ATTR = '<a href="https://maps.gsi.go.jp/development/ichiran.html" target="_blank">国土地理院</a>';
+const raster = (tiles, attribution, maxzoom = 18) => ({
+  version: 8,
+  glyphs: "https://tiles.openfreemap.org/fonts/{fontstack}/{range}.pbf",
+  sources: { base: { type: "raster", tiles: [tiles], tileSize: 256, attribution, maxzoom } },
+  layers: [{ id: "base", type: "raster", source: "base" }],
+});
+const BASEMAPS = {
+  ofm: "https://tiles.openfreemap.org/styles/liberty",
+  gsi: raster("https://cyberjapandata.gsi.go.jp/xyz/std/{z}/{x}/{y}.png", GSI_ATTR),
+  pale: raster("https://cyberjapandata.gsi.go.jp/xyz/pale/{z}/{x}/{y}.png", GSI_ATTR),
+  photo: raster("https://cyberjapandata.gsi.go.jp/xyz/seamlessphoto/{z}/{x}/{y}.jpg", GSI_ATTR),
+};
+const startView = JSON.parse(store.get("mapchat.view") || "null") || { center: [139.7986, 35.6824], zoom: 13 };
+let basemap = store.get("mapchat.basemap") || "ofm";
+$("basemap").value = basemap;
+const map = new maplibregl.Map({ container: "map", style: BASEMAPS[basemap], center: startView.center, zoom: startView.zoom, attributionControl: { compact: true } });
+map.addControl(new maplibregl.NavigationControl({ showCompass: true }), "top-right");
+const geo = new maplibregl.GeolocateControl({ positionOptions: { enableHighAccuracy: true }, trackUserLocation: false, showUserLocation: true });
+map.addControl(geo, "top-right");
+let here = null;
+geo.on("geolocate", (p) => { here = { lat: p.coords.latitude, lon: p.coords.longitude }; renderCtx(); });
+
+$("basemap").onchange = () => {
+  basemap = $("basemap").value; store.set("mapchat.basemap", basemap);
+  styleReady = false;
+  map.setStyle(BASEMAPS[basemap]);
+};
+let styleReady = false;
+map.on("style.load", () => { styleReady = true; drawVectorLayers(); });
+map.on("moveend", () => {
+  const c = map.getCenter();
+  store.set("mapchat.view", JSON.stringify({ center: [c.lng, c.lat], zoom: map.getZoom() }));
+  renderCtx();
+  if (session) postView();
+});
+
+let pin = null, pinMarker = null;
+map.on("click", (e) => {
+  if (e.originalEvent.target.closest(".maplibregl-marker")) return;
+  setPin({ lat: e.lngLat.lat, lon: e.lngLat.lng });
+});
+function setPin(p) {
+  pin = p;
+  if (pinMarker) pinMarker.remove();
+  pinMarker = null;
+  if (p) {
+    const el = document.createElement("div"); el.className = "user-pin";
+    const pop = new maplibregl.Popup({ offset: 14, closeButton: false }).setHTML(
+      `<b>ピン</b>${p.lat.toFixed(5)}, ${p.lon.toFixed(5)}<div class="acts"><button data-ask="この地点の周りに何がある？">周辺を聞く</button><button data-unpin>外す</button></div>`);
+    pinMarker = new maplibregl.Marker({ element: el, anchor: "bottom-left" }).setLngLat([p.lon, p.lat]).setPopup(pop).addTo(map);
+  }
+  renderCtx();
+  if (session) postView();
+}
+document.addEventListener("click", (e) => {
+  const ask = e.target.closest("[data-ask]");
+  if (ask) { $("input").value = ask.dataset.ask; $("input").focus(); autosize(); return; }
+  if (e.target.closest("[data-unpin]")) setPin(null);
+});
+
+function viewContext() {
+  const c = map.getCenter(), b = map.getBounds();
+  return {
+    center: { lat: c.lat, lon: c.lng }, zoom: map.getZoom(),
+    bounds: { s: b.getSouth(), w: b.getWest(), n: b.getNorth(), e: b.getEast() },
+    pin, here,
+  };
+}
+let viewTimer = null;
+function postView() {
+  clearTimeout(viewTimer);
+  viewTimer = setTimeout(() => fetch(`api/sessions/${session}/view`, { method: "POST", body: JSON.stringify(viewContext()) }).catch(() => {}), 600);
+}
+
+// layers drawn by the agent
+let layers = [];
+const hidden = new Set();
+const markers = new Map(); // layer id -> [Marker]
+
+function layerColor(i) { return COLORS[i % COLORS.length]; }
+function circle(lat, lon, r) {
+  const pts = [], n = 64, dLat = r / 111320, dLon = r / (111320 * Math.cos(lat * Math.PI / 180));
+  for (let i = 0; i <= n; i++) { const a = (i / n) * 2 * Math.PI; pts.push([lon + dLon * Math.cos(a), lat + dLat * Math.sin(a)]); }
+  return { type: "Feature", geometry: { type: "Polygon", coordinates: [pts] }, properties: {} };
+}
+function popupHtml(p, title) {
+  const link = p.url ? `<div><a href="${esc(p.url)}" target="_blank" rel="noopener">リンク</a></div>` : "";
+  const apple = `https://maps.apple.com/?ll=${p.lat},${p.lon}&q=${encodeURIComponent(p.name || "")}`;
+  return `<b>${p.n ? p.n + ". " : ""}${esc(p.name)}</b>${p.note ? `<div>${esc(p.note)}</div>` : ""}${link}` +
+    `<div class="acts"><button data-ask="${esc(`「${p.name}」について詳しく教えて`)}">これについて聞く</button>` +
+    `<a href="${apple}" target="_blank" rel="noopener"><button type="button">Apple マップ</button></a></div>`;
+}
+function drawMarkers(layer, idx) {
+  (markers.get(layer.id) || []).forEach((m) => m.remove());
+  const list = [];
+  const color = layerColor(idx);
+  if (layer.type === "places") {
+    for (const p of layer.data.places) {
+      const el = document.createElement("div"); el.className = "pin-num"; el.textContent = p.n; el.style.setProperty("--c", color);
+      list.push(new maplibregl.Marker({ element: el }).setLngLat([p.lon, p.lat]).setPopup(new maplibregl.Popup({ offset: 16 }).setHTML(popupHtml(p))).addTo(map));
+    }
+  } else if (layer.type === "route") {
+    const pts = layer.data.points, c = ROUTE_COLORS[layer.data.mode] || color;
+    pts.forEach((p, i) => {
+      if (!p.name && i !== 0 && i !== pts.length - 1) return;
+      const el = document.createElement("div"); el.className = "stop-dot"; el.style.setProperty("--c", c);
+      list.push(new maplibregl.Marker({ element: el }).setLngLat([p.lon, p.lat])
+        .setPopup(new maplibregl.Popup({ offset: 10 }).setHTML(`<b>${esc(p.name || (i === 0 ? "出発" : "到着"))}</b>${i === pts.length - 1 && layer.data.summary ? esc(layer.data.summary) : ""}`)).addTo(map));
+    });
+  }
+  markers.set(layer.id, list);
+  if (hidden.has(layer.id)) list.forEach((m) => m.getElement().style.display = "none");
+}
+function drawVectorLayers() {
+  if (!styleReady) return; // style.load redraws everything
+  for (const id of map.getStyle().layers.map((l) => l.id)) if (id.startsWith("ov-")) map.removeLayer(id);
+  for (const id of Object.keys(map.getStyle().sources)) if (id.startsWith("ov-")) map.removeSource(id);
+  layers.forEach((layer, idx) => {
+    const vis = hidden.has(layer.id) ? "none" : "visible";
+    if (layer.type === "route") {
+      map.addSource(`ov-${layer.id}`, { type: "geojson", data: { type: "Feature", geometry: { type: "LineString", coordinates: layer.data.coords }, properties: {} } });
+      const c = ROUTE_COLORS[layer.data.mode] || layerColor(idx);
+      map.addLayer({ id: `ov-${layer.id}-casing`, type: "line", source: `ov-${layer.id}`, layout: { "line-join": "round", "line-cap": "round", visibility: vis }, paint: { "line-color": "#fff", "line-width": 8, "line-opacity": .9 } });
+      map.addLayer({ id: `ov-${layer.id}`, type: "line", source: `ov-${layer.id}`, layout: { "line-join": "round", "line-cap": "round", visibility: vis },
+        paint: { "line-color": c, "line-width": 5, ...(layer.data.mode === "transit" || layer.data.mode === "line" ? { "line-dasharray": [2, 1.2] } : {}) } });
+    } else if (layer.type === "area") {
+      const d = layer.data, c = layerColor(idx);
+      map.addSource(`ov-${layer.id}`, { type: "geojson", data: circle(d.lat, d.lon, d.radius_m) });
+      map.addLayer({ id: `ov-${layer.id}-fill`, type: "fill", source: `ov-${layer.id}`, layout: { visibility: vis }, paint: { "fill-color": c, "fill-opacity": .12 } });
+      map.addLayer({ id: `ov-${layer.id}`, type: "line", source: `ov-${layer.id}`, layout: { visibility: vis }, paint: { "line-color": c, "line-width": 2 } });
+    }
+  });
+}
+function layerBounds(layer) {
+  const b = new maplibregl.LngLatBounds();
+  if (layer.type === "places") layer.data.places.forEach((p) => b.extend([p.lon, p.lat]));
+  else if (layer.type === "route") layer.data.coords.forEach((c) => b.extend(c));
+  else if (layer.type === "area") { const f = circle(layer.data.lat, layer.data.lon, layer.data.radius_m); f.geometry.coordinates[0].forEach((c) => b.extend(c)); }
+  return b;
+}
+function fitTo(layer) {
+  const b = Array.isArray(layer) ? layer.reduce((acc, l) => { const lb = layerBounds(l); if (!lb.isEmpty()) acc.extend(lb); return acc; }, new maplibregl.LngLatBounds()) : layerBounds(layer);
+  if (b.isEmpty()) return;
+  const pad = window.innerWidth < 820 ? 40 : 70;
+  const ne = b.getNorthEast(), sw = b.getSouthWest();
+  if (ne.lng === sw.lng && ne.lat === sw.lat) map.flyTo({ center: ne, zoom: Math.max(map.getZoom(), 16) });
+  else map.fitBounds(b, { padding: { top: pad + 20, bottom: pad, left: pad, right: pad }, maxZoom: 17, duration: 800 });
+}
+function renderLayers() {
+  layers.forEach((l, i) => drawMarkers(l, i));
+  for (const [id, list] of markers) if (!layers.some((l) => l.id === id)) { list.forEach((m) => m.remove()); markers.delete(id); }
+  drawVectorLayers();
+  $("layers").innerHTML = layers.map((l, i) => {
+    const sw = l.type === "route" ? (ROUTE_COLORS[l.data.mode] || layerColor(i)) : layerColor(i);
+    const icon = { places: "📍", route: "〰", area: "◯" }[l.type];
+    return `<div class="row" data-id="${l.id}"><input type="checkbox" ${hidden.has(l.id) ? "" : "checked"} style="accent-color:${sw}">` +
+      `<span title="${esc(l.title)}">${icon} ${esc(l.title)}${l.data.summary ? ` <small>${esc(l.data.summary.split(" (")[0])}</small>` : ""}</span><button title="消す">✕</button></div>`;
+  }).join("");
+}
+$("layers").addEventListener("click", (e) => {
+  const row = e.target.closest(".row"); if (!row) return;
+  const id = row.dataset.id, layer = layers.find((l) => l.id === id);
+  if (e.target.matches("button")) { fetch(`api/sessions/${session}/layers/${id}`, { method: "DELETE" }); return; }
+  if (e.target.matches("input")) {
+    e.target.checked ? hidden.delete(id) : hidden.add(id);
+    renderLayers(); return;
+  }
+  if (layer) fitTo(layer);
+});
+
+// ---- chat -----------------------------------------------------------------
+let session = null, es = null, isRunning = false, partialEl = null, partialText = "";
+const log = $("log");
+
+const EXAMPLES = [
+  "清澄白河駅の近くで今から入れるカフェを3つ",
+  "このピンから歩いて15分で行ける公園は？",
+  "門前仲町から新宿まで、乗り換えが少ない行き方",
+  "先週行った場所を地図に出して",
+];
+function renderEmpty() {
+  if (log.children.length) return;
+  log.innerHTML = `<div class="empty">地図をタップするとピンを落とせます。「ここ」はピン、なければ地図の中心です。<ul>${EXAMPLES.map((x) => `<li data-ask="${esc(x)}">${esc(x)}</li>`).join("")}</ul></div>`;
+}
+function scrollDown(force) {
+  const near = log.scrollHeight - log.scrollTop - log.clientHeight < 120;
+  if (force || near) log.scrollTop = log.scrollHeight;
+}
+const TOOL_LABEL = (name) => name.replace(/^mcp__/, "").replace(/__/, ".");
+function addItem(it) {
+  log.querySelector(".empty")?.remove();
+  let el;
+  if (it.kind === "user") { el = document.createElement("div"); el.className = "msg user"; el.textContent = it.text; }
+  else if (it.kind === "assistant") {
+    if (partialEl) { partialEl.remove(); partialEl = null; partialText = ""; }
+    el = document.createElement("div"); el.className = "msg assistant"; el.innerHTML = md(it.text);
+    el.querySelectorAll("a").forEach((a) => { a.target = "_blank"; a.rel = "noopener"; });
+  } else if (it.kind === "tool") {
+    el = document.createElement("details"); el.className = `tool ${it.status}`; el.dataset.id = it.id;
+    const args = it.input && Object.keys(it.input).length ? JSON.stringify(it.input) : "";
+    el.innerHTML = `<summary>${esc(TOOL_LABEL(it.name))} ${esc(args.slice(0, 80))}</summary><pre>${esc(JSON.stringify(it.input, null, 1))}</pre><pre class="res">${esc(it.summary || "")}</pre>`;
+  } else if (it.kind === "error") { el = document.createElement("div"); el.className = "msg error"; el.textContent = it.text; }
+  else if (it.kind === "done") { el = document.createElement("div"); el.className = "msg done"; el.textContent = it.info || ""; }
+  if (el) { if (partialEl) log.insertBefore(el, partialEl); else log.appendChild(el); }
+}
+function setRunning(r) {
+  isRunning = r;
+  $("send").hidden = r; $("stop").hidden = !r;
+  if (!r && partialEl) { partialEl.remove(); partialEl = null; partialText = ""; }
+}
+
+function connect(id) {
+  if (es) es.close();
+  session = id; store.set("mapchat.session", id);
+  history.replaceState(null, "", `#${id}`);
+  es = new EventSource(`api/sessions/${id}/events`);
+  es.onmessage = (m) => {
+    const ev = JSON.parse(m.data);
+    if (ev.type === "snapshot") {
+      log.innerHTML = ""; partialEl = null; partialText = "";
+      ev.log.forEach(addItem);
+      if (ev.partial) onDelta(ev.partial);
+      layers = ev.layers; hidden.clear(); renderLayers();
+      if (layers.length) fitTo(layers);
+      setRunning(ev.session.running);
+      renderEmpty(); scrollDown(true);
+      $("sessions").value = id;
+      $("agent").title = `このチャット: ${ev.session.provider}${ev.session.model ? " " + ev.session.model : ""}`;
+      postView();
+    } else if (ev.type === "log") { addItem(ev.item); scrollDown(); if (ev.item.kind === "user") refreshSessions(); }
+    else if (ev.type === "delta") { onDelta(ev.text); scrollDown(); }
+    else if (ev.type === "tool_update") {
+      const el = log.querySelector(`details.tool[data-id="${CSS.escape(ev.id)}"]`);
+      if (el) { el.className = `tool ${ev.status}`; el.querySelector(".res").textContent = ev.summary || ""; }
+    } else if (ev.type === "status") { setRunning(ev.running); if (!ev.running) refreshSessions(); }
+    else if (ev.type === "layer") { layers.push(ev.layer); renderLayers(); if (ev.fit) fitTo(ev.layer); }
+    else if (ev.type === "remove") { layers = layers.filter((l) => l.id !== ev.id); renderLayers(); }
+    else if (ev.type === "clear") { layers = []; renderLayers(); }
+    else if (ev.type === "focus") { map.flyTo({ center: [ev.focus.lon, ev.focus.lat], zoom: ev.focus.zoom }); }
+  };
+}
+function onDelta(t) {
+  partialText += t;
+  if (!partialEl) { partialEl = document.createElement("div"); partialEl.className = "msg assistant"; log.appendChild(partialEl); }
+  partialEl.innerHTML = md(partialText);
+}
+
+async function refreshSessions() {
+  const list = await (await fetch("api/sessions")).json();
+  $("sessions").innerHTML = list.map((s) => `<option value="${s.id}">${s.running ? "⏳ " : ""}${esc(s.title)}${s.provider === "codex" ? " · Codex" : ""}</option>`).join("");
+  if (session) $("sessions").value = session;
+  return list;
+}
+async function newSession() {
+  const [provider, model] = $("agent").value.split(":");
+  store.set("mapchat.agent", $("agent").value);
+  const s = await (await fetch("api/sessions", { method: "POST", body: JSON.stringify({ provider, model: model || null }) })).json();
+  await refreshSessions(); connect(s.id);
+}
+$("new").onclick = newSession;
+$("sessions").onchange = () => connect($("sessions").value);
+$("del").onclick = async () => {
+  if (!session || !confirm("このチャットを削除しますか？")) return;
+  await fetch(`api/sessions/${session}`, { method: "DELETE" });
+  session = null;
+  const list = await refreshSessions();
+  list.length ? connect(list[0].id) : newSession();
+};
+$("stop").onclick = () => fetch(`api/sessions/${session}/stop`, { method: "POST" });
+
+function renderCtx() {
+  const chips = [];
+  if (pin) chips.push(`<span class="chip">📍 ピン ${pin.lat.toFixed(4)}, ${pin.lon.toFixed(4)}<button data-unpin title="外す">✕</button></span>`);
+  else chips.push(`<span>「ここ」= 地図の中心</span>`);
+  if (here) chips.push(`<span class="chip">現在地あり</span>`);
+  $("ctx").innerHTML = chips.join("");
+}
+function autosize() { const t = $("input"); t.style.height = "auto"; t.style.height = Math.min(t.scrollHeight, 160) + "px"; }
+$("input").addEventListener("input", autosize);
+$("input").addEventListener("keydown", (e) => {
+  if (e.key === "Enter" && !e.shiftKey && !e.isComposing) { e.preventDefault(); $("form").requestSubmit(); }
+});
+$("form").onsubmit = async (e) => {
+  e.preventDefault();
+  const text = $("input").value.trim();
+  if (!text || isRunning) return;
+  if (!session) await newSession();
+  $("send").disabled = true;
+  const r = await fetch(`api/sessions/${session}/messages`, { method: "POST", body: JSON.stringify({ text, context: viewContext() }) });
+  $("send").disabled = false;
+  if (r.ok) { $("input").value = ""; autosize(); scrollDown(true); }
+  else { const j = await r.json().catch(() => ({})); alert(`送れませんでした: ${j.error || r.status}`); }
+};
+
+(async () => {
+  const a = store.get("mapchat.agent"); if (a) $("agent").value = a;
+  renderCtx();
+  const list = await refreshSessions();
+  const want = location.hash.slice(1) || store.get("mapchat.session");
+  if (want && list.some((s) => s.id === want)) connect(want);
+  else if (list.length) connect(list[0].id);
+  else await newSession();
+})();
+</script>
+</body>
+</html>
