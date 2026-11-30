@@ -61,6 +61,40 @@
   #ctx .chip button { border: 0; background: none; padding: 0 0 0 4px; color: var(--muted); }
   form { display: flex; gap: 6px; padding: 6px 10px calc(10px + env(safe-area-inset-bottom)); }
   textarea { flex: 1; resize: none; padding: 8px 10px; max-height: 160px; min-height: 40px; }
+  #attach { padding: 5px 8px; }
+  #pending { display: flex; gap: 6px; padding: 0 10px; flex-wrap: wrap; }
+  #pending:empty { display: none; }
+  .pthumb { position: relative; }
+  .pthumb img { width: 56px; height: 56px; object-fit: cover; border-radius: 8px; display: block; }
+  .pthumb button { position: absolute; top: -6px; right: -6px; border-radius: 50%; padding: 0 5px; font-size: 11px; }
+  .pthumb span { position: absolute; bottom: 2px; left: 2px; font-size: 11px; }
+  .thumbs { display: flex; gap: 6px; flex-wrap: wrap; margin-bottom: 6px; }
+  .thumbs img { max-width: 140px; max-height: 140px; border-radius: 8px; display: block; }
+  .card { border: 1px solid var(--line); border-radius: 12px; margin: 0 0 10px; padding: 10px 12px; font-size: 13.5px; background: var(--panel); }
+  .card.gone { opacity: .6; }
+  .card-head { display: flex; flex-wrap: wrap; gap: 4px 10px; align-items: baseline; cursor: pointer; }
+  .card-head span { color: var(--muted); font-size: 12.5px; }
+  .card .tabs { display: flex; gap: 6px; overflow-x: auto; margin: 8px 0 2px; padding-bottom: 2px; }
+  .card .tabs button { font-size: 12px; padding: 3px 9px; border-radius: 999px; }
+  .card .tabs button.on { background: var(--accent); color: #fff; border-color: var(--accent); }
+  .timeline { margin-top: 8px; }
+  .station { display: flex; gap: 8px; align-items: baseline; cursor: pointer; padding: 2px 0; }
+  .station .t { width: 64px; flex: none; text-align: right; font-variant-numeric: tabular-nums; color: var(--muted); font-size: 12.5px; }
+  .station .pf { font-size: 11.5px; color: var(--muted); border: 1px solid var(--line); border-radius: 4px; padding: 0 4px; }
+  .seg { display: flex; gap: 8px; cursor: pointer; }
+  .seg .segline { width: 64px; flex: none; position: relative; }
+  .seg .segline::after { content: ""; position: absolute; right: 6px; top: 0; bottom: 0; width: 5px; border-radius: 3px; background: var(--lc); }
+  .seg.walk .segline::after { background: none; border-right: 3px dotted var(--lc); width: 0; right: 7px; }
+  .seg .segbody { padding: 4px 0 8px; min-width: 0; flex: 1; }
+  .seg .meta { color: var(--muted); font-size: 12.5px; }
+  .badge { color: #fff; border-radius: 4px; padding: 1px 6px; font-size: 12px; font-weight: 600; }
+  details.steps summary { cursor: pointer; color: var(--accent); font-size: 12.5px; }
+  details.steps ol { margin: 4px 0 0; padding-left: 20px; }
+  details.steps li { cursor: pointer; padding: 1px 0; }
+  details.steps li:hover { color: var(--accent); }
+  details.steps .stops { color: var(--muted); font-size: 12.5px; }
+  .card-foot { margin-top: 6px; font-size: 12.5px; } .card-foot a { color: var(--accent); }
+  .stop-dot.big { width: 16px; height: 16px; }
   .empty { color: var(--muted); font-size: 13.5px; padding: 8px 2px; }
   .empty li { margin: 4px 0; cursor: pointer; } .empty li:hover { color: var(--accent); }
   /* map overlays */
@@ -109,7 +143,10 @@
   </header>
   <div id="log"></div>
   <div id="ctx"></div>
+  <div id="pending"></div>
   <form id="form">
+    <button id="attach" type="button" title="写真を添付">📎</button>
+    <input id="file" type="file" accept="image/*" multiple hidden>
     <textarea id="input" rows="1" placeholder="地図で調べたいこと"></textarea>
     <button id="send" class="primary" type="submit">送信</button>
     <button id="stop" type="button" hidden>停止</button>
@@ -183,6 +220,11 @@ function setPin(p) {
 document.addEventListener("click", (e) => {
   const ask = e.target.closest("[data-ask]");
   if (ask) { $("input").value = ask.dataset.ask; $("input").focus(); autosize(); return; }
+  const to = e.target.closest("[data-route-to]");
+  if (to) {
+    const from = here ? "現在地" : pin ? "ピン" : "地図の中心";
+    $("input").value = `${from}から「${to.dataset.routeTo}」までの経路を出して`; $("input").focus(); autosize(); return;
+  }
   if (e.target.closest("[data-unpin]")) setPin(null);
 });
 
@@ -211,12 +253,34 @@ function circle(lat, lon, r) {
   for (let i = 0; i <= n; i++) { const a = (i / n) * 2 * Math.PI; pts.push([lon + dLon * Math.cos(a), lat + dLat * Math.sin(a)]); }
   return { type: "Feature", geometry: { type: "Polygon", coordinates: [pts] }, properties: {} };
 }
-function popupHtml(p, title) {
+const MODE_LABEL = { WALK: "徒歩", walking: "徒歩", driving: "車", cycling: "自転車", BUS: "バス", COACH: "バス", SUBWAY: "地下鉄", METRO: "地下鉄",
+  RAIL: "電車", REGIONAL_RAIL: "電車", REGIONAL_FAST_RAIL: "快速", SUBURBAN: "電車", HIGHSPEED_RAIL: "新幹線", LONG_DISTANCE: "特急", NIGHT_RAIL: "夜行",
+  TRAM: "路面電車", FERRY: "フェリー", AIRPLANE: "飛行機", FUNICULAR: "ケーブルカー", AERIAL_LIFT: "ロープウェイ", line: "直線", transit: "電車" };
+const isWalk = (m) => m === "WALK" || m === "walking";
+const isRoad = (m) => m === "walking" || m === "driving" || m === "cycling";
+const hhmm = (t) => { if (!t) return ""; const d = new Date(t); return isNaN(d) ? String(t) : d.toLocaleTimeString("ja-JP", { timeZone: "Asia/Tokyo", hour: "2-digit", minute: "2-digit" }); };
+const fmtM = (m) => (m == null || !m) ? "" : m >= 1000 ? (m / 1000).toFixed(1) + "km" : Math.round(m) + "m";
+// Route layers drawn before route cards existed carry only points + coords.
+function routeOptions(layer) {
+  const d = layer.data;
+  if (Array.isArray(d.options) && d.options.length) return d.options;
+  const pts = d.points || [];
+  return [{ legs: [{ mode: d.mode, from: pts[0] || {}, to: pts[pts.length - 1] || {}, stops: pts.slice(1, -1), coords: d.coords || [] }] }];
+}
+const selectedOf = (layer) => { const o = routeOptions(layer); return Math.min(Math.max(0, layer.data.selected || 0), o.length - 1); };
+function legColor(leg, layer) { return leg.color || (isWalk(leg.mode) ? ROUTE_COLORS.walking : ROUTE_COLORS[leg.mode] || ROUTE_COLORS[layer.data.mode] || ROUTE_COLORS.transit); }
+
+function popupHtml(p) {
   const link = p.url ? `<div><a href="${esc(p.url)}" target="_blank" rel="noopener">リンク</a></div>` : "";
   const apple = `https://maps.apple.com/?ll=${p.lat},${p.lon}&q=${encodeURIComponent(p.name || "")}`;
   return `<b>${p.n ? p.n + ". " : ""}${esc(p.name)}</b>${p.note ? `<div>${esc(p.note)}</div>` : ""}${link}` +
     `<div class="acts"><button data-ask="${esc(`「${p.name}」について詳しく教えて`)}">これについて聞く</button>` +
+    `<button data-route-to="${esc(p.name)}">ここへの経路</button>` +
     `<a href="${apple}" target="_blank" rel="noopener"><button type="button">Apple マップ</button></a></div>`;
+}
+function dotMarker(p, color, html, big) {
+  const el = document.createElement("div"); el.className = big ? "stop-dot big" : "stop-dot"; el.style.setProperty("--c", color);
+  return new maplibregl.Marker({ element: el }).setLngLat([p.lon, p.lat]).setPopup(new maplibregl.Popup({ offset: 10 }).setHTML(html)).addTo(map);
 }
 function drawMarkers(layer, idx) {
   (markers.get(layer.id) || []).forEach((m) => m.remove());
@@ -228,16 +292,38 @@ function drawMarkers(layer, idx) {
       list.push(new maplibregl.Marker({ element: el }).setLngLat([p.lon, p.lat]).setPopup(new maplibregl.Popup({ offset: 16 }).setHTML(popupHtml(p))).addTo(map));
     }
   } else if (layer.type === "route") {
-    const pts = layer.data.points, c = ROUTE_COLORS[layer.data.mode] || color;
-    pts.forEach((p, i) => {
-      if (!p.name && i !== 0 && i !== pts.length - 1) return;
-      const el = document.createElement("div"); el.className = "stop-dot"; el.style.setProperty("--c", c);
-      list.push(new maplibregl.Marker({ element: el }).setLngLat([p.lon, p.lat])
-        .setPopup(new maplibregl.Popup({ offset: 10 }).setHTML(`<b>${esc(p.name || (i === 0 ? "出発" : "到着"))}</b>${i === pts.length - 1 && layer.data.summary ? esc(layer.data.summary) : ""}`)).addTo(map));
+    const o = routeOptions(layer)[selectedOf(layer)], legs = o.legs || [];
+    const seen = [];
+    const near = (p) => seen.some((q) => Math.abs(q.lat - p.lat) < 3e-4 && Math.abs(q.lon - p.lon) < 3e-4);
+    legs.forEach((leg, i) => {
+      const p = leg.from;
+      if (!p || !Number.isFinite(p.lat) || near(p)) return;
+      seen.push(p);
+      const prev = legs[i - 1];
+      const when = [prev?.arrive ? `${hhmm(prev.arrive)}着` : "", leg.depart && !isWalk(leg.mode) ? `${hhmm(leg.depart)}発` : ""].filter(Boolean).join(" / ");
+      const name = p.name || (i === 0 ? "出発" : "");
+      list.push(dotMarker(p, legColor(leg, layer), `<b>${esc(name)}</b>${esc(when)}${leg.platform ? `<div>${esc(leg.platform)}番線</div>` : ""}`, i === 0));
     });
+    const last = legs[legs.length - 1];
+    if (last?.to && Number.isFinite(last.to.lat)) list.push(dotMarker(last.to, legColor(last, layer), `<b>${esc(last.to.name || "到着")}</b>${last.arrive ? esc(hhmm(last.arrive) + "着") : ""}`, true));
   }
   markers.set(layer.id, list);
   if (hidden.has(layer.id)) list.forEach((m) => m.getElement().style.display = "none");
+}
+function routeGeojson(layer) {
+  const opts = routeOptions(layer), sel = selectedOf(layer), feats = [];
+  opts.forEach((o, i) => {
+    if (i === sel) return;
+    const coords = (o.legs || []).flatMap((l) => l.coords || []);
+    if (coords.length > 1) feats.push({ type: "Feature", geometry: { type: "LineString", coordinates: coords }, properties: { kind: "alt" } });
+  });
+  for (const leg of opts[sel].legs || []) {
+    if ((leg.coords || []).length > 1)
+      feats.push({ type: "Feature", geometry: { type: "LineString", coordinates: leg.coords }, properties: { kind: isWalk(leg.mode) ? "walk" : "leg", color: legColor(leg, layer), dash: leg.mode === "line" ? 1 : 0 } });
+    for (const st of leg.stops || []) if (Number.isFinite(st.lat))
+      feats.push({ type: "Feature", geometry: { type: "Point", coordinates: [st.lon, st.lat] }, properties: { kind: "stop", color: legColor(leg, layer), name: st.name || "" } });
+  }
+  return { type: "FeatureCollection", features: feats };
 }
 function drawVectorLayers() {
   if (!styleReady) return; // style.load redraws everything
@@ -245,45 +331,58 @@ function drawVectorLayers() {
   for (const id of Object.keys(map.getStyle().sources)) if (id.startsWith("ov-")) map.removeSource(id);
   layers.forEach((layer, idx) => {
     const vis = hidden.has(layer.id) ? "none" : "visible";
+    const src = `ov-${layer.id}`;
     if (layer.type === "route") {
-      map.addSource(`ov-${layer.id}`, { type: "geojson", data: { type: "Feature", geometry: { type: "LineString", coordinates: layer.data.coords }, properties: {} } });
-      const c = ROUTE_COLORS[layer.data.mode] || layerColor(idx);
-      map.addLayer({ id: `ov-${layer.id}-casing`, type: "line", source: `ov-${layer.id}`, layout: { "line-join": "round", "line-cap": "round", visibility: vis }, paint: { "line-color": "#fff", "line-width": 8, "line-opacity": .9 } });
-      map.addLayer({ id: `ov-${layer.id}`, type: "line", source: `ov-${layer.id}`, layout: { "line-join": "round", "line-cap": "round", visibility: vis },
-        paint: { "line-color": c, "line-width": 5, ...(layer.data.mode === "transit" || layer.data.mode === "line" ? { "line-dasharray": [2, 1.2] } : {}) } });
+      map.addSource(src, { type: "geojson", data: routeGeojson(layer) });
+      const line = { "line-join": "round", "line-cap": "round", visibility: vis };
+      map.addLayer({ id: `${src}-alt`, type: "line", source: src, filter: ["==", ["get", "kind"], "alt"], layout: line, paint: { "line-color": "#8a8a8a", "line-width": 4, "line-opacity": .55 } });
+      map.addLayer({ id: `${src}-casing`, type: "line", source: src, filter: ["in", ["get", "kind"], ["literal", ["leg", "walk"]]], layout: line, paint: { "line-color": "#fff", "line-width": 8, "line-opacity": .9 } });
+      map.addLayer({ id: `${src}-walk`, type: "line", source: src, filter: ["==", ["get", "kind"], "walk"], layout: line, paint: { "line-color": ["get", "color"], "line-width": 4, "line-dasharray": [1, 1.6] } });
+      map.addLayer({ id: `${src}-leg`, type: "line", source: src, filter: ["all", ["==", ["get", "kind"], "leg"], ["==", ["get", "dash"], 0]], layout: line, paint: { "line-color": ["get", "color"], "line-width": 5.5 } });
+      map.addLayer({ id: `${src}-legdash`, type: "line", source: src, filter: ["all", ["==", ["get", "kind"], "leg"], ["==", ["get", "dash"], 1]], layout: line, paint: { "line-color": ["get", "color"], "line-width": 5, "line-dasharray": [2, 1.2] } });
+      map.addLayer({ id: `${src}-stop`, type: "circle", source: src, filter: ["==", ["get", "kind"], "stop"], layout: { visibility: vis }, paint: { "circle-radius": 3.5, "circle-color": "#fff", "circle-stroke-color": ["get", "color"], "circle-stroke-width": 2 } });
     } else if (layer.type === "area") {
       const d = layer.data, c = layerColor(idx);
-      map.addSource(`ov-${layer.id}`, { type: "geojson", data: circle(d.lat, d.lon, d.radius_m) });
-      map.addLayer({ id: `ov-${layer.id}-fill`, type: "fill", source: `ov-${layer.id}`, layout: { visibility: vis }, paint: { "fill-color": c, "fill-opacity": .12 } });
-      map.addLayer({ id: `ov-${layer.id}`, type: "line", source: `ov-${layer.id}`, layout: { visibility: vis }, paint: { "line-color": c, "line-width": 2 } });
+      map.addSource(src, { type: "geojson", data: circle(d.lat, d.lon, d.radius_m) });
+      map.addLayer({ id: `${src}-fill`, type: "fill", source: src, layout: { visibility: vis }, paint: { "fill-color": c, "fill-opacity": .12 } });
+      map.addLayer({ id: src, type: "line", source: src, layout: { visibility: vis }, paint: { "line-color": c, "line-width": 2 } });
     }
   });
 }
 function layerBounds(layer) {
   const b = new maplibregl.LngLatBounds();
   if (layer.type === "places") layer.data.places.forEach((p) => b.extend([p.lon, p.lat]));
-  else if (layer.type === "route") layer.data.coords.forEach((c) => b.extend(c));
+  else if (layer.type === "route") (routeOptions(layer)[selectedOf(layer)].legs || []).forEach((l) => (l.coords || []).forEach((c) => b.extend(c)));
   else if (layer.type === "area") { const f = circle(layer.data.lat, layer.data.lon, layer.data.radius_m); f.geometry.coordinates[0].forEach((c) => b.extend(c)); }
   return b;
 }
-function fitTo(layer) {
-  const b = Array.isArray(layer) ? layer.reduce((acc, l) => { const lb = layerBounds(l); if (!lb.isEmpty()) acc.extend(lb); return acc; }, new maplibregl.LngLatBounds()) : layerBounds(layer);
+function fitBounds(b) {
   if (b.isEmpty()) return;
   const pad = window.innerWidth < 820 ? 40 : 70;
   const ne = b.getNorthEast(), sw = b.getSouthWest();
   if (ne.lng === sw.lng && ne.lat === sw.lat) map.flyTo({ center: ne, zoom: Math.max(map.getZoom(), 16) });
   else map.fitBounds(b, { padding: { top: pad + 20, bottom: pad, left: pad, right: pad }, maxZoom: 17, duration: 800 });
 }
+function fitCoords(coords) { const b = new maplibregl.LngLatBounds(); (coords || []).forEach((c) => b.extend(c)); fitBounds(b); }
+function fitTo(layer) {
+  fitBounds(Array.isArray(layer) ? layer.reduce((acc, l) => { const lb = layerBounds(l); if (!lb.isEmpty()) acc.extend(lb); return acc; }, new maplibregl.LngLatBounds()) : layerBounds(layer));
+}
+function optSummary(o) {
+  return [o.depart ? `${hhmm(o.depart)}→${hhmm(o.arrive)}` : "", o.minutes != null ? `${o.minutes}分` : "", fmtM(o.m),
+    o.transfers != null && (o.legs || []).some((l) => !isWalk(l.mode) && !isRoad(l.mode)) ? (o.transfers ? `乗換${o.transfers}回` : "乗換なし") : ""].filter(Boolean).join(" · ");
+}
 function renderLayers() {
   layers.forEach((l, i) => drawMarkers(l, i));
   for (const [id, list] of markers) if (!layers.some((l) => l.id === id)) { list.forEach((m) => m.remove()); markers.delete(id); }
   drawVectorLayers();
   $("layers").innerHTML = layers.map((l, i) => {
-    const sw = l.type === "route" ? (ROUTE_COLORS[l.data.mode] || layerColor(i)) : layerColor(i);
+    const sw = l.type === "route" ? legColor(routeOptions(l)[selectedOf(l)].legs?.[0] || {}, l) : layerColor(i);
     const icon = { places: "📍", route: "〰", area: "◯" }[l.type];
+    const sub = l.type === "route" ? optSummary(routeOptions(l)[selectedOf(l)]) : "";
     return `<div class="row" data-id="${l.id}"><input type="checkbox" ${hidden.has(l.id) ? "" : "checked"} style="accent-color:${sw}">` +
-      `<span title="${esc(l.title)}">${icon} ${esc(l.title)}${l.data.summary ? ` <small>${esc(l.data.summary.split(" (")[0])}</small>` : ""}</span><button title="消す">✕</button></div>`;
+      `<span title="${esc(l.title)}">${icon} ${esc(l.title)}${sub ? ` <small>${esc(sub)}</small>` : ""}</span><button title="消す">✕</button></div>`;
   }).join("");
+  renderCards();
 }
 $("layers").addEventListener("click", (e) => {
   const row = e.target.closest(".row"); if (!row) return;
@@ -294,6 +393,88 @@ $("layers").addEventListener("click", (e) => {
     renderLayers(); return;
   }
   if (layer) fitTo(layer);
+});
+
+// ---- route cards (in the chat) ---------------------------------------------
+function appleDirectionsUrl(layer, o) {
+  const legs = o.legs || [], a = legs[0]?.from, b = legs[legs.length - 1]?.to;
+  if (!a || !b) return "";
+  const flg = { walking: "w", driving: "d" }[layer.data.mode] || (layer.data.mode === "transit" ? "r" : "");
+  if (!flg) return "";
+  return `https://maps.apple.com/?saddr=${a.lat},${a.lon}&daddr=${b.lat},${b.lon}&dirflg=${flg}`;
+}
+function stepsHtml(leg, li) {
+  if (!(leg.steps || []).length) return "";
+  return `<details class="steps"><summary>道順 ${leg.steps.length}</summary><ol>${leg.steps.map((st, si) =>
+    `<li data-step="${li}:${si}">${esc(st.text)}${st.m ? ` <small>${fmtM(st.m)}</small>` : ""}</li>`).join("")}</ol></details>`;
+}
+function cardHtml(layer) {
+  const opts = routeOptions(layer), sel = selectedOf(layer), o = opts[sel], legs = o.legs || [];
+  const tabs = opts.length > 1 ? `<div class="tabs">${opts.map((x, i) =>
+    `<button type="button" data-opt="${i}" class="${i === sel ? "on" : ""}">${esc([x.depart ? hhmm(x.depart) + "発" : "", x.minutes != null ? x.minutes + "分" : "", x.transfers ? "乗換" + x.transfers : "", x.label || ""].filter(Boolean).join(" "))}</button>`).join("")}</div>` : "";
+  let body = "";
+  if (legs.every((l) => isRoad(l.mode) || l.mode === "line")) {
+    body = legs.map((l, li) => `<div class="seg" data-leg="${li}" style="--lc:${legColor(l, layer)}"><div class="segline"></div><div class="segbody">` +
+      `<div><b>${esc(l.from?.name || (li === 0 ? "出発" : "経由"))} → ${esc(l.to?.name || "到着")}</b></div>` +
+      `<div class="meta">${esc([MODE_LABEL[l.mode] || l.mode, l.minutes != null ? l.minutes + "分" : "", fmtM(l.m), l.line || ""].filter(Boolean).join(" · "))}</div>${stepsHtml(l, li)}</div></div>`).join("");
+  } else {
+    legs.forEach((l, li) => {
+      const prev = legs[li - 1];
+      if (!(isWalk(l.mode) && prev && !isWalk(prev.mode))) {
+        const arr = prev?.arrive && hhmm(prev.arrive) !== hhmm(l.depart) ? `<small>${hhmm(prev.arrive)}着</small> ` : "";
+        body += `<div class="station" data-leg="${li}"><span class="t">${arr}${hhmm(l.depart)}</span><b>${esc(l.from?.name || (li === 0 ? "出発" : ""))}</b>${l.platform && !isWalk(l.mode) ? `<span class="pf">${esc(l.platform)}番線</span>` : ""}</div>`;
+      } else {
+        body += `<div class="station" data-leg="${li}"><span class="t">${hhmm(prev.arrive)}</span><b>${esc(l.from?.name || prev.to?.name || "")}</b></div>`;
+      }
+      const c = legColor(l, layer);
+      if (isWalk(l.mode)) {
+        body += `<div class="seg walk" data-leg="${li}" style="--lc:${c}"><div class="segline"></div><div class="segbody"><div class="meta">🚶 徒歩 ${esc([l.minutes != null ? l.minutes + "分" : "", fmtM(l.m)].filter(Boolean).join(" · "))}</div>${stepsHtml(l, li)}</div></div>`;
+      } else {
+        const stops = (l.stops || []).filter((x) => x.name);
+        body += `<div class="seg" data-leg="${li}" style="--lc:${c}"><div class="segline"></div><div class="segbody">` +
+          `<div><span class="badge" style="background:${c}">${esc(l.line || MODE_LABEL[l.mode] || l.mode)}</span> ${esc(l.headsign ? l.headsign + " 行き" : "")}</div>` +
+          `<div class="meta">${esc([MODE_LABEL[l.mode] || "", l.minutes != null ? l.minutes + "分" : ""].filter(Boolean).join(" · "))}</div>` +
+          (stops.length ? `<details class="steps"><summary>${stops.length}駅に停車</summary><div class="stops">${stops.map((x) => esc(x.name)).join(" · ")}</div></details>` : "") +
+          `</div></div>`;
+      }
+    });
+    const last = legs[legs.length - 1];
+    if (last) body += `<div class="station" data-leg="${legs.length - 1}"><span class="t">${hhmm(last.arrive)}</span><b>${esc(last.to?.name || "到着")}</b></div>`;
+  }
+  const apple = appleDirectionsUrl(layer, o);
+  return `<div class="card-head"><b>${esc(layer.title)}</b><span>${esc(optSummary(o))}</span></div>${tabs}<div class="timeline">${body}</div>` +
+    (apple ? `<div class="card-foot"><a href="${apple}" target="_blank" rel="noopener">Apple マップで開く</a></div>` : "");
+}
+function renderCards() {
+  log.querySelectorAll(".card[data-layer]").forEach((el) => {
+    const layer = layers.find((l) => l.id === el.dataset.layer);
+    const open = [...el.querySelectorAll("details[open]")].map((d) => d.closest("[data-leg]")?.dataset.leg);
+    el.innerHTML = layer ? cardHtml(layer) : `<div class="card-head"><span>（地図から消した経路）</span></div>`;
+    el.classList.toggle("gone", !layer);
+    el.querySelectorAll("details").forEach((d) => { if (open.includes(d.closest("[data-leg]")?.dataset.leg)) d.open = true; });
+  });
+}
+document.addEventListener("click", (e) => {
+  const card = e.target.closest(".card[data-layer]"); if (!card) return;
+  const layer = layers.find((l) => l.id === card.dataset.layer); if (!layer) return;
+  const opt = e.target.closest("[data-opt]");
+  if (opt) {
+    layer.data.selected = Number(opt.dataset.opt); renderLayers(); fitTo(layer);
+    fetch(`api/sessions/${session}/layers/${layer.id}`, { method: "POST", body: JSON.stringify({ selected: layer.data.selected }) });
+    return;
+  }
+  if (e.target.closest("summary") || e.target.closest("a")) return;
+  const legs = routeOptions(layer)[selectedOf(layer)].legs || [];
+  const step = e.target.closest("[data-step]");
+  if (step) { const [li, si] = step.dataset.step.split(":").map(Number); fitCoords(legs[li]?.steps?.[si]?.coords); return; }
+  const leg = e.target.closest("[data-leg]");
+  if (leg) {
+    const l = legs[Number(leg.dataset.leg)];
+    if (leg.classList.contains("station") && l?.from) map.flyTo({ center: [l.from.lon, l.from.lat], zoom: Math.max(map.getZoom(), 16) });
+    else if (l) fitCoords(l.coords);
+    return;
+  }
+  if (e.target.closest(".card-head")) fitTo(layer);
 });
 
 // ---- chat -----------------------------------------------------------------
@@ -318,7 +499,18 @@ const TOOL_LABEL = (name) => name.replace(/^mcp__/, "").replace(/__/, ".");
 function addItem(it) {
   log.querySelector(".empty")?.remove();
   let el;
-  if (it.kind === "user") { el = document.createElement("div"); el.className = "msg user"; el.textContent = it.text; }
+  if (it.kind === "user") {
+    el = document.createElement("div"); el.className = "msg user"; el.textContent = it.text;
+    if ((it.images || []).length) {
+      const strip = document.createElement("div"); strip.className = "thumbs";
+      strip.innerHTML = it.images.map((id) => `<a href="api/images/${encodeURIComponent(id)}" target="_blank" rel="noopener"><img src="api/images/${encodeURIComponent(id)}" alt="添付写真" loading="lazy"></a>`).join("");
+      el.prepend(strip);
+    }
+  } else if (it.kind === "card") {
+    el = document.createElement("div"); el.className = "card"; el.dataset.layer = it.layer;
+    const layer = layers.find((l) => l.id === it.layer);
+    el.innerHTML = layer ? cardHtml(layer) : `<div class="card-head"><span>（地図から消した経路）</span></div>`;
+  }
   else if (it.kind === "assistant") {
     if (partialEl) { partialEl.remove(); partialEl = null; partialText = ""; }
     el = document.createElement("div"); el.className = "msg assistant"; el.innerHTML = md(it.text);
@@ -346,9 +538,10 @@ function connect(id) {
     const ev = JSON.parse(m.data);
     if (ev.type === "snapshot") {
       log.innerHTML = ""; partialEl = null; partialText = "";
+      layers = ev.layers; hidden.clear();
       ev.log.forEach(addItem);
       if (ev.partial) onDelta(ev.partial);
-      layers = ev.layers; hidden.clear(); renderLayers();
+      renderLayers();
       if (layers.length) fitTo(layers);
       setRunning(ev.session.running);
       renderEmpty(); scrollDown(true);
@@ -362,6 +555,7 @@ function connect(id) {
       if (el) { el.className = `tool ${ev.status}`; el.querySelector(".res").textContent = ev.summary || ""; }
     } else if (ev.type === "status") { setRunning(ev.running); if (!ev.running) refreshSessions(); }
     else if (ev.type === "layer") { layers.push(ev.layer); renderLayers(); if (ev.fit) fitTo(ev.layer); }
+    else if (ev.type === "layer_update") { layers = layers.map((l) => l.id === ev.layer.id ? ev.layer : l); renderLayers(); }
     else if (ev.type === "remove") { layers = layers.filter((l) => l.id !== ev.id); renderLayers(); }
     else if (ev.type === "clear") { layers = []; renderLayers(); }
     else if (ev.type === "focus") { map.flyTo({ center: [ev.focus.lon, ev.focus.lat], zoom: ev.focus.zoom }); }
@@ -411,14 +605,81 @@ $("input").addEventListener("keydown", (e) => {
 $("form").onsubmit = async (e) => {
   e.preventDefault();
   const text = $("input").value.trim();
-  if (!text || isRunning) return;
+  if ((!text && !pending.length) || isRunning) return;
   if (!session) await newSession();
   $("send").disabled = true;
-  const r = await fetch(`api/sessions/${session}/messages`, { method: "POST", body: JSON.stringify({ text, context: viewContext() }) });
+  const context = { ...viewContext(), photos: pending.map((p) => p.gps) };
+  const images = pending.map(({ data, mime }) => ({ data, mime }));
+  const r = await fetch(`api/sessions/${session}/messages`, { method: "POST", body: JSON.stringify({ text, context, images }) });
   $("send").disabled = false;
-  if (r.ok) { $("input").value = ""; autosize(); scrollDown(true); }
+  if (r.ok) { $("input").value = ""; autosize(); scrollDown(true); pending = []; renderPending(); }
   else { const j = await r.json().catch(() => ({})); alert(`送れませんでした: ${j.error || r.status}`); }
 };
+
+// ---- photos ---------------------------------------------------------------
+let pending = []; // { data (base64 jpeg), mime, url, gps }
+// The photo's own location from its EXIF (JPEG APP1 → GPS IFD). Read before resizing, because
+// the canvas re-encode drops all metadata.
+function exifGps(buf) {
+  try {
+    const v = new DataView(buf);
+    if (v.getUint16(0) !== 0xFFD8) return null;
+    let o = 2;
+    while (o < v.byteLength - 10) {
+      const mk = v.getUint16(o), len = v.getUint16(o + 2);
+      if (mk === 0xFFE1 && v.getUint32(o + 4) === 0x45786966) return tiffGps(v, o + 10);
+      if ((mk & 0xFF00) !== 0xFF00 || mk === 0xFFDA) break;
+      o += 2 + len;
+    }
+  } catch {}
+  return null;
+}
+function tiffGps(v, t) {
+  const le = v.getUint16(t) === 0x4949;
+  const u16 = (p) => v.getUint16(t + p, le), u32 = (p) => v.getUint32(t + p, le);
+  const ifd = (p) => { const n = u16(p), out = {}; for (let i = 0; i < n; i++) { const e = p + 2 + i * 12; out[u16(e)] = e + 8; } return out; };
+  const g = ifd(u32(4))[0x8825]; if (g == null) return null;
+  const gps = ifd(u32(g));
+  if (gps[2] == null || gps[4] == null) return null;
+  const dms = (e) => { const p = u32(e); let x = 0; for (let i = 0; i < 3; i++) x += (u32(p + i * 8) / u32(p + i * 8 + 4)) / [1, 60, 3600][i]; return x; };
+  const ref = (e) => e == null ? "" : String.fromCharCode(v.getUint8(t + e));
+  let lat = dms(gps[2]), lon = dms(gps[4]);
+  if (ref(gps[1]) === "S") lat = -lat;
+  if (ref(gps[3]) === "W") lon = -lon;
+  return Number.isFinite(lat) && Number.isFinite(lon) && (lat || lon) ? { lat, lon } : null;
+}
+async function addFile(f) {
+  if (!f.type.startsWith("image/")) return;
+  if (pending.length >= 4) { alert("写真は4枚までです"); return; }
+  const gps = exifGps(await f.arrayBuffer());
+  let src;
+  try { src = await createImageBitmap(f); }
+  catch {
+    src = await new Promise((res, rej) => { const im = new Image(); im.onload = () => res(im); im.onerror = rej; im.src = URL.createObjectURL(f); }).catch(() => null);
+  }
+  if (!src) { alert("この画像は読めませんでした"); return; }
+  const k = Math.min(1, 1600 / Math.max(src.width, src.height));
+  const c = document.createElement("canvas"); c.width = Math.round(src.width * k); c.height = Math.round(src.height * k);
+  c.getContext("2d").drawImage(src, 0, 0, c.width, c.height);
+  const url = c.toDataURL("image/jpeg", 0.85);
+  pending.push({ data: url.split(",")[1], mime: "image/jpeg", url, gps });
+  renderPending();
+}
+function renderPending() {
+  $("pending").innerHTML = pending.map((p, i) => `<div class="pthumb"><img src="${p.url}" alt=""><button type="button" data-unattach="${i}" title="外す">✕</button>${p.gps ? `<span title="撮影地点あり">📍</span>` : ""}</div>`).join("");
+}
+$("attach").onclick = () => $("file").click();
+$("file").onchange = async () => { for (const f of [...$("file").files]) await addFile(f); $("file").value = ""; };
+$("pending").addEventListener("click", (e) => { const b = e.target.closest("[data-unattach]"); if (b) { pending.splice(Number(b.dataset.unattach), 1); renderPending(); } });
+document.addEventListener("paste", (e) => {
+  const files = [...(e.clipboardData?.files || [])].filter((f) => f.type.startsWith("image/"));
+  if (files.length) { e.preventDefault(); files.reduce((p, f) => p.then(() => addFile(f)), Promise.resolve()); }
+});
+$("chat").addEventListener("dragover", (e) => e.preventDefault());
+$("chat").addEventListener("drop", (e) => {
+  const files = [...(e.dataTransfer?.files || [])].filter((f) => f.type.startsWith("image/"));
+  if (files.length) { e.preventDefault(); files.reduce((p, f) => p.then(() => addFile(f)), Promise.resolve()); }
+});
 
 (async () => {
   const a = store.get("mapchat.agent"); if (a) $("agent").value = a;
