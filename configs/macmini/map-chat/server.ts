@@ -1147,7 +1147,10 @@ async function revgeo(url: URL): Promise<Response> {
     const ph = d.photon ?? {};
     const address = d.nearest_address?.address ?? [ph.city, ph.street].filter(Boolean).join("");
     const short = String(address).replace(/^(東京都|北海道|(京都|大阪)府|.{2,3}県)/, "");
-    const name = ph.name && ph.name !== ph.street ? ph.name : short || [ph.city, ph.street].filter(Boolean).join(" ");
+    // Only landmarks name a pin by themselves; anything else (a shop, a toilet) reads better as the area.
+    const landmark = /(駅|公園|庭園|神社|神宮|寺|院|城|タワー|ツリー|美術館|博物館|図書館|大学|学校|病院|ホテル|ホール|ドーム|スタジアム|空港|港|橋|広場|市場|動物園|水族館|劇場|センター)$/;
+    const area = [ph.city, ph.street].filter(Boolean).join("") || short;
+    const name = ph.name && landmark.test(ph.name) ? ph.name : area;
     return json({ name: name || null, address: address || null });
   } catch (e) {
     return json({ name: null, error: String((e as Error).message) }, 502);
