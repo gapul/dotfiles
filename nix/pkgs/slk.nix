@@ -5,15 +5,15 @@
 }:
 
 let
-  version = "0.54.0";
+  version = "0.55.0";
   sources = {
     aarch64-darwin = {
       arch = "arm64";
-      hash = "sha256-j3BOQQZomfEvnIV4LhvNqP6JyHFq1MIdbRDsodAXsfE=";
+      hash = "sha256-FTTEY4Bb5q0TmbqC3I2ZH+7tsVUtSnlzAsxsVhCFPe4=";
     };
     x86_64-darwin = {
       arch = "x86_64";
-      hash = "sha256-HkWVYWD2qfWcV5XZajQu96U0vYPFIqbdBlcnovADIto=";
+      hash = "sha256-KhpMIItUWpjf+T9oBiyJbxdwBwV7vtpkekzyVs1piGk=";
     };
   };
   source = sources.${stdenvNoCC.hostPlatform.system};
