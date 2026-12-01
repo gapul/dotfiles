@@ -296,6 +296,37 @@
   .suggest { display: flex; flex-wrap: wrap; gap: 6px; margin: -4px 0 14px; }
   .suggest button { padding: 7px 12px; border-radius: 999px; background: var(--card); box-shadow: 0 0 0 1px var(--line); font-size: 13px; color: var(--accent); font-weight: 600; text-align: left; }
   .card .tabs button .tag { font-style: normal; font-size: 10.5px; font-weight: 700; color: var(--accent); }
+  #sv { position: fixed; z-index: 8; right: 62px; bottom: 16px; width: min(560px, calc(100vw - 520px)); min-width: 360px; background: var(--panel); color: var(--fg); border-radius: 16px; box-shadow: var(--shadow); overflow: hidden; display: flex; flex-direction: column; }
+  #sv[hidden] { display: none !important; }
+  .sv-head { display: flex; align-items: center; gap: 6px; padding: 6px 6px 6px 8px; }
+  .sv-tabs { display: flex; gap: 4px; flex: 1; overflow-x: auto; }
+  .sv-tabs button { padding: 6px 11px; border-radius: 999px; font-size: 12.5px; font-weight: 600; color: var(--muted); white-space: nowrap; }
+  .sv-tabs button.on { background: var(--field); color: var(--fg); }
+  .sv-tabs small { color: var(--muted); font-weight: 500; }
+  .sv-close { width: 30px; height: 30px; border-radius: 50%; display: grid; place-items: center; color: var(--muted); }
+  .sv-close .i { width: 16px; height: 16px; }
+  .sv-body { position: relative; height: 300px; background: #111; }
+  #sv-look, #sv-pic { position: absolute; inset: 0; }
+  #sv-pic img { width: 100%; height: 100%; object-fit: contain; display: block; cursor: zoom-in; }
+  .sv-msg { position: absolute; inset: 0; display: grid; place-items: center; color: #ddd; font-size: 13.5px; pointer-events: none; }
+  .sv-msg[hidden] { display: none; }
+  .sv-strip { display: flex; gap: 6px; overflow-x: auto; padding: 6px 8px 0; }
+  .sv-strip:empty { display: none; }
+  .sv-strip button, .sv-cstrip button { flex: none; width: 112px; text-align: left; border-radius: 8px; padding: 0; color: var(--fg); }
+  .sv-strip img, .sv-cstrip img { width: 112px; height: 70px; object-fit: cover; border-radius: 8px; display: block; background: var(--field); }
+  .sv-strip button.on img { box-shadow: 0 0 0 2px var(--accent); }
+  .sv-strip small, .sv-cstrip small { display: block; font-size: 10.5px; color: var(--muted); margin-top: 2px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .sv-foot { display: flex; justify-content: space-between; gap: 8px; padding: 6px 10px 8px; font-size: 11.5px; color: var(--muted); }
+  .sv-foot:empty { display: none; }
+  .sv-foot a { color: var(--accent); white-space: nowrap; }
+  .sv-cstrip { display: flex; gap: 6px; overflow-x: auto; margin: 8px 0 4px; }
+  .sv-here { width: 30px; height: 30px; border-radius: 50%; background: #d93025; color: #fff; display: grid; place-items: center; box-shadow: 0 2px 6px rgba(0,0,0,.35); border: 2px solid #fff; }
+  .sv-here .i { width: 16px; height: 16px; }
+  @media (max-width: 760px), (orientation: portrait) and (max-width: 900px) {
+    #sv { left: 8px; right: 8px; width: auto; min-width: 0; top: calc(8px + env(safe-area-inset-top)); bottom: auto; }
+    .sv-body { height: 38vh; }
+  }
+  body.navigating #sv { display: none !important; }
   #mic { position: relative; }
   #mic.rec, .ask-mic.rec, #nav-mic.rec { color: #fff !important; background: #d93025 !important; box-shadow: 0 0 0 calc(var(--lvl, 0) * 10px) rgba(217,48,37,.25); transition: box-shadow .08s; }
   #mic.busy, .ask-mic.busy, #nav-mic.busy { animation: pulse 1s infinite; color: var(--accent); }
@@ -642,6 +673,12 @@
 <button id="open-chat" class="desk-only" type="button"><svg class="i" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M21 15a2 2 0 0 1-2 2H7l-4 4V5a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2z"/></svg><span data-i18n="chat"></span></button>
 <button id="panel-tab" class="desk-only" type="button" data-i18n-title="panelToggle"></button>
 <div id="detail" hidden><button type="button" id="detail-close"></button><div id="detail-body"></div></div>
+<div id="sv" hidden>
+  <div class="sv-head"><div class="sv-tabs"></div><button type="button" class="sv-close"></button></div>
+  <div class="sv-body"><div id="sv-look"></div><div id="sv-pic"></div><div class="sv-msg"></div></div>
+  <div class="sv-strip"></div>
+  <div class="sv-foot"></div>
+</div>
 <div id="lightbox" hidden><figure><img alt=""><figcaption></figcaption></figure><button type="button" class="lb-close"></button></div>
 <section id="chat" data-sheet="half">
   <div id="grab" data-i18n-title="grab"><i></i></div>
@@ -712,6 +749,7 @@ const ICON_PATHS = {
   circle: '<circle cx="12" cy="12" r="9"/>',
   walk: '<circle cx="13" cy="4" r="2"/><path d="m9 20 3-6 3 3v4"/><path d="m6 12 2-4 4-1 3 3 3 1"/><path d="m12 14-1.5-4"/>',
   nav: '<path d="m3 11 19-9-9 19-2-8-8-2z"/>',
+  eye: '<path d="M2 12s3.6-7 10-7 10 7 10 7-3.6 7-10 7S2 12 2 12z"/><circle cx="12" cy="12" r="3"/>',
   mic: '<rect x="9" y="3" width="6" height="11" rx="3"/><path d="M5 11a7 7 0 0 0 14 0M12 18v3"/>',
   vol: '<path d="M11 5 6 9H3v6h3l5 4z"/><path d="M15.5 8.5a5 5 0 0 1 0 7M18.5 5.5a9 9 0 0 1 0 13"/>',
   volx: '<path d="M11 5 6 9H3v6h3l5 4z"/><path d="m16 9 5 6M21 9l-5 6"/>',
@@ -773,7 +811,7 @@ const STR = {
     tip1: "地図を長押し(PC は右クリック)でピン A, B, C… を立てる", tip2: "「ここ」は最後に立てたピン、なければ地図の中心",
     tip3: "写真を添付すると、写っている場所も読み取ります", tip4: "右上のボタンで背景地図・3D・描いたものの一覧",
     more: " ほか", failed: "(失敗 {n})", listSep: "、", photoAlt: "添付写真", running: " ・実行中", confirmDelete: "このチャットを削除しますか？",
-    sendFailed: "送れませんでした: {e}", photoMax: "写真は4枚までです", photoBad: "この画像は読めませんでした", photoGps: "撮影地点あり", walkDist: "{d}歩く", nthStop: "{n}駅目で降りる", fromPlace: "出発", toPlace: "到着", moveDist: "移動距離 {d}", yen: "{n}円", mapBtn: "地図", mic: "音声入力", micDenied: "マイクを使えません。ブラウザの設定で許可してください", micNothing: "声が聞き取れませんでした", micBusy: "文字起こし中…", micFail: "文字起こしできませんでした: {e}", ttsOn: "回答を読み上げる: オン", ttsOff: "回答を読み上げる: オフ", navStart: "ナビ開始", navTo: "ナビ", navEnd: "終了", navArrive: "目的地に到着しました", navBegin: "ナビを開始します。{t}", navIn: "{d}先、{t}", navSoon: "まもなく、{t}", navReroute: "ルートを再検索しました", navRerouting: "ルートを再検索しています", navNoGeo: "現在地が取れないのでナビを始められません", navDest: "目的地", navArrAt: "{t} 到着", navRem: "残り {m} · {d}", navWait: "現在地を待っています…", askTitle: "確認", askSend: "回答する", askBack: "通常の入力に戻す", askOther: "その他(自由に入力)", askHere: "現在地", askPin: "ピン{l}", askAnswered: "回答済み", askReopen: "回答する", dayN: "{n}日目", tabChat: "チャット", tabPlan: "旅程", nav: "ナビ", nextStop: "次", nowAt: "滞在中", selClear: "選択を外す", pcTitle: "プランの変更案", pcApply: "反映", pcDismiss: "やめる", pcApplied: "反映しました", pcDismissed: "見送りました", pcMove: "移動 {d}", pcEnd: "終わり {a} → {b}", pcReorder: "回る順番を変更", pcNone: "地点の変更なし", calAdd: "カレンダーに追加", calAddBtn: "追加", calAdded: "{c}に追加しました", calAddedShort: "追加済み", calUndo: "取り消す", calUndone: "カレンダーから取り消しました", calFail: "追加できませんでした: {e}", calWhich: "カレンダー", calEvents: "予定の候補", evTitle: "タイトル", evDate: "日付", evStart: "開始", evEnd: "終了", evAllDay: "終日", evLoc: "場所", evNotes: "メモ", cancel: "キャンセル", calNone: "カレンダーに接続できません", dHist: "移動履歴", rToday: "今日", rYest: "昨日", rWeek: "7日間", agoMin: "{n}分前", agoHour: "{n}時間前", dwHere: "現在地(位置記録)", stayAt: "滞在 {n}分", save: "保存", savedOk: "保存済み", share: "共有", copied: "リンクをコピーしました", openNow: "営業中", closedNow: "営業時間外", stayN: "{n}分滞在", savedPlaces: "保存した場所", noSaved: "まだ保存した場所はありません", dSaved: "保存済み", fastest: "最速", fewest: "乗換少", cheapest: "最安", plan: "プラン", unsave: "保存を外す", prevTrain: "前の電車", nextTrain: "次の電車", depTime: "出発時刻", retimeFail: "その時刻の電車が見つかりませんでした", searching: "検索中…", bikeRide: "自転車", passLabel: "定期", m1: "1か月", m3: "3か月", m6: "6か月", cash: "現金", ic: "IC", exitTo: "出口", bestCar: "乗り換えやすい号車", carStairs: "階段", carEsc: "エスカレーター", carElev: "エレベーター", carN: "{n}号車", crowd: "混雑予測", crowdL: ["座れる", "立つ人が少し", "やや混雑", "混雑"], source: "出典", close: "閉じる", imgFailed: "画像を読み込めませんでした",
+    sendFailed: "送れませんでした: {e}", photoMax: "写真は4枚までです", photoBad: "この画像は読めませんでした", photoGps: "撮影地点あり", walkDist: "{d}歩く", nthStop: "{n}駅目で降りる", fromPlace: "出発", toPlace: "到着", moveDist: "移動距離 {d}", yen: "{n}円", mapBtn: "地図", svTitle: "周辺を見る", svMode: "周辺を見る(地図をタップ)", svPhotos: "周辺の写真", svNone: "この近くに写真はありません", svNoLook: "この場所には Look Around がありません", svLoading: "読み込み中…", svOpen: "{s}で開く", svNoMly: "Mapillary は未設定", svAway: "{m}m", mic: "音声入力", micDenied: "マイクを使えません。ブラウザの設定で許可してください", micNothing: "声が聞き取れませんでした", micBusy: "文字起こし中…", micFail: "文字起こしできませんでした: {e}", ttsOn: "回答を読み上げる: オン", ttsOff: "回答を読み上げる: オフ", navStart: "ナビ開始", navTo: "ナビ", navEnd: "終了", navArrive: "目的地に到着しました", navBegin: "ナビを開始します。{t}", navIn: "{d}先、{t}", navSoon: "まもなく、{t}", navReroute: "ルートを再検索しました", navRerouting: "ルートを再検索しています", navNoGeo: "現在地が取れないのでナビを始められません", navDest: "目的地", navArrAt: "{t} 到着", navRem: "残り {m} · {d}", navWait: "現在地を待っています…", askTitle: "確認", askSend: "回答する", askBack: "通常の入力に戻す", askOther: "その他(自由に入力)", askHere: "現在地", askPin: "ピン{l}", askAnswered: "回答済み", askReopen: "回答する", dayN: "{n}日目", tabChat: "チャット", tabPlan: "旅程", nav: "ナビ", nextStop: "次", nowAt: "滞在中", selClear: "選択を外す", pcTitle: "プランの変更案", pcApply: "反映", pcDismiss: "やめる", pcApplied: "反映しました", pcDismissed: "見送りました", pcMove: "移動 {d}", pcEnd: "終わり {a} → {b}", pcReorder: "回る順番を変更", pcNone: "地点の変更なし", calAdd: "カレンダーに追加", calAddBtn: "追加", calAdded: "{c}に追加しました", calAddedShort: "追加済み", calUndo: "取り消す", calUndone: "カレンダーから取り消しました", calFail: "追加できませんでした: {e}", calWhich: "カレンダー", calEvents: "予定の候補", evTitle: "タイトル", evDate: "日付", evStart: "開始", evEnd: "終了", evAllDay: "終日", evLoc: "場所", evNotes: "メモ", cancel: "キャンセル", calNone: "カレンダーに接続できません", dHist: "移動履歴", rToday: "今日", rYest: "昨日", rWeek: "7日間", agoMin: "{n}分前", agoHour: "{n}時間前", dwHere: "現在地(位置記録)", stayAt: "滞在 {n}分", save: "保存", savedOk: "保存済み", share: "共有", copied: "リンクをコピーしました", openNow: "営業中", closedNow: "営業時間外", stayN: "{n}分滞在", savedPlaces: "保存した場所", noSaved: "まだ保存した場所はありません", dSaved: "保存済み", fastest: "最速", fewest: "乗換少", cheapest: "最安", plan: "プラン", unsave: "保存を外す", prevTrain: "前の電車", nextTrain: "次の電車", depTime: "出発時刻", retimeFail: "その時刻の電車が見つかりませんでした", searching: "検索中…", bikeRide: "自転車", passLabel: "定期", m1: "1か月", m3: "3か月", m6: "6か月", cash: "現金", ic: "IC", exitTo: "出口", bestCar: "乗り換えやすい号車", carStairs: "階段", carEsc: "エスカレーター", carElev: "エレベーター", carN: "{n}号車", crowd: "混雑予測", crowdL: ["座れる", "立つ人が少し", "やや混雑", "混雑"], source: "出典", close: "閉じる", imgFailed: "画像を読み込めませんでした",
   },
   en: {
     layersEmpty: "Nothing drawn yet", drawn: "On the map", basemap: "Base map", chat: "Chat", chats: "Chats",
@@ -793,7 +831,7 @@ const STR = {
     tip1: "Long-press the map (right-click on a computer) to drop pins A, B, C…", tip2: "\"Here\" means the last pin, or the map centre",
     tip3: "Attach a photo and the agent reads the place from it", tip4: "The buttons at the top right switch the base map, 3D and the list of drawn items",
     more: " and more", failed: " ({n} failed)", listSep: ", ", photoAlt: "Attached photo", running: " · running", confirmDelete: "Delete this chat?",
-    sendFailed: "Could not send: {e}", photoMax: "Up to 4 photos", photoBad: "Could not read this image", photoGps: "Has a location", walkDist: "Walk {d}", nthStop: "Get off at stop {n}", fromPlace: "From", toPlace: "To", moveDist: "Distance {d}", yen: "¥{n}", mapBtn: "Map", mic: "Voice input", micDenied: "The microphone is blocked. Allow it in the browser settings", micNothing: "Didn't catch that", micBusy: "Transcribing…", micFail: "Could not transcribe: {e}", ttsOn: "Read answers aloud: on", ttsOff: "Read answers aloud: off", navStart: "Start", navTo: "Go", navEnd: "End", navArrive: "You have arrived", navBegin: "Starting navigation. {t}", navIn: "In {d}, {t}", navSoon: "Now, {t}", navReroute: "Rerouted", navRerouting: "Rerouting", navNoGeo: "Navigation needs your location", navDest: "Destination", navArrAt: "Arrive {t}", navRem: "{m} · {d} left", navWait: "Waiting for your location…", askTitle: "Question", askSend: "Answer", askBack: "Type freely instead", askOther: "Other (type your own)", askHere: "Current location", askPin: "Pin {l}", askAnswered: "Answered", askReopen: "Answer", dayN: "Day {n}", tabChat: "Chat", tabPlan: "Itinerary", nav: "Go", nextStop: "Next", nowAt: "Now", selClear: "Clear selection", pcTitle: "Suggested change", pcApply: "Apply", pcDismiss: "Dismiss", pcApplied: "Applied", pcDismissed: "Dismissed", pcMove: "Travel {d}", pcEnd: "Ends {a} → {b}", pcReorder: "New order of stops", pcNone: "No stops changed", calAdd: "Add to calendar", calAddBtn: "Add", calAdded: "Added to {c}", calAddedShort: "Added", calUndo: "Undo", calUndone: "Removed from the calendar", calFail: "Could not add: {e}", calWhich: "Calendar", calEvents: "Suggested events", evTitle: "Title", evDate: "Date", evStart: "Start", evEnd: "End", evAllDay: "All day", evLoc: "Location", evNotes: "Notes", cancel: "Cancel", calNone: "Cannot reach the calendar", dHist: "History", rToday: "Today", rYest: "Yesterday", rWeek: "7 days", agoMin: "{n} min ago", agoHour: "{n} h ago", dwHere: "Location (tracker)", stayAt: "stayed {n} min", save: "Save", savedOk: "Saved", share: "Share", copied: "Link copied", openNow: "Open now", closedNow: "Closed", stayN: "stay {n} min", savedPlaces: "Saved places", noSaved: "No saved places yet", dSaved: "Saved", fastest: "Fastest", fewest: "Fewest transfers", cheapest: "Cheapest", plan: "Plan", unsave: "Remove from saved", prevTrain: "Earlier train", nextTrain: "Later train", depTime: "Departure", retimeFail: "No train found for that time", searching: "Searching…", bikeRide: "Bike", passLabel: "Commuter pass", m1: "1 mo", m3: "3 mo", m6: "6 mo", cash: "cash", ic: "IC", exitTo: "Exit", bestCar: "Best car", carStairs: "stairs", carEsc: "escalator", carElev: "elevator", carN: "car {n}", crowd: "Crowding", crowdL: ["seats free", "some standing", "busy", "crowded"], source: "Source", close: "Close", imgFailed: "Could not load the image",
+    sendFailed: "Could not send: {e}", photoMax: "Up to 4 photos", photoBad: "Could not read this image", photoGps: "Has a location", walkDist: "Walk {d}", nthStop: "Get off at stop {n}", fromPlace: "From", toPlace: "To", moveDist: "Distance {d}", yen: "¥{n}", mapBtn: "Map", svTitle: "Look around", svMode: "Street view (tap the map)", svPhotos: "Street photos", svNone: "No photos near here", svNoLook: "No Look Around here", svLoading: "Loading…", svOpen: "Open in {s}", svNoMly: "Mapillary not set up", svAway: "{m} m", mic: "Voice input", micDenied: "The microphone is blocked. Allow it in the browser settings", micNothing: "Didn't catch that", micBusy: "Transcribing…", micFail: "Could not transcribe: {e}", ttsOn: "Read answers aloud: on", ttsOff: "Read answers aloud: off", navStart: "Start", navTo: "Go", navEnd: "End", navArrive: "You have arrived", navBegin: "Starting navigation. {t}", navIn: "In {d}, {t}", navSoon: "Now, {t}", navReroute: "Rerouted", navRerouting: "Rerouting", navNoGeo: "Navigation needs your location", navDest: "Destination", navArrAt: "Arrive {t}", navRem: "{m} · {d} left", navWait: "Waiting for your location…", askTitle: "Question", askSend: "Answer", askBack: "Type freely instead", askOther: "Other (type your own)", askHere: "Current location", askPin: "Pin {l}", askAnswered: "Answered", askReopen: "Answer", dayN: "Day {n}", tabChat: "Chat", tabPlan: "Itinerary", nav: "Go", nextStop: "Next", nowAt: "Now", selClear: "Clear selection", pcTitle: "Suggested change", pcApply: "Apply", pcDismiss: "Dismiss", pcApplied: "Applied", pcDismissed: "Dismissed", pcMove: "Travel {d}", pcEnd: "Ends {a} → {b}", pcReorder: "New order of stops", pcNone: "No stops changed", calAdd: "Add to calendar", calAddBtn: "Add", calAdded: "Added to {c}", calAddedShort: "Added", calUndo: "Undo", calUndone: "Removed from the calendar", calFail: "Could not add: {e}", calWhich: "Calendar", calEvents: "Suggested events", evTitle: "Title", evDate: "Date", evStart: "Start", evEnd: "End", evAllDay: "All day", evLoc: "Location", evNotes: "Notes", cancel: "Cancel", calNone: "Cannot reach the calendar", dHist: "History", rToday: "Today", rYest: "Yesterday", rWeek: "7 days", agoMin: "{n} min ago", agoHour: "{n} h ago", dwHere: "Location (tracker)", stayAt: "stayed {n} min", save: "Save", savedOk: "Saved", share: "Share", copied: "Link copied", openNow: "Open now", closedNow: "Closed", stayN: "stay {n} min", savedPlaces: "Saved places", noSaved: "No saved places yet", dSaved: "Saved", fastest: "Fastest", fewest: "Fewest transfers", cheapest: "Cheapest", plan: "Plan", unsave: "Remove from saved", prevTrain: "Earlier train", nextTrain: "Later train", depTime: "Departure", retimeFail: "No train found for that time", searching: "Searching…", bikeRide: "Bike", passLabel: "Commuter pass", m1: "1 mo", m3: "3 mo", m6: "6 mo", cash: "cash", ic: "IC", exitTo: "Exit", bestCar: "Best car", carStairs: "stairs", carEsc: "escalator", carElev: "elevator", carN: "car {n}", crowd: "Crowding", crowdL: ["seats free", "some standing", "busy", "crowded"], source: "Source", close: "Close", imgFailed: "Could not load the image",
   },
 };
 const t = (k, v = {}) => String(STR[LANG][k] ?? STR.ja[k] ?? k).replace(/\{(\w+)\}/g, (_, x) => v[x] ?? "");
@@ -864,9 +902,11 @@ class ToolControl {
     box.innerHTML = `<button type="button" id="tbm" title="${t("basemap")}">${icon("layers")}</button>` +
       `<button type="button" id="tlayers" title="${t("drawn")}">${icon("list")}<span class="badge-n" id="nlayers"></span></button>` +
       `<button type="button" id="t3d" title="${t("t3d")}">${icon("cube")}</button>` +
-      `<button type="button" id="tpin" title="${t("tpin")}">${icon("pin")}</button>`;
+      `<button type="button" id="tpin" title="${t("tpin")}">${icon("pin")}</button>` +
+      `<button type="button" id="tsv" title="${t("svMode")}">${icon("eye")}</button>`;
     box.querySelector("#t3d").onclick = () => setEarth3d(!earth3d);
     box.querySelector("#tpin").onclick = () => setPinMode(!pinMode);
+    box.querySelector("#tsv").onclick = () => setStreetMode(!streetMode);
     box.querySelector("#tbm").onclick = () => togglePop("basemap-pop");
     box.querySelector("#tlayers").onclick = () => togglePop("layers-pop");
     return box;
@@ -1179,6 +1219,7 @@ function renderPins() {
 map.on("mousedown", () => togglePop(null));
 map.on("touchstart", () => togglePop(null));
 map.on("click", (e) => {
+  if (streetMode && !e.originalEvent.target.closest(".maplibregl-marker")) { openStreet(e.lngLat.lat, e.lngLat.lng); return; }
   if (!pinMode || e.originalEvent.target.closest(".maplibregl-marker")) return;
   addPin(e.lngLat.lat, e.lngLat.lng);
 });
@@ -1269,6 +1310,7 @@ function popupHtml(p) {
   return `${photo}<b>${p.n ? p.n + ". " : ""}${esc(p.name)}</b>${p.note ? `<div>${esc(p.note)}</div>` : ""}${link}` +
     `<div class="acts"><button data-ask="${esc(t("askAbout", { n: p.name }))}">${t("askBtn")}</button>` +
     `<button data-route-to="${esc(p.name)}">${t("routeHere")}</button>` +
+    `<button data-street="${p.lat},${p.lon}" data-name="${esc(p.name)}">${t("svTitle")}</button>` +
     `<a href="${apple}" target="_blank" rel="noopener"><button type="button">${t("appleMaps")}</button></a></div>`;
 }
 // Wide screens open a map popup; an upright phone opens the detail card at the bottom instead,
@@ -1642,7 +1684,7 @@ function placeMeta(p) {
   return bits.join("");
 }
 function placeActs(layerId, p) {
-  return `<div class="pc-acts"><button type="button" data-nav-to="${p.lat},${p.lon}" data-name="${esc(p.name)}">${icon("nav")}${esc(t("navTo"))}</button><button type="button" data-route-to="${esc(p.name)}">${icon("route")}${esc(t("routeHere"))}</button>` +
+  return `<div class="pc-acts"><button type="button" data-nav-to="${p.lat},${p.lon}" data-name="${esc(p.name)}">${icon("nav")}${esc(t("navTo"))}</button><button type="button" data-street="${p.lat},${p.lon}" data-name="${esc(p.name)}">${icon("eye")}${esc(t("svTitle"))}</button><button type="button" data-route-to="${esc(p.name)}">${icon("route")}${esc(t("routeHere"))}</button>` +
     `<button type="button" class="${isSaved(p) ? "on" : ""}" data-save="${layerId}:${p.n}">${icon("star", 2.2)}${esc(isSaved(p) ? t("savedOk") : t("save"))}</button>` +
     `<button type="button" data-share="${layerId}:${p.n}">${icon("share")}${esc(t("share"))}</button></div>`;
 }
@@ -2123,6 +2165,11 @@ function addItem(it) {
     const layer = layers.find((l) => l.id === it.layer);
     el.innerHTML = layer ? anyCardHtml(layer) : `<div class="card-head"><span>${t("removedRoute")}</span></div>`;
     if (layer?.type === "places") el.classList.add(layer.data.itinerary ? "plan" : "places");
+  } else if (it.kind === "street") {
+    el = document.createElement("div"); el.className = "card sv-card";
+    el.innerHTML = `<div class="card-head"><div class="card-title">${esc(t("svPhotos"))}${it.name ? "　" + esc(it.name) : ""}</div></div>` +
+      (it.items.length ? `<div class="sv-cstrip">${it.items.slice(0, 6).map((p, i) => `<button type="button" data-street="${it.lat},${it.lon}" data-name="${esc(it.name || "")}" data-pic="${esc(p.src + ":" + p.id)}"><img src="${esc(proxied(p.thumb))}" alt="" loading="lazy"><small>${esc([p.src === "mapillary" ? "Mapillary" : "Panoramax", (p.at || "").slice(0, 7), t("svAway", { m: p.m })].filter(Boolean).join(" · "))}</small></button>`).join("")}</div>` : `<div class="card-sub">${esc(t("svNone"))}</div>`) +
+      `<div class="card-foot"><button type="button" class="cal-btn" data-street="${it.lat},${it.lon}" data-name="${esc(it.name || "")}">${icon("eye")}${esc(t("svTitle"))}</button></div>`;
   } else if (it.kind === "ask") {
     el = document.createElement("div"); el.className = "ask-card"; el.dataset.ask = it.id;
     lastAsk = { it, answered: false };
@@ -2656,6 +2703,167 @@ function navSim(mps = 12) {
   }, 500);
 }
 window.navSim = navSim;
+
+// ---- street level: Apple Look Around, Panoramax and Mapillary photos ---------------------------
+let streetMode = false, sv = null, svLook = null, svPano = null, svMarker = null;
+function setStreetMode(on) {
+  streetMode = on;
+  if (on && pinMode) setPinMode(false);
+  $("tsv").classList.toggle("on", on);
+  map.getCanvas().style.cursor = on ? "crosshair" : "";
+  drawStreetCoverage();
+  if (on) toast(t("svMode"));
+}
+// Where Panoramax has photos (its vector tiles, fetched through this server).
+function drawStreetCoverage() {
+  if (!styleReady) return;
+  for (const id of ["sv-cov-seq", "sv-cov-pic"]) if (map.getLayer(id)) map.removeLayer(id);
+  if (!streetMode) return;
+  if (!map.getSource("sv-cov")) map.addSource("sv-cov", { type: "vector", tiles: [new URL("api/pmx-tiles/{z}/{x}/{y}", location.href).href.replace("%7Bz%7D", "{z}").replace("%7Bx%7D", "{x}").replace("%7By%7D", "{y}")], minzoom: 0, maxzoom: 15 });
+  map.addLayer({ id: "sv-cov-seq", type: "line", source: "sv-cov", "source-layer": "sequences", paint: { "line-color": "#1a73e8", "line-width": ["interpolate", ["linear"], ["zoom"], 6, 1, 16, 4], "line-opacity": .6 } });
+  map.addLayer({ id: "sv-cov-pic", type: "circle", source: "sv-cov", "source-layer": "pictures", minzoom: 15, paint: { "circle-radius": 3, "circle-color": "#1a73e8", "circle-stroke-color": "#fff", "circle-stroke-width": 1 } });
+}
+map.on("style.load", () => { if (streetMode) setTimeout(drawStreetCoverage, 300); if (sv) setTimeout(drawStreetPoints, 300); });
+async function openStreet(lat, lon, name, pick) {
+  closeStreetViews();
+  sv = { lat, lon, name, items: null, tab: "look", sel: null, pick, look: "loading" };
+  document.body.classList.add("sv-open");
+  $("sv").hidden = false;
+  if (isPhone() && sheet !== "peek") setSheet("peek");
+  if (!svMarker) { const el = document.createElement("div"); el.className = "sv-here"; el.innerHTML = icon("eye", 2.4); svMarker = new maplibregl.Marker({ element: el }); }
+  svMarker.setLngLat([lon, lat]).addTo(map);
+  map.easeTo({ center: [lon, lat], zoom: Math.max(map.getZoom(), 17), duration: 600 });
+  renderStreet();
+  showLookAround();
+  try {
+    const j = await (await fetch(`api/street?lat=${lat}&lon=${lon}`)).json();
+    if (!sv || sv.lat !== lat) return;
+    sv.items = j.items || []; sv.mapillary = !!j.mapillary;
+    if (pick) { const p = sv.items.find((x) => `${x.src}:${x.id}` === pick); if (p) { sv.tab = p.src; sv.sel = p; } }
+  } catch { if (sv) sv.items = []; }
+  renderStreet(); drawStreetPoints();
+  if (sv?.sel) showPic(sv.sel);
+}
+function closeStreetViews() {
+  try { svLook?.destroy?.(); } catch {}
+  svLook = null;
+  try { svPano?.destroy?.(); } catch {}
+  svPano = null;
+  $("sv-look").innerHTML = ""; $("sv-pic").innerHTML = "";
+}
+function closeStreet() {
+  closeStreetViews(); sv = null;
+  $("sv").hidden = true; document.body.classList.remove("sv-open");
+  svMarker?.remove();
+  for (const id of ["sv-pts-dir", "sv-pts"]) if (map.getLayer(id)) map.removeLayer(id);
+  if (map.getSource("sv-pts")) map.removeSource("sv-pts");
+}
+function renderStreet() {
+  if (!sv) return;
+  const items = sv.items || [], cnt = (src) => items.filter((p) => p.src === src).length;
+  const tabs = [["look", "Look Around", sv.look === "error" ? "×" : ""], ["panoramax", "Panoramax", sv.items ? String(cnt("panoramax")) : "…"], ["mapillary", "Mapillary", sv.mapillary === false ? "–" : sv.items ? String(cnt("mapillary")) : "…"]];
+  $("sv").querySelector(".sv-tabs").innerHTML = tabs.map(([k, l, n]) => `<button type="button" data-svtab="${k}" class="${sv.tab === k ? "on" : ""}">${esc(l)}${n ? ` <small>${esc(n)}</small>` : ""}</button>`).join("");
+  $("sv").querySelector(".sv-close").innerHTML = icon("x", 2.4);
+  const isLook = sv.tab === "look", list = items.filter((p) => p.src === sv.tab);
+  $("sv-look").style.display = isLook ? "" : "none";
+  $("sv-pic").style.display = isLook ? "none" : "";
+  const msg = isLook ? (sv.look === "error" ? t("svNoLook") : sv.look === "loading" ? t("svLoading") : "")
+    : !sv.items ? t("svLoading") : sv.tab === "mapillary" && sv.mapillary === false ? t("svNoMly") : !list.length ? t("svNone") : "";
+  const m = $("sv").querySelector(".sv-msg"); m.textContent = msg; m.hidden = !msg;
+  $("sv").querySelector(".sv-strip").innerHTML = isLook ? "" : list.map((p) => `<button type="button" data-svpic="${esc(p.src + ":" + p.id)}" class="${sv.sel && sv.sel.id === p.id ? "on" : ""}"><img src="${esc(proxied(p.thumb))}" alt="" loading="lazy"><small>${esc([(p.at || "").slice(0, 10), t("svAway", { m: p.m }), p.pano ? "360°" : ""].filter(Boolean).join(" · "))}</small></button>`).join("");
+  const p = !isLook && sv.sel?.src === sv.tab ? sv.sel : null, srcName = { panoramax: "Panoramax", mapillary: "Mapillary" }[sv.tab];
+  $("sv").querySelector(".sv-foot").innerHTML = isLook ? `<span>© Apple${sv.name ? "　" + esc(sv.name) : ""}</span>`
+    : p ? `<span>${esc([p.author ? "© " + p.author : "", p.license, srcName].filter(Boolean).join(" · "))}</span><a href="${esc(p.page)}" target="_blank" rel="noopener">${esc(t("svOpen", { s: srcName }))} ↗</a>` : "";
+}
+function drawStreetPoints() {
+  if (!sv || !styleReady) return;
+  const fc = { type: "FeatureCollection", features: (sv.items || []).filter((p) => sv.tab === "look" || p.src === sv.tab).map((p) => ({ type: "Feature", geometry: { type: "Point", coordinates: [p.lon, p.lat] }, properties: { k: `${p.src}:${p.id}`, sel: sv.sel && sv.sel.id === p.id ? 1 : 0, h: p.heading ?? 0 } })) };
+  if (map.getSource("sv-pts")) map.getSource("sv-pts").setData(fc);
+  else {
+    map.addSource("sv-pts", { type: "geojson", data: fc });
+    map.addLayer({ id: "sv-pts", type: "circle", source: "sv-pts", paint: { "circle-radius": ["case", ["==", ["get", "sel"], 1], 8, 5], "circle-color": ["case", ["==", ["get", "sel"], 1], "#d93025", "#1a73e8"], "circle-stroke-color": "#fff", "circle-stroke-width": 2 } });
+  }
+}
+map.on("click", "sv-pts", (e) => { const k = e.features?.[0]?.properties?.k; const p = sv?.items?.find((x) => `${x.src}:${x.id}` === k); if (p) { sv.tab = p.src; showPic(p); } });
+// MapKit JS, loaded the first time Look Around is opened (the token is bound to this page's origin).
+let mapkitReady = null;
+function loadMapKit() {
+  return mapkitReady ??= (async () => {
+    const { token, error } = await (await fetch("api/mapkit-token")).json();
+    if (!token) throw new Error(error || "no token");
+    await new Promise((res, rej) => {
+      window.initMapKit = () => { delete window.initMapKit; res(); };
+      const sc = document.createElement("script");
+      sc.src = "https://cdn.apple-mapkit.com/mk/6/mapkit.core.js"; sc.crossOrigin = "anonymous"; sc.async = true;
+      sc.dataset.callback = "initMapKit"; sc.dataset.libraries = "look-around"; sc.dataset.token = token;
+      sc.dataset.language = LANG === "en" ? "en" : "ja";
+      sc.onerror = () => rej(new Error("MapKit JS did not load"));
+      document.head.appendChild(sc);
+    });
+  })().catch((e) => { mapkitReady = null; throw e; });
+}
+async function showLookAround() {
+  const at = sv;
+  try {
+    await loadMapKit();
+    if (sv !== at) return;
+    svLook = new mapkit.LookAround($("sv-look"), new mapkit.Coordinate(at.lat, at.lon), { isNavigationEnabled: true, isZoomEnabled: true, isScrollEnabled: true, showsRoadLabels: true, showsPointsOfInterest: true });
+    for (let i = 0; i < 40 && sv === at; i++) {
+      const st = svLook?.readyState;
+      if (st === "complete") { at.look = "ok"; break; }
+      if (st === "error") { at.look = "error"; break; }
+      await new Promise((r) => setTimeout(r, 300));
+    }
+    if (at.look === "loading") at.look = "ok";
+  } catch { at.look = "error"; }
+  if (sv !== at) return;
+  // No Look Around here: go straight to the photos when there are any.
+  if (at.look === "error" && at.tab === "look" && at.items?.length) { const p = at.items[0]; at.tab = p.src; renderStreet(); return showPic(p); }
+  renderStreet();
+}
+let pannellumReady = null;
+function loadPannellum() {
+  return pannellumReady ??= new Promise((res, rej) => {
+    const css = document.createElement("link"); css.rel = "stylesheet"; css.href = "https://cdn.jsdelivr.net/npm/pannellum@2.5.6/build/pannellum.css"; document.head.appendChild(css);
+    const sc = document.createElement("script"); sc.src = "https://cdn.jsdelivr.net/npm/pannellum@2.5.6/build/pannellum.js"; sc.onload = res; sc.onerror = () => { pannellumReady = null; rej(); };
+    document.head.appendChild(sc);
+  });
+}
+async function showPic(p) {
+  if (!sv) return;
+  sv.sel = p; renderStreet(); drawStreetPoints();
+  try { svPano?.destroy?.(); } catch {}
+  svPano = null;
+  const box = $("sv-pic");
+  if (p.pano) {
+    box.innerHTML = "";
+    try {
+      await loadPannellum();
+      if (sv?.sel !== p) return;
+      svPano = pannellum.viewer(box, { type: "equirectangular", panorama: proxied(p.full), autoLoad: true, showControls: false, compass: false, hfov: 100, yaw: 0 });
+    } catch { box.innerHTML = `<img src="${esc(proxied(p.full))}" alt="">`; }
+  } else box.innerHTML = `<img src="${esc(proxied(p.full))}" alt="" data-lightbox="${esc(proxied(p.full))}">`;
+}
+$("sv").addEventListener("click", (e) => {
+  if (e.target.closest(".sv-close")) return closeStreet();
+  const tb = e.target.closest("[data-svtab]");
+  if (tb && sv) {
+    sv.tab = tb.dataset.svtab;
+    if (sv.tab !== "look") { const list = (sv.items || []).filter((p) => p.src === sv.tab); renderStreet(); drawStreetPoints(); if (list.length && sv.sel?.src !== sv.tab) showPic(list[0]); }
+    else { renderStreet(); drawStreetPoints(); }
+    return;
+  }
+  const pb = e.target.closest("[data-svpic]");
+  if (pb && sv) { const p = sv.items.find((x) => `${x.src}:${x.id}` === pb.dataset.svpic); if (p) showPic(p); }
+});
+document.addEventListener("click", (e) => {
+  const b = e.target.closest("[data-street]"); if (!b) return;
+  e.stopPropagation();
+  const [lat, lon] = b.dataset.street.split(",").map(Number);
+  closeDetail?.(); document.querySelectorAll(".maplibregl-popup").forEach((x) => x.remove());
+  openStreet(lat, lon, b.dataset.name || "", b.dataset.pic);
+}, true);
+document.addEventListener("keydown", (e) => { if (e.key === "Escape" && sv) closeStreet(); });
 
 // ---- lightbox ---------------------------------------------------------------
 function openLightbox(src, caption, source) {

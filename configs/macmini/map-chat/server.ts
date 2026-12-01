@@ -53,6 +53,9 @@ const DAV_CRED_DIR = process.env.MAP_CHAT_DAV_CREDS ?? join(homedir(), ".config/
 // from the store (MAP_CHAT_ASR) so it does not depend on the state of ~/.dotfiles.
 const ASR_SCRIPT = process.env.MAP_CHAT_ASR ?? join(homedir(), ".local/share/ai-stack/asr.py");
 const ASR_PY = process.env.MAP_CHAT_ASR_PY ?? join(homedir(), ".local/share/venvs/asr-venv/bin/python");
+// Street-level photos: Panoramax (open, no key) and Mapillary (Meta; client token in this file, optional).
+// Both are fetched here and shown through /api/img, so the browser never talks to either.
+const MAPILLARY_TOKEN_FILE = process.env.MAP_CHAT_MAPILLARY_TOKEN ?? join(homedir(), ".config/mapillary/token");
 const PROXY_MAX_BYTES = 8 * 1024 * 1024;
 const TRANSITOUS = "https://api.transitous.org/api/v5/plan";
 const MAX_IMAGES = 4;
@@ -71,6 +74,7 @@ type LogItem =
   | { kind: "card"; layer: string; at: number }
   // Pictures in the chat: remote ones by URL (shown through /api/img), tool output saved under images/.
   | { kind: "suggest"; items: string[]; at: number } // follow-up questions offered as chips
+  | { kind: "street"; lat: number; lon: number; name?: string; items: Json[]; at: number } // street photos the agent looked at
   // Calendar events the agent proposed. Nothing is written until the user adds one on the page.
   | { kind: "events"; id: string; items: CalEvent[]; at: number }
   // A question for the user: the page turns its input box into choices / fields until it is answered.
@@ -1132,6 +1136,15 @@ const UI_TOOLS = [
     },
   },
   {
+    name: "look_street",
+    description:
+      "See a place at street level: the nearest street photos around a point (Panoramax, and Mapillary when configured), " +
+      "returned to you as images with source, date, distance and heading, and shown to the user with a button to open " +
+      "the street viewer (Apple Look Around and the photos). Use it to answer what a place looks like on the ground: the " +
+      "entrance, steps, the storefront, whether the pavement is wide, where to wait. Photos can be years old; say the date.",
+    inputSchema: { type: "object", properties: { lat: num, lon: num, name: { type: "string" }, radius_m: { type: "number", description: "search radius, default 60" } }, required: ["lat", "lon"] },
+  },
+  {
     name: "suggest_followups",
     description:
       "Offer 2-4 short follow-up questions the user is likely to ask next, shown as tappable chips under " +
@@ -1232,6 +1245,7 @@ function httpUrl(v: Json): string | undefined {
 // Pictures a tool returned (maps' map_image, ...): saved like a user photo and shown in the chat.
 function toolImages(s: Session, name: string, content: Json): void {
   if (!Array.isArray(content)) return;
+  if (/look_street$/.test(name)) return; // its street card already shows these photos
   const items: { id: string; caption?: string }[] = [];
   for (const c of content) {
     if (c?.type !== "image") continue;
@@ -1578,7 +1592,84 @@ function planDiff(a: Json, b: Json): Json {
   };
 }
 
-async function uiTool(s: Session, name: string, a: Json): Promise<string> {
+// ---- street-level imagery ----------------------------------------------------------------------
+type StreetPic = { src: "panoramax" | "mapillary"; id: string; lat: number; lon: number; m: number; at?: string; heading?: number; pano: boolean; thumb: string; full: string; page: string; license?: string; author?: string };
+function mapillaryToken(): string | undefined {
+  try { return readFileSync(MAPILLARY_TOKEN_FILE, "utf8").trim() || undefined; } catch { return undefined; }
+}
+async function streetPics(lat: number, lon: number, radius = 80): Promise<{ items: StreetPic[]; mapillary: boolean }> {
+  const dLat = radius / 111320, dLon = radius / (111320 * Math.cos((lat * Math.PI) / 180));
+  const bbox = [lon - dLon, lat - dLat, lon + dLon, lat + dLat];
+  const dist = (a: number, b: number) => Math.round(Math.hypot((b - lon) * Math.cos((lat * Math.PI) / 180), a - lat) * 111320);
+  const ua = { headers: { "User-Agent": "map-chat (personal)" }, signal: AbortSignal.timeout(12000) };
+  const pmx = (async (): Promise<StreetPic[]> => {
+    try {
+      const r = await fetch(`https://api.panoramax.xyz/api/search?bbox=${bbox.map((x) => x.toFixed(6)).join(",")}&limit=40`, ua);
+      if (!r.ok) return [];
+      const j = (await r.json()) as Json;
+      return (j.features ?? []).map((f: Json) => {
+        const [x, y] = f.geometry?.coordinates ?? [];
+        const p = f.properties ?? {};
+        return {
+          src: "panoramax", id: String(f.id), lat: y, lon: x, m: dist(y, x), at: p.datetime, heading: Number.isFinite(p["view:azimuth"]) ? p["view:azimuth"] : undefined,
+          pano: Number(p["pers:interior_orientation"]?.field_of_view) >= 360, thumb: f.assets?.sd?.href ?? f.assets?.thumb?.href, full: f.assets?.hd?.href ?? f.assets?.sd?.href,
+          page: `https://api.panoramax.xyz/#focus=pic&pic=${f.id}`, license: p.license, author: p["geovisio:producer"],
+        } as StreetPic;
+      }).filter((x: StreetPic) => Number.isFinite(x.lat) && x.thumb);
+    } catch {
+      return [];
+    }
+  })();
+  const token = mapillaryToken();
+  const mly = (async (): Promise<StreetPic[]> => {
+    if (!token) return [];
+    try {
+      const q = new URLSearchParams({ access_token: token, fields: "id,computed_geometry,geometry,captured_at,compass_angle,computed_compass_angle,is_pano,thumb_1024_url,thumb_2048_url,creator", bbox: bbox.map((x) => x.toFixed(6)).join(","), limit: "40" });
+      const r = await fetch(`https://graph.mapillary.com/images?${q}`, ua);
+      if (!r.ok) return [];
+      const j = (await r.json()) as Json;
+      return (j.data ?? []).map((d: Json) => {
+        const [x, y] = (d.computed_geometry ?? d.geometry)?.coordinates ?? [];
+        const h = d.computed_compass_angle ?? d.compass_angle;
+        return {
+          src: "mapillary", id: String(d.id), lat: y, lon: x, m: dist(y, x), at: d.captured_at ? new Date(d.captured_at).toISOString() : undefined, heading: Number.isFinite(h) ? h : undefined,
+          pano: !!d.is_pano, thumb: d.thumb_1024_url, full: d.thumb_2048_url ?? d.thumb_1024_url, page: `https://www.mapillary.com/app/?pKey=${d.id}`, license: "CC-BY-SA-4.0", author: d.creator?.username,
+        } as StreetPic;
+      }).filter((x: StreetPic) => Number.isFinite(x.lat) && x.thumb);
+    } catch {
+      return [];
+    }
+  })();
+  const all = [...(await pmx), ...(await mly)].filter((x) => x.m <= radius * 1.5);
+  // Nearest first, but keep both sources and do not let one long sequence fill the list.
+  all.sort((a, b) => a.m - b.m);
+  const out: StreetPic[] = [], seen = new Set<string>();
+  for (const p of all) {
+    const cell = `${p.src}:${Math.round(p.lat * 4000)}:${Math.round(p.lon * 4000)}`;
+    if (seen.has(cell) && out.length >= 6) continue;
+    seen.add(cell);
+    out.push(p);
+    if (out.length >= 16) break;
+  }
+  return { items: out, mapillary: !!token };
+}
+// A MapKit JS token for the page's Look Around view (the same Apple key as directions).
+async function mapkitToken(req: Request): Promise<Response> {
+  if (!APPLE_TEAM_ID || !APPLE_KEY_ID || !existsSync(APPLE_KEY_PATH)) return json({ error: "Apple key not configured" }, 503);
+  const pem = readFileSync(APPLE_KEY_PATH, "utf8");
+  const der = Buffer.from(pem.replace(/-----[^-]+-----/g, "").replace(/\s+/g, ""), "base64");
+  const key = await crypto.subtle.importKey("pkcs8", der, { name: "ECDSA", namedCurve: "P-256" }, false, ["sign"]);
+  const now = Math.floor(Date.now() / 1000);
+  const host = req.headers.get("x-forwarded-host") ?? req.headers.get("host") ?? "";
+  const proto = req.headers.get("x-forwarded-proto") ?? (/^(127\.|localhost)/.test(host) ? "http" : "https");
+  const head = b64url(JSON.stringify({ alg: "ES256", kid: APPLE_KEY_ID, typ: "JWT" }));
+  // Bound to the page's own origin, valid for a day (the page asks again when it reloads).
+  const body = b64url(JSON.stringify({ iss: APPLE_TEAM_ID, iat: now, exp: now + 86400, ...(host ? { origin: `${proto}://${host}` } : {}) }));
+  const sig = await crypto.subtle.sign({ name: "ECDSA", hash: "SHA-256" }, key, enc.encode(`${head}.${body}`));
+  return json({ token: `${head}.${body}.${b64url(sig)}` });
+}
+
+async function uiTool(s: Session, name: string, a: Json): Promise<string | { text: string; images: { data: string; mime: string }[] }> {
   const fit = a.fit !== false;
   if (name === "show_places") {
     const places = (Array.isArray(a.places) ? a.places : []).filter(okPoint).map((p: Json, i: number) => ({
@@ -1704,6 +1795,27 @@ async function uiTool(s: Session, name: string, a: Json): Promise<string> {
     push(s, { kind: "ask", id: randomUUID().slice(0, 8), question, options: options.length ? options : undefined, multi: !!a.multi && options.length > 1, fields: fields.length ? fields : undefined, other: a.other !== false, at: Date.now() });
     return "the question is on the page; end your turn now, the answer arrives as the next message";
   }
+  if (name === "look_street") {
+    if (!okPoint(a)) throw new Error("lat and lon are required");
+    const lat = Number(a.lat), lon = Number(a.lon);
+    const { items } = await streetPics(lat, lon, Math.min(200, Math.max(20, Number(a.radius_m) || 60)));
+    push(s, { kind: "street", lat, lon, name: a.name ? String(a.name).slice(0, 80) : undefined, items: items.slice(0, 8), at: Date.now() } as Json);
+    if (!items.length) return "no street photos within the radius on Panoramax" + (mapillaryToken() ? " or Mapillary" : "") + "; the user can still open Apple Look Around from the card";
+    // The two nearest photos as images (the 1024px versions), plus what each one is.
+    const pick = items.filter((p) => !p.pano).slice(0, 2).concat(items.filter((p) => p.pano).slice(0, 1)).slice(0, 2);
+    const images: { data: string; mime: string }[] = [];
+    for (const p of pick) {
+      try {
+        const r = await fetch(p.thumb, { headers: { "User-Agent": "map-chat (personal)" }, signal: AbortSignal.timeout(12000) });
+        const ct = r.headers.get("content-type") ?? "image/jpeg";
+        if (r.ok && /^image\//.test(ct)) images.push({ data: Buffer.from(await r.arrayBuffer()).toString("base64"), mime: ct.split(";")[0] });
+      } catch {
+        // describe it without the picture
+      }
+    }
+    const desc = pick.map((p, i) => `#${i + 1} ${p.src} ${p.m}m away, ${p.at?.slice(0, 10) ?? "date unknown"}, facing ${p.heading != null ? Math.round(p.heading) + "°" : "?"}${p.pano ? ", 360° panorama" : ""}, ${p.license ?? ""}${p.author ? " by " + p.author : ""}`).join("\n");
+    return { text: `${items.length} street photos nearby (shown to the user with the street viewer). Attached:\n${desc}`, images };
+  }
   if (name === "suggest_followups") {
     const items = (Array.isArray(a.questions) ? a.questions : []).map((q: Json) => String(q).trim().slice(0, 40)).filter(Boolean).slice(0, 4);
     if (!items.length) throw new Error("questions is empty");
@@ -1762,6 +1874,7 @@ async function uiMcp(sessionId: string, msg: Json): Promise<Json> {
     try {
       const text = await uiTool(s, String(params?.name), params?.arguments ?? {});
       save(s);
+      if (typeof text === "object" && text) return { jsonrpc: "2.0", id, result: { content: [{ type: "text", text: text.text }, ...text.images.map((im) => ({ type: "image", data: im.data, mimeType: im.mime }))] } };
       return { jsonrpc: "2.0", id, result: { content: [{ type: "text", text }] } };
     } catch (e) {
       return { jsonrpc: "2.0", id, result: { content: [{ type: "text", text: String((e as Error).message) }], isError: true } };
@@ -1790,6 +1903,7 @@ const SYSTEM_PROMPT = `あなたは「地図付きチャット」の裏側で動
 - 予定に関わる頼み(「土曜の午後空いてる?」「15時の授業の前に」)では get_calendar_events で本人のカレンダーを見て、空き時間に合わせて提案します。日時の決まった予定(プラン、予約、乗る電車)は propose_events で候補として出します。書き込みは本人が「追加」を押したときだけなので、「追加しました」とは言わず「追加ボタンから入れられます」と伝えます。日付が分かるプランは show_itinerary に date を付けます。
 - 答えを大きく左右するのに分からないこと(出発地、日付、人数、予算、二つの案のどちらか)は、文章で尋ねずに ask_user で聞きます。ありそうな答えが分かるなら options を、入力してほしいなら fields(場所は type: place)を付けます。呼んだら、ひとこと添える程度でそのターンを終えます。答えを推測して先へ進めたり、一度に何問も聞いたりはしません。聞かなくても妥当に決められることは、決めてから「〜としました」と書きます。
 - 文脈に「ナビ中」があるときは運転中(または移動中)で、返答は読み上げられます。2〜3文の短い話し言葉にし、表・箇条書き・URL は使いません。立ち寄り先は進行方向の先、経路から外れすぎない所を選び、地図に出します。ask_user は使わず、決めて伝えます。「音声入力」のときは、聞き間違いがありうることを踏まえて読みます。
+- 現地の様子(入口、段差、店構え、歩道の広さ、待ち合わせ場所)が答えに関わるときは look_street で街路写真を見てから答えます。写真の撮影日を添え、古い写真なら今と違うかもしれないと書きます。
 - 返答の最後に suggest_followups で、次に聞きそうな短い質問を2〜3個出します。
 - 絵文字は使いません(本文・見出し・箇条書きのどこにも)。
 - このマシンのファイルやシェルには触れません。調べ物と地図の操作だけをします。`;
@@ -1814,6 +1928,7 @@ const SYSTEM_PROMPT_EN = `You are the agent behind a "map chat". The user has a 
 - For anything about the user's time ("am I free Saturday afternoon", "before my 3pm class"), read their calendar with get_calendar_events and fit suggestions into the free time. Offer dated things (a plan, a booking, the train to catch) with propose_events. Only the user's tap on Add writes to the calendar, so never say you added it; say they can add it from the card. Give show_itinerary a date when the plan is for a known day.
 - When something that changes the answer is unknown (where they start, the date, how many people, budget, which of two plans), ask with ask_user instead of asking in prose: add options when the likely answers are known, fields when they need to type (type place for a location). Then end the turn with at most one short sentence; do not guess and carry on, and ask one thing at a time. What you can reasonably decide yourself, decide and say so.
 - When the context says "ナビ中" (navigating), the user is driving or on the move and the answer is read aloud: two or three short spoken sentences, no tables, lists or URLs; pick stops ahead in the direction of travel, near the route, and put them on the map; do not use ask_user, decide. With "音声入力" (voice input), allow for misheard words.
+- When what a place looks like on the ground matters (entrance, steps, storefront, pavement, where to meet), look at it with look_street first, give the photo date, and note it may have changed if old.
 - End most answers with suggest_followups: 2-3 short questions the user is likely to ask next.
 - Never use emoji anywhere in your answers.
 - Do not touch this machine's files or shell. Only research and drive the map.`;
@@ -2790,6 +2905,22 @@ Bun.serve({
     if (parts[0] === "api" && parts[1] === "calendar") return calendarApi(req, parts.slice(2));
     if (url.pathname === "/api/transcribe" && req.method === "POST") return transcribeApi(req, url);
     if (url.pathname === "/api/directions" && req.method === "POST") return directionsApi(req);
+    if (url.pathname === "/api/mapkit-token" && req.method === "GET") return mapkitToken(req);
+    // Panoramax coverage tiles, passed through so the browser only talks to this server.
+    const tile = url.pathname.match(/^\/api\/pmx-tiles\/(\d{1,2})\/(\d{1,6})\/(\d{1,6})$/);
+    if (tile && req.method === "GET") {
+      try {
+        const r = await fetch(`https://api.panoramax.xyz/api/map/${tile[1]}/${tile[2]}/${tile[3]}.mvt`, { headers: { "User-Agent": "map-chat (personal)" }, signal: AbortSignal.timeout(10000) });
+        return new Response(r.ok ? await r.arrayBuffer() : null, { status: r.ok ? 200 : r.status === 404 ? 204 : 502, headers: { "Content-Type": "application/vnd.mapbox-vector-tile", "Cache-Control": "public, max-age=86400" } });
+      } catch {
+        return new Response(null, { status: 502 });
+      }
+    }
+    if (url.pathname === "/api/street" && req.method === "GET") {
+      const lat = Number(url.searchParams.get("lat")), lon = Number(url.searchParams.get("lon"));
+      if (!Number.isFinite(lat) || !Number.isFinite(lon)) return json({ error: "lat and lon" }, 400);
+      return json(await streetPics(lat, lon, Math.min(300, Math.max(20, Number(url.searchParams.get("r")) || 80))));
+    }
     if (parts[0] === "api" && parts[1] === "sessions") {
       try {
         return await api(req, parts.slice(1));
