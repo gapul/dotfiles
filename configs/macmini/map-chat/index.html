@@ -296,6 +296,37 @@
   .suggest { display: flex; flex-wrap: wrap; gap: 6px; margin: -4px 0 14px; }
   .suggest button { padding: 7px 12px; border-radius: 999px; background: var(--card); box-shadow: 0 0 0 1px var(--line); font-size: 13px; color: var(--accent); font-weight: 600; text-align: left; }
   .card .tabs button .tag { font-style: normal; font-size: 10.5px; font-weight: 700; color: var(--accent); }
+  body.asking .composer .inputbox { display: none; }
+  #ask-box { background: var(--panel); border-radius: 18px; box-shadow: 0 0 0 2px var(--accent), 0 2px 10px rgba(0,0,0,.08); padding: 12px; display: grid; gap: 8px; max-height: 52vh; overflow: auto; }
+  #ask-box[hidden] { display: none !important; }
+  .ask-head { display: flex; gap: 8px; align-items: flex-start; font-size: 14.5px; line-height: 1.45; }
+  .ask-ic { flex: none; display: inline-grid; place-items: center; width: 24px; height: 24px; border-radius: 50%; background: color-mix(in srgb, var(--accent) 14%, transparent); color: var(--accent); }
+  .ask-ic .i { width: 16px; height: 16px; }
+  .ask-opts { display: grid; gap: 6px; }
+  .ask-opt { display: flex; gap: 10px; align-items: flex-start; text-align: left; padding: 9px 12px; border-radius: 12px; background: var(--field); color: var(--fg); }
+  .ask-opt b { display: block; font-size: 14px; }
+  .ask-opt small { display: block; color: var(--muted); font-size: 12.5px; margin-top: 1px; }
+  .ask-opt.on { background: color-mix(in srgb, var(--accent) 14%, var(--field)); box-shadow: inset 0 0 0 1.5px var(--accent); }
+  .ask-mark { flex: none; width: 16px; height: 16px; margin-top: 2px; border-radius: 50%; box-shadow: inset 0 0 0 1.5px var(--muted); }
+  .ask-opts.multi .ask-mark { border-radius: 4px; }
+  .ask-opt.on .ask-mark { box-shadow: inset 0 0 0 5px var(--accent); }
+  .ask-opts:not(.multi) .ask-opt:only-child .ask-mark { display: none; }
+  .ask-f { display: grid; gap: 4px; font-size: 12px; color: var(--muted); }
+  .ask-f input, .ask-other { font: inherit; font-size: 15px; color: var(--fg); background: var(--field); border: 0; border-radius: 10px; padding: 9px 11px; width: 100%; box-sizing: border-box; }
+  .ask-place { display: flex; flex-wrap: wrap; gap: 6px; }
+  .ask-place button { display: inline-flex; align-items: center; gap: 4px; padding: 5px 10px; border-radius: 999px; background: var(--field); color: var(--accent); font-weight: 600; font-size: 12.5px; }
+  .ask-place .i { width: 13px; height: 13px; }
+  .ask-foot { display: flex; justify-content: space-between; align-items: center; gap: 8px; position: sticky; bottom: -12px; margin: 0 -12px -12px; padding: 8px 12px 12px; background: var(--panel); }
+  .ask-back { color: var(--muted); font-size: 12.5px; text-decoration: underline; }
+  .ask-send { padding: 8px 18px; border-radius: 999px; background: var(--accent); color: #fff; font-weight: 600; font-size: 14px; }
+  .ask-send:disabled { opacity: .45; }
+  .ask-card { display: flex; gap: 8px; align-items: flex-start; margin: 2px 0 12px; padding: 10px 12px; border-radius: 14px; background: color-mix(in srgb, var(--accent) 7%, var(--card)); font-size: 14px; }
+  .ask-card b { font-weight: 600; }
+  .ask-sum { color: var(--muted); font-size: 12.5px; margin-top: 2px; }
+  .ask-state { font-size: 12px; color: var(--muted); margin-top: 4px; }
+  .ask-state:empty { display: none; }
+  .ask-state button { color: var(--accent); font-weight: 600; }
+  .ask-card.done { opacity: .75; }
   .pane-seg { display: flex; gap: 4px; margin: 0 14px 8px; padding: 3px; border-radius: 999px; background: var(--field); }
   .pane-seg[hidden] { display: none !important; }
   .pane-seg button { flex: 1; padding: 6px 0; border-radius: 999px; font-weight: 600; font-size: 13px; color: var(--muted); }
@@ -602,6 +633,7 @@
   <div class="composer">
     <div id="thinking" hidden><span class="spin"></span><span data-i18n="thinking"></span></div>
     <div id="ctx"></div>
+    <div id="ask-box" hidden></div>
     <div class="inputbox">
       <div id="pending"></div>
       <form id="form">
@@ -642,6 +674,7 @@ const ICON_PATHS = {
   star: '<path d="M12 2.5l2.9 6 6.6.9-4.8 4.6 1.2 6.5L12 17.4l-5.9 3.1 1.2-6.5L2.5 9.4l6.6-.9z"/>',
   share: '<path d="M4 12v7a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2v-7"/><path d="M16 6l-4-4-4 4M12 2v13"/>',
   clock: '<circle cx="12" cy="12" r="9"/><path d="M12 7v5l3 2"/>',
+  help: '<circle cx="12" cy="12" r="9"/><path d="M9.5 9.5a2.5 2.5 0 1 1 3.5 2.3c-.6.3-1 .9-1 1.6v.6"/><circle cx="12" cy="17" r=".6" fill="currentColor"/>',
   calendar: '<rect x="3.5" y="5" width="17" height="15.5" rx="2.5"/><path d="M3.5 10h17M8 3v4M16 3v4"/>',
   bus: '<path d="M8 6v6M15 6v6M2 12h19.6M18 18h3s.5-1.7.8-2.8c.1-.4.2-.8.2-1.2 0-.4-.1-.8-.2-1.2l-1.4-5C20.1 6.8 19.1 6 18 6H4a2 2 0 0 0-2 2v10h3"/><circle cx="7" cy="18" r="2"/><path d="M9 18h5"/><circle cx="16" cy="18" r="2"/>',
   bike: '<circle cx="5.5" cy="17.5" r="3.5"/><circle cx="18.5" cy="17.5" r="3.5"/><circle cx="15" cy="5" r="1"/><path d="M12 17.5V14l-3-3 4-3 2 3h2"/>',
@@ -689,7 +722,7 @@ const STR = {
     tip1: "地図を長押し(PC は右クリック)でピン A, B, C… を立てる", tip2: "「ここ」は最後に立てたピン、なければ地図の中心",
     tip3: "写真を添付すると、写っている場所も読み取ります", tip4: "右上のボタンで背景地図・3D・描いたものの一覧",
     more: " ほか", failed: "(失敗 {n})", listSep: "、", photoAlt: "添付写真", running: " ・実行中", confirmDelete: "このチャットを削除しますか？",
-    sendFailed: "送れませんでした: {e}", photoMax: "写真は4枚までです", photoBad: "この画像は読めませんでした", photoGps: "撮影地点あり", walkDist: "{d}歩く", nthStop: "{n}駅目で降りる", fromPlace: "出発", toPlace: "到着", moveDist: "移動距離 {d}", yen: "{n}円", mapBtn: "地図", dayN: "{n}日目", tabChat: "チャット", tabPlan: "旅程", nav: "ナビ", nextStop: "次", nowAt: "滞在中", selClear: "選択を外す", pcTitle: "プランの変更案", pcApply: "反映", pcDismiss: "やめる", pcApplied: "反映しました", pcDismissed: "見送りました", pcMove: "移動 {d}", pcEnd: "終わり {a} → {b}", pcReorder: "回る順番を変更", pcNone: "地点の変更なし", calAdd: "カレンダーに追加", calAddBtn: "追加", calAdded: "{c}に追加しました", calAddedShort: "追加済み", calUndo: "取り消す", calUndone: "カレンダーから取り消しました", calFail: "追加できませんでした: {e}", calWhich: "カレンダー", calEvents: "予定の候補", evTitle: "タイトル", evDate: "日付", evStart: "開始", evEnd: "終了", evAllDay: "終日", evLoc: "場所", evNotes: "メモ", cancel: "キャンセル", calNone: "カレンダーに接続できません", dHist: "移動履歴", rToday: "今日", rYest: "昨日", rWeek: "7日間", agoMin: "{n}分前", agoHour: "{n}時間前", dwHere: "現在地(位置記録)", stayAt: "滞在 {n}分", save: "保存", savedOk: "保存済み", share: "共有", copied: "リンクをコピーしました", openNow: "営業中", closedNow: "営業時間外", stayN: "{n}分滞在", savedPlaces: "保存した場所", noSaved: "まだ保存した場所はありません", dSaved: "保存済み", fastest: "最速", fewest: "乗換少", cheapest: "最安", plan: "プラン", unsave: "保存を外す", prevTrain: "前の電車", nextTrain: "次の電車", depTime: "出発時刻", retimeFail: "その時刻の電車が見つかりませんでした", searching: "検索中…", bikeRide: "自転車", passLabel: "定期", m1: "1か月", m3: "3か月", m6: "6か月", cash: "現金", ic: "IC", exitTo: "出口", bestCar: "乗り換えやすい号車", carStairs: "階段", carEsc: "エスカレーター", carElev: "エレベーター", carN: "{n}号車", crowd: "混雑予測", crowdL: ["座れる", "立つ人が少し", "やや混雑", "混雑"], source: "出典", close: "閉じる", imgFailed: "画像を読み込めませんでした",
+    sendFailed: "送れませんでした: {e}", photoMax: "写真は4枚までです", photoBad: "この画像は読めませんでした", photoGps: "撮影地点あり", walkDist: "{d}歩く", nthStop: "{n}駅目で降りる", fromPlace: "出発", toPlace: "到着", moveDist: "移動距離 {d}", yen: "{n}円", mapBtn: "地図", askTitle: "確認", askSend: "回答する", askBack: "通常の入力に戻す", askOther: "その他(自由に入力)", askHere: "現在地", askPin: "ピン{l}", askAnswered: "回答済み", askReopen: "回答する", dayN: "{n}日目", tabChat: "チャット", tabPlan: "旅程", nav: "ナビ", nextStop: "次", nowAt: "滞在中", selClear: "選択を外す", pcTitle: "プランの変更案", pcApply: "反映", pcDismiss: "やめる", pcApplied: "反映しました", pcDismissed: "見送りました", pcMove: "移動 {d}", pcEnd: "終わり {a} → {b}", pcReorder: "回る順番を変更", pcNone: "地点の変更なし", calAdd: "カレンダーに追加", calAddBtn: "追加", calAdded: "{c}に追加しました", calAddedShort: "追加済み", calUndo: "取り消す", calUndone: "カレンダーから取り消しました", calFail: "追加できませんでした: {e}", calWhich: "カレンダー", calEvents: "予定の候補", evTitle: "タイトル", evDate: "日付", evStart: "開始", evEnd: "終了", evAllDay: "終日", evLoc: "場所", evNotes: "メモ", cancel: "キャンセル", calNone: "カレンダーに接続できません", dHist: "移動履歴", rToday: "今日", rYest: "昨日", rWeek: "7日間", agoMin: "{n}分前", agoHour: "{n}時間前", dwHere: "現在地(位置記録)", stayAt: "滞在 {n}分", save: "保存", savedOk: "保存済み", share: "共有", copied: "リンクをコピーしました", openNow: "営業中", closedNow: "営業時間外", stayN: "{n}分滞在", savedPlaces: "保存した場所", noSaved: "まだ保存した場所はありません", dSaved: "保存済み", fastest: "最速", fewest: "乗換少", cheapest: "最安", plan: "プラン", unsave: "保存を外す", prevTrain: "前の電車", nextTrain: "次の電車", depTime: "出発時刻", retimeFail: "その時刻の電車が見つかりませんでした", searching: "検索中…", bikeRide: "自転車", passLabel: "定期", m1: "1か月", m3: "3か月", m6: "6か月", cash: "現金", ic: "IC", exitTo: "出口", bestCar: "乗り換えやすい号車", carStairs: "階段", carEsc: "エスカレーター", carElev: "エレベーター", carN: "{n}号車", crowd: "混雑予測", crowdL: ["座れる", "立つ人が少し", "やや混雑", "混雑"], source: "出典", close: "閉じる", imgFailed: "画像を読み込めませんでした",
   },
   en: {
     layersEmpty: "Nothing drawn yet", drawn: "On the map", basemap: "Base map", chat: "Chat", chats: "Chats",
@@ -709,7 +742,7 @@ const STR = {
     tip1: "Long-press the map (right-click on a computer) to drop pins A, B, C…", tip2: "\"Here\" means the last pin, or the map centre",
     tip3: "Attach a photo and the agent reads the place from it", tip4: "The buttons at the top right switch the base map, 3D and the list of drawn items",
     more: " and more", failed: " ({n} failed)", listSep: ", ", photoAlt: "Attached photo", running: " · running", confirmDelete: "Delete this chat?",
-    sendFailed: "Could not send: {e}", photoMax: "Up to 4 photos", photoBad: "Could not read this image", photoGps: "Has a location", walkDist: "Walk {d}", nthStop: "Get off at stop {n}", fromPlace: "From", toPlace: "To", moveDist: "Distance {d}", yen: "¥{n}", mapBtn: "Map", dayN: "Day {n}", tabChat: "Chat", tabPlan: "Itinerary", nav: "Go", nextStop: "Next", nowAt: "Now", selClear: "Clear selection", pcTitle: "Suggested change", pcApply: "Apply", pcDismiss: "Dismiss", pcApplied: "Applied", pcDismissed: "Dismissed", pcMove: "Travel {d}", pcEnd: "Ends {a} → {b}", pcReorder: "New order of stops", pcNone: "No stops changed", calAdd: "Add to calendar", calAddBtn: "Add", calAdded: "Added to {c}", calAddedShort: "Added", calUndo: "Undo", calUndone: "Removed from the calendar", calFail: "Could not add: {e}", calWhich: "Calendar", calEvents: "Suggested events", evTitle: "Title", evDate: "Date", evStart: "Start", evEnd: "End", evAllDay: "All day", evLoc: "Location", evNotes: "Notes", cancel: "Cancel", calNone: "Cannot reach the calendar", dHist: "History", rToday: "Today", rYest: "Yesterday", rWeek: "7 days", agoMin: "{n} min ago", agoHour: "{n} h ago", dwHere: "Location (tracker)", stayAt: "stayed {n} min", save: "Save", savedOk: "Saved", share: "Share", copied: "Link copied", openNow: "Open now", closedNow: "Closed", stayN: "stay {n} min", savedPlaces: "Saved places", noSaved: "No saved places yet", dSaved: "Saved", fastest: "Fastest", fewest: "Fewest transfers", cheapest: "Cheapest", plan: "Plan", unsave: "Remove from saved", prevTrain: "Earlier train", nextTrain: "Later train", depTime: "Departure", retimeFail: "No train found for that time", searching: "Searching…", bikeRide: "Bike", passLabel: "Commuter pass", m1: "1 mo", m3: "3 mo", m6: "6 mo", cash: "cash", ic: "IC", exitTo: "Exit", bestCar: "Best car", carStairs: "stairs", carEsc: "escalator", carElev: "elevator", carN: "car {n}", crowd: "Crowding", crowdL: ["seats free", "some standing", "busy", "crowded"], source: "Source", close: "Close", imgFailed: "Could not load the image",
+    sendFailed: "Could not send: {e}", photoMax: "Up to 4 photos", photoBad: "Could not read this image", photoGps: "Has a location", walkDist: "Walk {d}", nthStop: "Get off at stop {n}", fromPlace: "From", toPlace: "To", moveDist: "Distance {d}", yen: "¥{n}", mapBtn: "Map", askTitle: "Question", askSend: "Answer", askBack: "Type freely instead", askOther: "Other (type your own)", askHere: "Current location", askPin: "Pin {l}", askAnswered: "Answered", askReopen: "Answer", dayN: "Day {n}", tabChat: "Chat", tabPlan: "Itinerary", nav: "Go", nextStop: "Next", nowAt: "Now", selClear: "Clear selection", pcTitle: "Suggested change", pcApply: "Apply", pcDismiss: "Dismiss", pcApplied: "Applied", pcDismissed: "Dismissed", pcMove: "Travel {d}", pcEnd: "Ends {a} → {b}", pcReorder: "New order of stops", pcNone: "No stops changed", calAdd: "Add to calendar", calAddBtn: "Add", calAdded: "Added to {c}", calAddedShort: "Added", calUndo: "Undo", calUndone: "Removed from the calendar", calFail: "Could not add: {e}", calWhich: "Calendar", calEvents: "Suggested events", evTitle: "Title", evDate: "Date", evStart: "Start", evEnd: "End", evAllDay: "All day", evLoc: "Location", evNotes: "Notes", cancel: "Cancel", calNone: "Cannot reach the calendar", dHist: "History", rToday: "Today", rYest: "Yesterday", rWeek: "7 days", agoMin: "{n} min ago", agoHour: "{n} h ago", dwHere: "Location (tracker)", stayAt: "stayed {n} min", save: "Save", savedOk: "Saved", share: "Share", copied: "Link copied", openNow: "Open now", closedNow: "Closed", stayN: "stay {n} min", savedPlaces: "Saved places", noSaved: "No saved places yet", dSaved: "Saved", fastest: "Fastest", fewest: "Fewest transfers", cheapest: "Cheapest", plan: "Plan", unsave: "Remove from saved", prevTrain: "Earlier train", nextTrain: "Later train", depTime: "Departure", retimeFail: "No train found for that time", searching: "Searching…", bikeRide: "Bike", passLabel: "Commuter pass", m1: "1 mo", m3: "3 mo", m6: "6 mo", cash: "cash", ic: "IC", exitTo: "Exit", bestCar: "Best car", carStairs: "stairs", carEsc: "escalator", carElev: "elevator", carN: "car {n}", crowd: "Crowding", crowdL: ["seats free", "some standing", "busy", "crowded"], source: "Source", close: "Close", imgFailed: "Could not load the image",
   },
 };
 const t = (k, v = {}) => String(STR[LANG][k] ?? STR.ja[k] ?? k).replace(/\{(\w+)\}/g, (_, x) => v[x] ?? "");
@@ -1966,7 +1999,7 @@ const TOOL_JA = {
   WebSearch: "ウェブを検索", WebFetch: "ページを読む", hotpepper: "お店の情報を確認", weather: "天気を確認",
   show_places: "地図に地点を表示", show_route: "地図に経路を表示", show_transit: "地図に経路を表示", show_area: "地図に範囲を表示",
   focus_map: "地図を移動", clear_map: "地図を消去", get_map_view: "地図の状態を確認",
-  show_itinerary: "プランを作成", get_saved_places: "保存した場所を確認", get_calendar_events: "カレンダーを確認", propose_events: "予定の候補を作成", show_images: "写真を表示", navi_route: "経路を検索", bike_share: "シェアサイクルを確認",
+  show_itinerary: "プランを作成", ask_user: "確認したいことを表示", propose_plan_change: "プランの変更案を作成", get_saved_places: "保存した場所を確認", get_calendar_events: "カレンダーを確認", propose_events: "予定の候補を作成", show_images: "写真を表示", navi_route: "経路を検索", bike_share: "シェアサイクルを確認",
   get_timeline: "行動履歴を確認", get_latest_location: "最新の位置を確認", search_visits: "訪問履歴を検索",
 };
 const TOOL_EN = {
@@ -1977,7 +2010,7 @@ const TOOL_EN = {
   WebSearch: "Searching the web", WebFetch: "Reading a page", hotpepper: "Checking shop details", weather: "Checking the weather",
   show_places: "Showing places on the map", show_route: "Drawing the route", show_transit: "Drawing the route", show_area: "Drawing an area",
   focus_map: "Moving the map", clear_map: "Clearing the map", get_map_view: "Reading the map view",
-  show_itinerary: "Making a plan", get_saved_places: "Checking saved places", get_calendar_events: "Checking the calendar", propose_events: "Suggesting events", show_images: "Showing photos", navi_route: "Searching routes", bike_share: "Checking bike share",
+  show_itinerary: "Making a plan", ask_user: "Asking you", propose_plan_change: "Suggesting a plan change", get_saved_places: "Checking saved places", get_calendar_events: "Checking the calendar", propose_events: "Suggesting events", show_images: "Showing photos", navi_route: "Searching routes", bike_share: "Checking bike share",
   get_timeline: "Checking location history", get_latest_location: "Checking the latest location", search_visits: "Searching past visits",
 };
 const toolLabel = (name) => { const k = String(name).split("__").pop(); return (LANG === "en" ? TOOL_EN : TOOL_JA)[k] || k; };
@@ -2015,6 +2048,7 @@ function addItem(it) {
   let el;
   if (it.kind === "user") {
     log.querySelectorAll(".suggest").forEach((x) => x.remove()); // chips belong to the answer before
+    if (lastAsk && !lastAsk.answered) { lastAsk.answered = true; const c = log.querySelector(`.ask-card[data-ask="${CSS.escape(lastAsk.it.id)}"]`); if (c) c.classList.add("done"); }
     el = document.createElement("div"); el.className = "msg user"; el.textContent = it.text;
     if ((it.images || []).length) {
       const strip = document.createElement("div"); strip.className = "thumbs";
@@ -2036,6 +2070,11 @@ function addItem(it) {
     const layer = layers.find((l) => l.id === it.layer);
     el.innerHTML = layer ? anyCardHtml(layer) : `<div class="card-head"><span>${t("removedRoute")}</span></div>`;
     if (layer?.type === "places") el.classList.add(layer.data.itinerary ? "plan" : "places");
+  } else if (it.kind === "ask") {
+    el = document.createElement("div"); el.className = "ask-card"; el.dataset.ask = it.id;
+    lastAsk = { it, answered: false };
+    el.innerHTML = `<span class="ask-ic">${icon("help")}</span><div><b>${esc(it.question)}</b>` +
+      `${(it.options || []).length ? `<div class="ask-sum">${it.options.map((o) => esc(o.label)).join(" / ")}</div>` : ""}<div class="ask-state"></div></div>`;
   } else if (it.kind === "planchange") {
     el = document.createElement("div"); el.className = "card pc-card"; el.dataset.pc = it.id;
     planChanges[it.id] = it;
@@ -2089,6 +2128,7 @@ function updatePeek() {
 }
 function setRunning(r) {
   isRunning = r;
+  queueMicrotask(updateAsk);
   $("send").hidden = r; $("stop").hidden = !r;
   $("agent-chip").querySelector(".busy")?.toggleAttribute("hidden", !r);
   log.querySelectorAll(".activity").forEach(updateActivity);
@@ -2105,9 +2145,10 @@ function connect(id) {
   es.onmessage = (m) => {
     const ev = JSON.parse(m.data);
     if (ev.type === "snapshot") {
-      log.innerHTML = ""; partialEl = null; partialText = "";
+      log.innerHTML = ""; partialEl = null; partialText = ""; lastAsk = null;
       layers = ev.layers; hidden.clear();
       ev.log.forEach(addItem);
+      updateAsk();
       if (ev.partial) onDelta(ev.partial);
       renderLayers();
       if (layers.length && fittedFor !== id) fitTo(layers);
@@ -2118,7 +2159,7 @@ function connect(id) {
       const agentName = ev.session.provider === "codex" ? "Codex" : `Claude${ev.session.model ? " " + ev.session.model[0].toUpperCase() + ev.session.model.slice(1) : ""}`;
       $("agent-chip").innerHTML = `<span>${esc(agentName)}</span><span class="busy"${ev.session.running ? "" : " hidden"}></span>`;
       postView();
-    } else if (ev.type === "log") { addItem(ev.item); scrollDown(); if (ev.item.kind === "user") refreshSessions(); }
+    } else if (ev.type === "log") { addItem(ev.item); if (ev.item.kind === "ask" || ev.item.kind === "user") updateAsk(); scrollDown(); if (ev.item.kind === "user") refreshSessions(); }
     else if (ev.type === "delta") { onDelta(ev.text); scrollDown(); }
     else if (ev.type === "tool_update") {
       const el = log.querySelector(`details.act-item[data-id="${CSS.escape(ev.id)}"]`);
@@ -2200,6 +2241,65 @@ $("form").onsubmit = async (e) => {
   if (r.ok) { $("input").value = ""; autosize(); scrollDown(true); pending = []; renderPending(); if (isPhone() && sheet === "peek") setSheet("half"); }
   else { const j = await r.json().catch(() => ({})); alert(t("sendFailed", { e: j.error || r.status })); }
 };
+
+// ---- questions from the agent: the input box becomes the answer form -------------------------
+let lastAsk = null; // { it, answered } for the newest question in this chat
+const askSkipped = new Set();
+function updateAsk() {
+  const box = $("ask-box"), on = !!(lastAsk && !lastAsk.answered && !isRunning && !askSkipped.has(lastAsk.it.id));
+  document.body.classList.toggle("asking", on);
+  box.hidden = !on;
+  log.querySelectorAll(".ask-card").forEach((c) => {
+    const st = c.querySelector(".ask-state"), pending = lastAsk && c.dataset.ask === lastAsk.it.id && !lastAsk.answered;
+    st.innerHTML = c.classList.contains("done") ? esc(t("askAnswered")) : pending && !on ? `<button type="button" data-ask-reopen>${esc(t("askReopen"))}</button>` : "";
+  });
+  if (!on) { box.innerHTML = ""; return; }
+  if (box.dataset.for === lastAsk.it.id && box.innerHTML) return;
+  const it = lastAsk.it; box.dataset.for = it.id;
+  const opts = it.options || [], fields = it.fields || [], instant = opts.length && !it.multi && !fields.length;
+  const placeBtns = (i) => [here ? `<button type="button" data-ask-fill="${i}" data-v="${esc(`${t("askHere")} (${here.lat.toFixed(5)}, ${here.lon.toFixed(5)})`)}">${icon("locate")}${esc(t("askHere"))}</button>` : "",
+    ...pins.map((p) => `<button type="button" data-ask-fill="${i}" data-v="${esc(`${t("askPin", { l: p.label })}${p.name ? " " + p.name : ""} (${p.lat.toFixed(5)}, ${p.lon.toFixed(5)})`)}">${esc(t("askPin", { l: p.label }))}</button>`)].join("");
+  box.innerHTML = `<div class="ask-head"><span class="ask-ic">${icon("help")}</span><b>${esc(it.question)}</b></div>` +
+    (opts.length ? `<div class="ask-opts${it.multi ? " multi" : ""}">${opts.map((o, i) => `<button type="button" class="ask-opt" data-i="${i}"><span class="ask-mark"></span><span><b>${esc(o.label)}</b>${o.description ? `<small>${esc(o.description)}</small>` : ""}</span></button>`).join("")}</div>` : "") +
+    fields.map((f, i) => `<label class="ask-f"><span>${esc(f.label)}</span><input data-f="${i}" type="${{ number: "number", date: "date", time: "time" }[f.type] || "text"}" placeholder="${esc(f.placeholder || "")}" value="${esc(f.value || "")}">` +
+      (f.type === "place" ? `<div class="ask-place">${placeBtns(i)}</div>` : "") + `</label>`).join("") +
+    (it.other !== false || (!opts.length && !fields.length) ? `<input class="ask-other" placeholder="${esc(!opts.length && !fields.length ? t("placeholder") : t("askOther"))}">` : "") +
+    `<div class="ask-foot"><button type="button" class="ask-back">${esc(t("askBack"))}</button>${instant ? "" : `<button type="button" class="ask-send" disabled>${esc(t("askSend"))}</button>`}</div>`;
+  if (isPhone() && sheet !== "full") setSheet("full");
+  setTimeout(() => box.querySelector("input")?.focus({ preventScroll: true }), 50);
+  askValidate();
+}
+function askAnswer() {
+  const box = $("ask-box"), it = lastAsk?.it; if (!it) return "";
+  const picked = [...box.querySelectorAll(".ask-opt.on")].map((b) => it.options[+b.dataset.i].label);
+  const parts = [];
+  if (picked.length) parts.push(picked.join("、"));
+  box.querySelectorAll("[data-f]").forEach((inp) => { const v = inp.value.trim(); if (v) parts.push((it.fields.length > 1 || picked.length ? `${it.fields[+inp.dataset.f].label}: ` : "") + v); });
+  const other = box.querySelector(".ask-other")?.value.trim(); if (other) parts.push(other);
+  return parts.join("\n");
+}
+function askValidate() { const b = $("ask-box").querySelector(".ask-send"); if (b) b.disabled = !askAnswer() || isRunning; }
+function askSubmit(text) {
+  text = text ?? askAnswer(); if (!text || isRunning) return;
+  $("input").value = text;
+  $("form").requestSubmit();
+}
+$("ask-box").addEventListener("click", (e) => {
+  const box = $("ask-box"), it = lastAsk?.it; if (!it) return;
+  const o = e.target.closest(".ask-opt");
+  if (o) {
+    if (!it.multi && !(it.fields || []).length) return askSubmit(it.options[+o.dataset.i].label);
+    if (!it.multi) box.querySelectorAll(".ask-opt.on").forEach((x) => x !== o && x.classList.remove("on"));
+    o.classList.toggle("on"); askValidate(); return;
+  }
+  const fill = e.target.closest("[data-ask-fill]");
+  if (fill) { const inp = box.querySelector(`[data-f="${fill.dataset.askFill}"]`); if (inp) { inp.value = fill.dataset.v; askValidate(); } return; }
+  if (e.target.closest(".ask-send")) return askSubmit();
+  if (e.target.closest(".ask-back")) { askSkipped.add(it.id); updateAsk(); setTimeout(() => $("input").focus(), 30); }
+});
+$("ask-box").addEventListener("input", askValidate);
+$("ask-box").addEventListener("keydown", (e) => { if (e.key === "Enter" && !e.isComposing && e.target.matches("input")) { e.preventDefault(); askSubmit(); } });
+document.addEventListener("click", (e) => { if (e.target.closest("[data-ask-reopen]") && lastAsk) { askSkipped.delete(lastAsk.it.id); updateAsk(); } });
 
 // ---- lightbox ---------------------------------------------------------------
 function openLightbox(src, caption, source) {
