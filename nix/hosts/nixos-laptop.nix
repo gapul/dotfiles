@@ -110,6 +110,7 @@ in
   # Place the hardware-configuration.nix emitted by `nixos-generate-config` on the
   # real machine into this same hosts/ dir and enable the import below (it need not be committed to the repo).
   imports = [
+    ./nixos-laptop-orion.nix
     hardwareConfig
     ./nixos-laptop-affiliate-browser.nix # isolated stock Chromium for point-site applications
     ./nixos-laptop-virtualisation.nix # virt-manager, KVM and virtual TPM
