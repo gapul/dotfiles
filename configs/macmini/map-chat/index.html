@@ -257,6 +257,52 @@
   details.steps li:hover { color: var(--accent); }
   details.steps .stops { color: var(--muted); font-size: 12px; line-height: 1.7; }
   details.steps .stops span { margin: 0 5px; opacity: .5; }
+  /* place cards (a swipeable row) and plans */
+  .card.places { padding: 10px 0 12px; background: none; box-shadow: none; }
+  .pc-title { font-size: 12px; color: var(--muted); padding: 0 2px 6px; }
+  .pc-strip { display: flex; gap: 10px; overflow-x: auto; scroll-snap-type: x mandatory; padding: 2px 2px 6px; scrollbar-width: none; }
+  .pc { flex: none; width: 236px; scroll-snap-align: start; background: var(--card); border-radius: 16px; box-shadow: 0 0 0 1px var(--line), 0 4px 14px rgba(0,0,0,.06); overflow: hidden; display: flex; flex-direction: column; cursor: pointer; }
+  .pc-img { position: relative; height: 112px; background: linear-gradient(135deg, var(--c), color-mix(in srgb, var(--c) 55%, #fff)); }
+  .pc-img img { width: 100%; height: 100%; object-fit: cover; display: block; }
+  .pc-n { position: absolute; left: 10px; top: 10px; width: 26px; height: 26px; border-radius: 50%; background: var(--c); color: #fff; font: 700 13px/26px system-ui; text-align: center; box-shadow: 0 0 0 2px #fff; }
+  .pc-body { padding: 10px 12px 4px; display: flex; flex-direction: column; gap: 3px; flex: 1; }
+  .pc-name { font-size: 15px; line-height: 1.3; }
+  .pc-meta { display: flex; flex-wrap: wrap; gap: 2px 8px; font-size: 12.5px; color: var(--muted); align-items: center; }
+  .pc-rate { display: inline-flex; align-items: center; gap: 3px; color: var(--fg); font-weight: 700; }
+  .pc-rate svg { width: 13px; height: 13px; color: #f5b400; }
+  .pc-rate small { font-weight: 400; color: var(--muted); margin-left: 2px; }
+  .pc-open { display: flex; gap: 6px; font-size: 12.5px; color: var(--muted); }
+  .pc-open .ok { color: var(--ok); } .pc-open .ng { color: var(--err); }
+  .pc-tip { font-size: 12.5px; line-height: 1.45; padding-left: 8px; border-left: 3px solid var(--line); margin-top: 3px; }
+  .pc-note { font-size: 12.5px; color: var(--muted); line-height: 1.45; }
+  .pc-acts { display: flex; gap: 6px; padding: 8px 10px 10px; }
+  .pc-acts button { flex: 1; display: inline-flex; align-items: center; justify-content: center; gap: 4px; padding: 7px 4px; border-radius: 999px; background: var(--field); font-size: 12px; font-weight: 600; color: var(--fg); white-space: nowrap; }
+  .pc-acts button svg { width: 14px; height: 14px; }
+  .pc-acts button.on { background: #fff4cc; color: #8a6400; }
+  .pc-acts button.on svg { fill: #f5b400; color: #f5b400; }
+  .pl { margin: 4px -14px 0; }
+  .pl-stop, .pl-leg { display: grid; grid-template-columns: 48px 30px minmax(0, 1fr); column-gap: 8px; padding: 0 14px 0 4px; }
+  .pl-stop { padding-top: 10px; cursor: pointer; }
+  .pl-time { text-align: right; font: 700 14px/26px system-ui; font-variant-numeric: tabular-nums; }
+  .pl-rail { display: flex; flex-direction: column; align-items: center; }
+  .pl-n { width: 26px; height: 26px; border-radius: 50%; background: var(--c); color: #fff; font: 700 13px/26px system-ui; text-align: center; flex: none; }
+  .pl-rail i { flex: 1; width: 0; border-left: 3px dotted var(--c); min-height: 30px; }
+  .pl-body b { font-size: 15.5px; display: inline; margin-right: 8px; }
+  .pl-stay { display: inline-flex; align-items: center; gap: 3px; font-size: 12px; color: var(--muted); }
+  .pl-stay svg { width: 13px; height: 13px; }
+  .pl-body .pc-acts { padding: 6px 0 4px; max-width: 320px; }
+  .pl-leg .pl-body { display: flex; align-items: center; gap: 6px; color: var(--muted); font-size: 12.5px; padding: 4px 0; }
+  .pl-leg .pl-body svg { width: 15px; height: 15px; }
+  .suggest { display: flex; flex-wrap: wrap; gap: 6px; margin: -4px 0 14px; }
+  .suggest button { padding: 7px 12px; border-radius: 999px; background: var(--card); box-shadow: 0 0 0 1px var(--line); font-size: 13px; color: var(--accent); font-weight: 600; text-align: left; }
+  .card .tabs button .tag { font-style: normal; font-size: 10.5px; font-weight: 700; color: var(--accent); }
+  .sv-root { width: 22px; height: 22px; display: grid; place-items: center; cursor: pointer; }
+  .sv { width: 20px; height: 20px; border-radius: 50%; background: #f5b400; color: #fff; display: grid; place-items: center; box-shadow: 0 0 0 2px #fff, 0 1px 4px rgba(0,0,0,.3); }
+  .sv svg { width: 12px; height: 12px; }
+  #saved-list .row { display: flex; align-items: center; gap: 8px; padding: 6px 10px; }
+  #saved-list .row span { flex: 1; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; cursor: pointer; }
+  #saved-list .row button { color: var(--muted); }
+  #toast { position: fixed; left: 50%; bottom: calc(24px + env(safe-area-inset-bottom)); transform: translateX(-50%); z-index: 60; background: var(--fg); color: var(--panel); padding: 9px 16px; border-radius: 999px; font-size: 13.5px; box-shadow: var(--shadow); }
   /* transit card, laid out like a transit app */
   .rc-head { background: var(--field); margin: -12px -14px 0; padding: 12px 14px 10px; border-radius: 14px 14px 0 0; }
   .rc-head .card-big { font-size: 24px; }
@@ -413,7 +459,8 @@
 </head>
 <body>
 <div id="map"></div>
-<div id="layers-pop" class="pop" hidden><div class="pop-title" data-i18n="drawn"></div><div id="layers"></div></div>
+<div id="layers-pop" class="pop" hidden><div class="pop-title" data-i18n="drawn"></div><div id="layers"></div><div class="pop-title" data-i18n="savedPlaces"></div><div id="saved-list"></div></div>
+<div id="toast" hidden></div>
 <div id="basemap-pop" class="pop mt" hidden>
   <div class="mt-head"><span data-i18n="mapType"></span><button type="button" id="mt-close" class="icon"></button></div>
   <div id="basemaps" class="mt-grid"></div>
@@ -489,6 +536,9 @@ const ICON_PATHS = {
   circle: '<circle cx="12" cy="12" r="9"/>',
   walk: '<circle cx="13" cy="4" r="2"/><path d="m9 20 3-6 3 3v4"/><path d="m6 12 2-4 4-1 3 3 3 1"/><path d="m12 14-1.5-4"/>',
   nav: '<path d="m3 11 19-9-9 19-2-8-8-2z"/>',
+  star: '<path d="M12 2.5l2.9 6 6.6.9-4.8 4.6 1.2 6.5L12 17.4l-5.9 3.1 1.2-6.5L2.5 9.4l6.6-.9z"/>',
+  share: '<path d="M4 12v7a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2v-7"/><path d="M16 6l-4-4-4 4M12 2v13"/>',
+  clock: '<circle cx="12" cy="12" r="9"/><path d="M12 7v5l3 2"/>',
   bus: '<path d="M8 6v6M15 6v6M2 12h19.6M18 18h3s.5-1.7.8-2.8c.1-.4.2-.8.2-1.2 0-.4-.1-.8-.2-1.2l-1.4-5C20.1 6.8 19.1 6 18 6H4a2 2 0 0 0-2 2v10h3"/><circle cx="7" cy="18" r="2"/><path d="M9 18h5"/><circle cx="16" cy="18" r="2"/>',
   bike: '<circle cx="5.5" cy="17.5" r="3.5"/><circle cx="18.5" cy="17.5" r="3.5"/><circle cx="15" cy="5" r="1"/><path d="M12 17.5V14l-3-3 4-3 2 3h2"/>',
   photo: '<rect x="3" y="3" width="18" height="18" rx="2"/><circle cx="9" cy="9" r="2"/><path d="m21 15-3.1-3.1a2 2 0 0 0-2.8 0L6 21"/>',
@@ -535,7 +585,7 @@ const STR = {
     tip1: "地図を長押し(PC は右クリック)でピン A, B, C… を立てる", tip2: "「ここ」は最後に立てたピン、なければ地図の中心",
     tip3: "写真を添付すると、写っている場所も読み取ります", tip4: "右上のボタンで背景地図・3D・描いたものの一覧",
     more: " ほか", failed: "(失敗 {n})", listSep: "、", photoAlt: "添付写真", running: " ・実行中", confirmDelete: "このチャットを削除しますか？",
-    sendFailed: "送れませんでした: {e}", photoMax: "写真は4枚までです", photoBad: "この画像は読めませんでした", photoGps: "撮影地点あり", walkDist: "{d}歩く", nthStop: "{n}駅目で降りる", fromPlace: "出発", toPlace: "到着", moveDist: "移動距離 {d}", yen: "{n}円", mapBtn: "地図", prevTrain: "前の電車", nextTrain: "次の電車", depTime: "出発時刻", retimeFail: "その時刻の電車が見つかりませんでした", searching: "検索中…", bikeRide: "自転車", passLabel: "定期", m1: "1か月", m3: "3か月", m6: "6か月", cash: "現金", ic: "IC", exitTo: "出口", bestCar: "乗り換えやすい号車", carStairs: "階段", carEsc: "エスカレーター", carElev: "エレベーター", carN: "{n}号車", crowd: "混雑予測", crowdL: ["座れる", "立つ人が少し", "やや混雑", "混雑"], source: "出典", close: "閉じる", imgFailed: "画像を読み込めませんでした",
+    sendFailed: "送れませんでした: {e}", photoMax: "写真は4枚までです", photoBad: "この画像は読めませんでした", photoGps: "撮影地点あり", walkDist: "{d}歩く", nthStop: "{n}駅目で降りる", fromPlace: "出発", toPlace: "到着", moveDist: "移動距離 {d}", yen: "{n}円", mapBtn: "地図", save: "保存", savedOk: "保存済み", share: "共有", copied: "リンクをコピーしました", openNow: "営業中", closedNow: "営業時間外", stayN: "{n}分滞在", savedPlaces: "保存した場所", noSaved: "まだ保存した場所はありません", dSaved: "保存済み", fastest: "最速", fewest: "乗換少", cheapest: "最安", plan: "プラン", unsave: "保存を外す", prevTrain: "前の電車", nextTrain: "次の電車", depTime: "出発時刻", retimeFail: "その時刻の電車が見つかりませんでした", searching: "検索中…", bikeRide: "自転車", passLabel: "定期", m1: "1か月", m3: "3か月", m6: "6か月", cash: "現金", ic: "IC", exitTo: "出口", bestCar: "乗り換えやすい号車", carStairs: "階段", carEsc: "エスカレーター", carElev: "エレベーター", carN: "{n}号車", crowd: "混雑予測", crowdL: ["座れる", "立つ人が少し", "やや混雑", "混雑"], source: "出典", close: "閉じる", imgFailed: "画像を読み込めませんでした",
   },
   en: {
     layersEmpty: "Nothing drawn yet", drawn: "On the map", basemap: "Base map", chat: "Chat", chats: "Chats",
@@ -555,7 +605,7 @@ const STR = {
     tip1: "Long-press the map (right-click on a computer) to drop pins A, B, C…", tip2: "\"Here\" means the last pin, or the map centre",
     tip3: "Attach a photo and the agent reads the place from it", tip4: "The buttons at the top right switch the base map, 3D and the list of drawn items",
     more: " and more", failed: " ({n} failed)", listSep: ", ", photoAlt: "Attached photo", running: " · running", confirmDelete: "Delete this chat?",
-    sendFailed: "Could not send: {e}", photoMax: "Up to 4 photos", photoBad: "Could not read this image", photoGps: "Has a location", walkDist: "Walk {d}", nthStop: "Get off at stop {n}", fromPlace: "From", toPlace: "To", moveDist: "Distance {d}", yen: "¥{n}", mapBtn: "Map", prevTrain: "Earlier train", nextTrain: "Later train", depTime: "Departure", retimeFail: "No train found for that time", searching: "Searching…", bikeRide: "Bike", passLabel: "Commuter pass", m1: "1 mo", m3: "3 mo", m6: "6 mo", cash: "cash", ic: "IC", exitTo: "Exit", bestCar: "Best car", carStairs: "stairs", carEsc: "escalator", carElev: "elevator", carN: "car {n}", crowd: "Crowding", crowdL: ["seats free", "some standing", "busy", "crowded"], source: "Source", close: "Close", imgFailed: "Could not load the image",
+    sendFailed: "Could not send: {e}", photoMax: "Up to 4 photos", photoBad: "Could not read this image", photoGps: "Has a location", walkDist: "Walk {d}", nthStop: "Get off at stop {n}", fromPlace: "From", toPlace: "To", moveDist: "Distance {d}", yen: "¥{n}", mapBtn: "Map", save: "Save", savedOk: "Saved", share: "Share", copied: "Link copied", openNow: "Open now", closedNow: "Closed", stayN: "stay {n} min", savedPlaces: "Saved places", noSaved: "No saved places yet", dSaved: "Saved", fastest: "Fastest", fewest: "Fewest transfers", cheapest: "Cheapest", plan: "Plan", unsave: "Remove from saved", prevTrain: "Earlier train", nextTrain: "Later train", depTime: "Departure", retimeFail: "No train found for that time", searching: "Searching…", bikeRide: "Bike", passLabel: "Commuter pass", m1: "1 mo", m3: "3 mo", m6: "6 mo", cash: "cash", ic: "IC", exitTo: "Exit", bestCar: "Best car", carStairs: "stairs", carEsc: "escalator", carElev: "elevator", carN: "car {n}", crowd: "Crowding", crowdL: ["seats free", "some standing", "busy", "crowded"], source: "Source", close: "Close", imgFailed: "Could not load the image",
   },
 };
 const t = (k, v = {}) => String(STR[LANG][k] ?? STR.ja[k] ?? k).replace(/\{(\w+)\}/g, (_, x) => v[x] ?? "");
@@ -731,11 +781,12 @@ const DTHUMB = {
   rain: svgTile('<rect width="64" height="64" fill="#e6eef9"/><path d="M18 34a10 10 0 0 1 2-20 13 13 0 0 1 25 3 9 9 0 0 1 1 17z" fill="#fff"/><path d="M22 42l-3 8M32 42l-3 8M42 42l-3 8" stroke="#2f6fdf" stroke-width="3.5" stroke-linecap="round"/>'),
   shade: svgTile('<rect width="64" height="64" fill="#ecebe6"/><path d="M0 52L20 22l10 12 10-16 24 34z" fill="#b9b6ad"/><path d="M20 22l10 12-6 18H0z" fill="#8f8b81"/><path d="M40 18l24 34H44z" fill="#a19d93"/>'),
   build: svgTile('<rect width="64" height="64" fill="#f1f1ee"/><path d="M10 40l14-7 14 7-14 7z" fill="#dedcd6"/><path d="M10 40v-16l14 7v16z" fill="#bdb9b1"/><path d="M24 31v16l14-7V24z" fill="#cfccc5"/><path d="M10 24l14-7 14 7-14 7z" fill="#e8e6e1"/><path d="M34 48l10-5 10 5-10 5z" fill="#dedcd6"/><path d="M34 48V36l10 5v12z" fill="#bdb9b1"/><path d="M44 41v12l10-5V36z" fill="#cfccc5"/><path d="M34 36l10-5 10 5-10 5z" fill="#e8e6e1"/>'),
+  saved: svgTile('<rect width="64" height="64" fill="#f3efe4"/><path d="M-2 40L66 22" stroke="#fff" stroke-width="6"/><circle cx="24" cy="26" r="11" fill="#f5b400" stroke="#fff" stroke-width="3"/><path d="M24 19.5l2 4.2 4.6.6-3.3 3.2.8 4.5-4.1-2.2-4.1 2.2.8-4.5-3.3-3.2 4.6-.6z" fill="#fff"/><circle cx="44" cy="44" r="8" fill="#f5b400" stroke="#fff" stroke-width="2.5"/>'),
   labels: svgTile('<rect width="64" height="64" fill="#6b7a5c"/><path d="M0 44l24-6 10 26H0z" fill="#5b6a4d"/><text x="32" y="30" text-anchor="middle" font-family="system-ui" font-weight="700" font-size="17" fill="#fff" stroke="rgba(0,0,0,.35)" stroke-width="2" paint-order="stroke">Aa</text>'),
 };
 const MAP_TYPES = [["simple", "bmSimple"], ["ofm", "bmOfm"], ["photo", "bmPhoto"], ["terrain", "bmTerrain"], ["gsi", "bmGsi"], ["pale", "bmPale"]];
-const DETAIL_KEYS = [["rail", "dRail"], ["rain", "dRain"], ["shade", "dShade"], ["build", "dBuild"], ["labels", "dLabels"]];
-let details = (() => { try { return { labels: true, build: true, ...JSON.parse(store.get("mapchat.details") || "{}") }; } catch { return { labels: true, build: true }; } })();
+const DETAIL_KEYS = [["saved", "dSaved"], ["rail", "dRail"], ["rain", "dRain"], ["shade", "dShade"], ["build", "dBuild"], ["labels", "dLabels"]];
+let details = (() => { try { return { labels: true, build: true, saved: true, ...JSON.parse(store.get("mapchat.details") || "{}") }; } catch { return { labels: true, build: true, saved: true }; } })();
 function renderBasemaps() {
   $("basemaps").innerHTML = MAP_TYPES.map(([k, label]) =>
     `<button type="button" class="mt-tile${k === basemap ? " on" : ""}" data-bm="${k}"><span class="mt-img">${THUMB[k]}</span><span class="mt-name">${esc(t(label))}</span></button>`).join("");
@@ -750,7 +801,7 @@ $("details").addEventListener("click", (e) => {
   const b = e.target.closest("[data-detail]"); if (!b) return;
   details[b.dataset.detail] = !details[b.dataset.detail];
   store.set("mapchat.details", JSON.stringify(details));
-  renderBasemaps(); applyDetails();
+  renderBasemaps(); applyDetails(); renderSaved();
 });
 $("mt-close").innerHTML = icon("x", 2.4);
 $("mt-close").onclick = () => togglePop(null);
@@ -1264,8 +1315,12 @@ function cardHtml(layer) {
   const cp = o.commuter_pass || {};
   const pass = ["one_month", "three_months", "six_months"].filter((k) => cp[k]).map((k, i) => `${t({ one_month: "m1", three_months: "m3", six_months: "m6" }[k])} ${t("yen", { n: cp[k].toLocaleString() })}`).join(" · ");
   const dist = routeMetres(o) || o.m;
+  // What each alternative is best at, like a map app's route tradeoffs.
+  const best = (f) => { const v = opts.map(f).filter((x) => Number.isFinite(x)); if (v.length < 2 || Math.min(...v) === Math.max(...v)) return -1; return opts.findIndex((o) => f(o) === Math.min(...v)); };
+  const tags = {};
+  for (const [k, f] of [["fastest", (o) => o.minutes], ["fewest", (o) => (transit ? o.transfers : NaN)], ["cheapest", (o) => o.fare]]) { const i = best(f); if (i >= 0) (tags[i] ??= []).push(t(k)); }
   const tabs = opts.length > 1 ? `<div class="tabs">${opts.map((x, i) =>
-    `<button type="button" data-opt="${i}" class="${i === sel ? "on" : ""}"><b>${x.minutes != null ? esc(t("min", { n: x.minutes })) : "?"}</b>` +
+    `<button type="button" data-opt="${i}" class="${i === sel ? "on" : ""}">${tags[i] ? `<em class="tag">${esc(tags[i].join("・"))}</em>` : ""}<b>${x.minutes != null ? esc(t("min", { n: x.minutes })) : "?"}</b>` +
     `<span>${esc([x.depart ? t("depAt", { t: hhmm(x.depart) }) : x.label || "", x.transfers ? tTransfers(x.transfers) : transit ? t("noTransfer") : ""].filter(Boolean).join(" · "))}</span></button>`).join("")}</div>` : "";
   let rows = "";
   if (!transit) {
@@ -1312,11 +1367,91 @@ function cardHtml(layer) {
     `${retimeBar(layer, legs)}${tabs}${rows}` +
     (apple ? `<div class="card-foot"><a href="${apple}" target="_blank" rel="noopener">${t("openApple")} ↗</a></div>` : "");
 }
+// ---- place cards and plans --------------------------------------------------------
+const isSaved = (p) => savedList.some((x) => Math.abs(x.lat - p.lat) < 1e-4 && Math.abs(x.lon - p.lon) < 1e-4);
+function placeMeta(p) {
+  const bits = [];
+  if (p.rating) bits.push(`<span class="pc-rate">${icon("star", 0).replace('fill="none"', 'fill="currentColor"')}${esc(String(p.rating))}${p.reviews ? `<small>(${esc(String(p.reviews))})</small>` : ""}${p.rating_source ? `<small>${esc(p.rating_source)}</small>` : ""}</span>`);
+  for (const x of [p.price, p.category]) if (x) bits.push(`<span>${esc(x)}</span>`);
+  return bits.join("");
+}
+function placeActs(layerId, p) {
+  return `<div class="pc-acts"><button type="button" data-route-to="${esc(p.name)}">${icon("nav")}${esc(t("routeHere"))}</button>` +
+    `<button type="button" class="${isSaved(p) ? "on" : ""}" data-save="${layerId}:${p.n}">${icon("star", 2.2)}${esc(isSaved(p) ? t("savedOk") : t("save"))}</button>` +
+    `<button type="button" data-share="${layerId}:${p.n}">${icon("share")}${esc(t("share"))}</button></div>`;
+}
+function placesCardHtml(layer) {
+  const idx = layers.indexOf(layer), color = layerColor(Math.max(0, idx));
+  if (layer.data.itinerary) return planCardHtml(layer, color);
+  return `<div class="pc-title">${esc(layer.title)}</div><div class="pc-strip">${layer.data.places.map((p) => {
+    const open = p.open_now === true ? `<b class="ok">${esc(t("openNow"))}</b>` : p.open_now === false ? `<b class="ng">${esc(t("closedNow"))}</b>` : "";
+    return `<div class="pc" data-place="${p.n}">` +
+      `<div class="pc-img" style="--c:${color}">${p.image ? `<img src="${esc(proxied(p.image))}" alt="" loading="lazy" onerror="this.remove()">` : ""}<span class="pc-n">${p.n}</span></div>` +
+      `<div class="pc-body"><b class="pc-name">${esc(p.name)}</b><div class="pc-meta">${placeMeta(p)}</div>` +
+      `${open || p.hours ? `<div class="pc-open">${open}${p.hours ? `<span>${esc(p.hours)}</span>` : ""}</div>` : ""}` +
+      `${p.tip ? `<div class="pc-tip">${esc(p.tip)}</div>` : p.note ? `<div class="pc-note">${esc(p.note)}</div>` : ""}</div>` +
+      placeActs(layer.id, p) + `</div>`;
+  }).join("")}</div>`;
+}
+function planCardHtml(layer, color) {
+  const it = layer.data.itinerary, stops = layer.data.places;
+  const move = it.legs.reduce((t2, g) => t2 + (g.minutes ?? 0), 0), stay = stops.reduce((t2, p) => t2 + (p.stay_min ?? 0), 0);
+  const span = stops[0].time && stops[stops.length - 1].time ? `${stops[0].time} → ${stops[stops.length - 1].time}` : "";
+  let rows = "";
+  stops.forEach((p, i) => {
+    rows += `<div class="pl-stop" data-place="${p.n}"><div class="pl-time">${esc(p.time || "")}</div><div class="pl-rail"><span class="pl-n" style="--c:${color}">${p.n}</span></div>` +
+      `<div class="pl-body"><b>${esc(p.name)}</b>${p.stay_min ? `<span class="pl-stay">${icon("clock")}${esc(t("stayN", { n: p.stay_min }))}</span>` : ""}` +
+      `${p.note ? `<div class="pc-note">${esc(p.note)}</div>` : ""}${p.tip ? `<div class="pc-tip">${esc(p.tip)}</div>` : ""}${placeActs(layer.id, p)}</div></div>`;
+    const g = it.legs[i];
+    if (g) rows += `<div class="pl-leg"><div class="pl-time"></div><div class="pl-rail"><i style="--c:${color}"></i></div><div class="pl-body">${icon(it.mode === "cycling" ? "bike" : it.mode === "driving" ? "route" : it.mode === "transit" ? "list" : "walk")}<span>${esc([MODE_LABEL[it.mode] || "", g.minutes != null ? t("min", { n: g.minutes }) : "", fmtM(g.m)].filter(Boolean).join(" · "))}</span></div></div>`;
+  });
+  return `<div class="card-head rc-head"><div class="card-title">${esc(t("plan"))}　${esc(layer.title)}</div>${span ? `<div class="card-big">${esc(span).replace("→", '<span class="arrow">→</span>')}</div>` : ""}` +
+    `<div class="card-sub">${esc([fmtDur(move + stay), MODE_LABEL[it.mode] || ""].filter(Boolean).join("　"))}</div></div><div class="pl">${rows}</div>`;
+}
+const fmtDur = (m) => m >= 60 ? (LANG === "en" ? `${Math.floor(m / 60)} h ${m % 60} min` : `${Math.floor(m / 60)}時間${m % 60 ? `${m % 60}分` : ""}`) : t("min", { n: m });
+const anyCardHtml = (layer) => layer.type === "places" ? placesCardHtml(layer) : cardHtml(layer);
+
+// ---- saved places -----------------------------------------------------------------
+let savedList = [];
+const savedMarkers = [];
+async function loadSaved() { try { savedList = await (await fetch("api/saved")).json(); } catch { savedList = []; } renderSaved(); }
+function renderSaved() {
+  savedMarkers.splice(0).forEach((m) => m.remove());
+  if (details.saved) for (const p of savedList) {
+    const el = document.createElement("div"); el.className = "sv-root"; el.innerHTML = `<span class="sv">${icon("star", 0).replace('fill="none"', 'fill="currentColor"')}</span>`;
+    savedMarkers.push(withDetail(new maplibregl.Marker({ element: el, anchor: "center" }).setLngLat([p.lon, p.lat]),
+      `<b>${esc(p.name)}</b>${p.note ? `<div>${esc(p.note)}</div>` : ""}<div class="acts"><button data-ask="${esc(t("askAbout", { n: p.name }))}">${t("askBtn")}</button><button data-route-to="${esc(p.name)}">${t("routeHere")}</button><button data-unsave="${p.id}">${t("unsave")}</button></div>`).addTo(map));
+  }
+  if ($("saved-list")) $("saved-list").innerHTML = savedList.length ? savedList.slice().reverse().map((p) =>
+    `<div class="row" data-saved="${p.id}">${icon("star", 2.2).replace('class="i"', 'class="i" style="width:15px;height:15px;color:#f5b400"')}<span>${esc(p.name)}</span><button title="${esc(t("unsave"))}" data-unsave="${p.id}">${icon("x", 2.4).replace('class="i"', 'class="i" style="width:14px;height:14px"')}</button></div>`).join("") : `<div class="row" style="color:var(--muted)">${esc(t("noSaved"))}</div>`;
+  renderCards();
+}
+async function toggleSave(p) {
+  const hit = savedList.find((x) => Math.abs(x.lat - p.lat) < 1e-4 && Math.abs(x.lon - p.lon) < 1e-4);
+  if (hit) await fetch(`api/saved/${hit.id}`, { method: "DELETE" });
+  else await fetch("api/saved", { method: "POST", body: JSON.stringify({ name: p.name, lat: p.lat, lon: p.lon, note: p.tip || p.note, url: p.url, category: p.category }) });
+  await loadSaved();
+}
+function toast(msg) { const el = $("toast"); el.textContent = msg; el.hidden = false; clearTimeout(toast.t); toast.t = setTimeout(() => (el.hidden = true), 1800); }
+async function sharePlace(p) {
+  const url = `https://maps.apple.com/?ll=${p.lat},${p.lon}&q=${encodeURIComponent(p.name)}`;
+  const text = [p.name, p.tip || p.note].filter(Boolean).join(" — ");
+  try { if (navigator.share) { await navigator.share({ title: p.name, text, url }); return; } } catch { return; }
+  try { await navigator.clipboard.writeText(`${text}\n${url}`); toast(t("copied")); } catch {}
+}
+document.addEventListener("click", (e) => {
+  const un = e.target.closest("[data-unsave]");
+  if (un) { fetch(`api/saved/${un.dataset.unsave}`, { method: "DELETE" }).then(loadSaved); closeDetail(); return; }
+  const go = e.target.closest("#saved-list [data-saved] span");
+  if (go) { const p = savedList.find((x) => x.id === go.parentElement.dataset.saved); if (p) map.flyTo({ center: [p.lon, p.lat], zoom: Math.max(map.getZoom(), 16) }); return; }
+  const send = e.target.closest("[data-send]");
+  if (send && !isRunning) { $("input").value = send.dataset.send; $("form").requestSubmit(); }
+});
 function renderCards() {
   log.querySelectorAll(".card[data-layer]").forEach((el) => {
     const layer = layers.find((l) => l.id === el.dataset.layer);
     const open = [...el.querySelectorAll("details[open]")].map((d) => d.closest("[data-leg]")?.dataset.leg);
-    el.innerHTML = layer ? cardHtml(layer) : `<div class="card-head"><span>${t("removedRoute")}</span></div>`;
+    el.innerHTML = layer ? anyCardHtml(layer) : `<div class="card-head"><span>${t("removedRoute")}</span></div>`;
     el.classList.toggle("gone", !layer);
     el.querySelectorAll("details").forEach((d) => { if (open.includes(d.closest("[data-leg]")?.dataset.leg)) d.open = true; });
   });
@@ -1324,6 +1459,18 @@ function renderCards() {
 document.addEventListener("click", (e) => {
   const card = e.target.closest(".card[data-layer]"); if (!card) return;
   const layer = layers.find((l) => l.id === card.dataset.layer); if (!layer) return;
+  if (layer.type === "places") {
+    const placeOf = (v) => layer.data.places.find((p) => String(p.n) === String(v).split(":")[1]);
+    const sv = e.target.closest("[data-save]"); if (sv) { const p = placeOf(sv.dataset.save); if (p) toggleSave(p); return; }
+    const shb = e.target.closest("[data-share]"); if (shb) { const p = placeOf(shb.dataset.share); if (p) sharePlace(p); return; }
+    if (e.target.closest("button, a")) return;
+    const pc = e.target.closest("[data-place]");
+    if (pc) {
+      const p = layer.data.places.find((x) => String(x.n) === pc.dataset.place);
+      if (p) { map.flyTo({ center: [p.lon, p.lat], zoom: Math.max(map.getZoom(), 16) }); if (isPhone() && sheet === "full") setSheet("half"); }
+    }
+    return;
+  }
   const sh = e.target.closest("[data-shift]");
   if (sh) { retimeLayer(layer.id, { step: Number(sh.dataset.shift) }, card); return; }
   if (e.target.closest(".rc-retime")) return;
@@ -1386,6 +1533,7 @@ const TOOL_JA = {
   WebSearch: "ウェブを検索", WebFetch: "ページを読む", hotpepper: "お店の情報を確認", weather: "天気を確認",
   show_places: "地図に地点を表示", show_route: "地図に経路を表示", show_transit: "地図に経路を表示", show_area: "地図に範囲を表示",
   focus_map: "地図を移動", clear_map: "地図を消去", get_map_view: "地図の状態を確認",
+  show_itinerary: "プランを作成", get_saved_places: "保存した場所を確認", show_images: "写真を表示", navi_route: "経路を検索", bike_share: "シェアサイクルを確認",
   get_timeline: "行動履歴を確認", get_latest_location: "最新の位置を確認", search_visits: "訪問履歴を検索",
 };
 const TOOL_EN = {
@@ -1396,6 +1544,7 @@ const TOOL_EN = {
   WebSearch: "Searching the web", WebFetch: "Reading a page", hotpepper: "Checking shop details", weather: "Checking the weather",
   show_places: "Showing places on the map", show_route: "Drawing the route", show_transit: "Drawing the route", show_area: "Drawing an area",
   focus_map: "Moving the map", clear_map: "Clearing the map", get_map_view: "Reading the map view",
+  show_itinerary: "Making a plan", get_saved_places: "Checking saved places", show_images: "Showing photos", navi_route: "Searching routes", bike_share: "Checking bike share",
   get_timeline: "Checking location history", get_latest_location: "Checking the latest location", search_visits: "Searching past visits",
 };
 const toolLabel = (name) => { const k = String(name).split("__").pop(); return (LANG === "en" ? TOOL_EN : TOOL_JA)[k] || k; };
@@ -1432,6 +1581,7 @@ function addItem(it) {
   log.querySelector(".empty")?.remove();
   let el;
   if (it.kind === "user") {
+    log.querySelectorAll(".suggest").forEach((x) => x.remove()); // chips belong to the answer before
     el = document.createElement("div"); el.className = "msg user"; el.textContent = it.text;
     if ((it.images || []).length) {
       const strip = document.createElement("div"); strip.className = "thumbs";
@@ -1451,13 +1601,18 @@ function addItem(it) {
   } else if (it.kind === "card") {
     el = document.createElement("div"); el.className = "card"; el.dataset.layer = it.layer;
     const layer = layers.find((l) => l.id === it.layer);
-    el.innerHTML = layer ? cardHtml(layer) : `<div class="card-head"><span>${t("removedRoute")}</span></div>`;
+    el.innerHTML = layer ? anyCardHtml(layer) : `<div class="card-head"><span>${t("removedRoute")}</span></div>`;
+    if (layer?.type === "places") el.classList.add(layer.data.itinerary ? "plan" : "places");
+  } else if (it.kind === "suggest") {
+    el = document.createElement("div"); el.className = "suggest";
+    el.innerHTML = it.items.map((q) => `<button type="button" data-send="${esc(q)}">${esc(q)}</button>`).join("");
   }
   else if (it.kind === "assistant") {
     if (partialEl) { partialEl.remove(); partialEl = null; partialText = ""; }
     el = document.createElement("div"); el.className = "msg assistant"; el.innerHTML = md(it.text);
     el.querySelectorAll("a").forEach((a) => { a.target = "_blank"; a.rel = "noopener"; });
   } else if (it.kind === "tool") {
+    if (/suggest_followups$/.test(it.name)) return; // its chips are the visible part
     const g = activityGroup();
     const item = document.createElement("details"); item.className = `act-item ${it.status}`; item.dataset.id = it.id;
     item.dataset.label = toolLabel(it.name);
@@ -1470,6 +1625,8 @@ function addItem(it) {
   } else if (it.kind === "error") { el = document.createElement("div"); el.className = "msg error"; el.textContent = it.text; }
   else if (it.kind === "done") { el = document.createElement("div"); el.className = "msg done"; el.textContent = it.info || ""; }
   if (el) { if (partialEl) log.insertBefore(el, partialEl); else log.appendChild(el); }
+  // Follow-up chips always close the answer, even when the agent offered them before its last words.
+  if (it.kind === "assistant" || it.kind === "done") { const sg = [...log.querySelectorAll(".suggest")].pop(); if (sg && sg.nextElementSibling) (it.kind === "done" ? el : log.lastElementChild).before(sg); }
   updateThinking();
   updatePeek();
 }
@@ -1792,6 +1949,7 @@ $("input").addEventListener("blur", () => setTimeout(followKeyboard, 100));
 
 (async () => {
   renderPins();
+  loadSaved();
   renderCtx();
   const list = await refreshSessions();
   const want = location.hash.slice(1) || store.get("mapchat.session");

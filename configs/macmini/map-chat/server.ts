@@ -43,6 +43,7 @@ const PAGE_PATH = join(import.meta.dir, "index.html");
 const SESSIONS_DIR = join(STATE, "sessions");
 const IMAGES_DIR = join(STATE, "images");
 const PROXY_DIR = join(STATE, "imgcache"); // remote pictures fetched for the page, by URL hash
+const SAVED_FILE = join(STATE, "saved.json"); // places the user starred, shared by every chat
 const PROXY_MAX_BYTES = 8 * 1024 * 1024;
 const TRANSITOUS = "https://api.transitous.org/api/v5/plan";
 const MAX_IMAGES = 4;
@@ -60,6 +61,7 @@ type LogItem =
   | { kind: "user"; text: string; images?: string[]; at: number }
   | { kind: "card"; layer: string; at: number }
   // Pictures in the chat: remote ones by URL (shown through /api/img), tool output saved under images/.
+  | { kind: "suggest"; items: string[]; at: number } // follow-up questions offered as chips
   | { kind: "media"; title?: string; items: { url?: string; id?: string; caption?: string; source?: string }[]; at: number }
   | { kind: "assistant"; text: string; at: number }
   | { kind: "tool"; id: string; name: string; input: Json; status: "running" | "done" | "error"; summary?: string; at: number }
@@ -752,8 +754,17 @@ const UI_TOOLS = [
               lat: num,
               lon: num,
               note: { type: "string", description: "One short line: rating, hours, why it is listed" },
-              image: { type: "string", description: "Optional photo URL of the place, as found on a page you read (shown in its popup)" },
+              image: { type: "string", description: "Optional photo URL of the place, as found on a page you read (shown in its card and popup)" },
               url: { type: "string" },
+              rating: { type: "number", description: "e.g. tabelog 3.58 (say which site in rating_source)" },
+              rating_source: { type: "string", description: "e.g. 食べログ" },
+              reviews: { type: "number", description: "number of reviews behind the rating" },
+              price: { type: "string", description: "price range, e.g. ¥1,000〜¥1,999" },
+              hours: { type: "string", description: "today's hours, e.g. 11:00-22:00" },
+              open_now: { type: "boolean" },
+              category: { type: "string", description: "e.g. カフェ, ラーメン, 公園" },
+              tip: { type: "string", description: "one insider tip from real reviews, quoted or paraphrased, 60 chars max" },
+              phone: { type: "string" },
             },
             required: ["name", "lat", "lon"],
           },
@@ -887,6 +898,59 @@ const UI_TOOLS = [
     inputSchema: { type: "object", properties: {} },
   },
   {
+    name: "show_itinerary",
+    description:
+      "A plan of stops in order (an afternoon out, a day trip, errands): numbered pins, the path " +
+      "between consecutive stops (walking / cycling / driving from Apple Maps, or straight lines for " +
+      "transit), and an itinerary card in the chat with each stop's time, how long to stay, a short " +
+      "tip, and the travel time to the next stop. Use it instead of show_places + show_route when " +
+      "the user asks for a plan or a course.",
+    inputSchema: {
+      type: "object",
+      properties: {
+        title: { type: "string" },
+        mode: { type: "string", enum: ["walking", "cycling", "driving", "transit"], description: "how the user moves between stops" },
+        stops: {
+          type: "array",
+          minItems: 2,
+          maxItems: 12,
+          items: {
+            type: "object",
+            properties: {
+              name: { type: "string" }, lat: num, lon: num,
+              time: { type: "string", description: "arrival time, HH:MM" },
+              stay_min: { type: "number", description: "minutes to spend there" },
+              note: { type: "string", description: "what to do there, one line" },
+              tip: { type: "string", description: "an insider tip, 60 chars max" },
+              url: { type: "string" }, image: { type: "string" },
+            },
+            required: ["name", "lat", "lon"],
+          },
+        },
+      },
+      required: ["title", "stops"],
+    },
+  },
+  {
+    name: "suggest_followups",
+    description:
+      "Offer 2-4 short follow-up questions the user is likely to ask next, shown as tappable chips under " +
+      "your answer (each under 25 characters, in the user's language, specific to this answer). Call it " +
+      "once at the end of most answers.",
+    inputSchema: {
+      type: "object",
+      properties: { questions: { type: "array", items: { type: "string" }, minItems: 1, maxItems: 4 } },
+      required: ["questions"],
+    },
+  },
+  {
+    name: "get_saved_places",
+    description:
+      "The places the user starred (saved), with name, coordinates, category and note. Use them as taste " +
+      "signals (favourite kinds of cafes, cuisines, areas) and when the user asks about their saved places.",
+    inputSchema: { type: "object", properties: {} },
+  },
+  {
     name: "get_map_view",
     description:
       "What the user is looking at right now: map center, zoom, visible bounds, the pin they " +
@@ -933,6 +997,25 @@ function toolImages(s: Session, name: string, content: Json): void {
   if (items.length) push(s, { kind: "media", items, at: Date.now() });
 }
 
+function richPlace(p: Json): Json {
+  const out: Json = {};
+  const str = (k: string, n = 80) => { if (p[k] != null && String(p[k]).trim()) out[k] = String(p[k]).slice(0, n); };
+  if (Number.isFinite(Number(p.rating)) && Number(p.rating) > 0) out.rating = Math.round(Number(p.rating) * 100) / 100;
+  if (Number.isFinite(Number(p.reviews)) && Number(p.reviews) > 0) out.reviews = Math.round(Number(p.reviews));
+  if (typeof p.open_now === "boolean") out.open_now = p.open_now;
+  str("rating_source", 20); str("price", 30); str("hours", 40); str("category", 30); str("tip", 90); str("phone", 20);
+  return out;
+}
+
+// Starred places, kept across chats. The agent reads them for taste (get_saved_places); the page
+// stars and unstars through /api/saved.
+type Saved = { id: string; name: string; lat: number; lon: number; note?: string; url?: string; category?: string; at: number };
+let saved: Saved[] = (() => { try { return JSON.parse(readFileSync(SAVED_FILE, "utf8")); } catch { return []; } })();
+function saveSaved(): void {
+  writeFileSync(`${SAVED_FILE}.tmp`, JSON.stringify(saved), { mode: 0o600 });
+  renameSync(`${SAVED_FILE}.tmp`, SAVED_FILE);
+}
+
 async function uiTool(s: Session, name: string, a: Json): Promise<string> {
   const fit = a.fit !== false;
   if (name === "show_places") {
@@ -944,10 +1027,13 @@ async function uiTool(s: Session, name: string, a: Json): Promise<string> {
       note: p.note ? String(p.note) : undefined,
       url: p.url ? String(p.url) : undefined,
       image: httpUrl(p.image),
+      ...richPlace(p),
     }));
     if (!places.length) throw new Error("places is empty or has no valid lat/lon");
     const l = addLayer(s, "places", a.title, { places }, fit);
-    return `shown ${places.length} places as layer ${l.id} (${l.title})`;
+    // A row of place cards in the chat when there is something to show beyond a name.
+    if (places.length > 1 || places.some((p: Json) => p.rating || p.tip || p.image || p.hours || p.price)) push(s, { kind: "card", layer: l.id, at: Date.now() });
+    return `shown ${places.length} places as layer ${l.id} (${l.title}), with place cards in the chat`;
   }
   if (name === "show_route" || name === "show_transit") {
     const mode = name === "show_transit" ? "transit" : String(a.mode ?? "line");
@@ -1025,6 +1111,56 @@ async function uiTool(s: Session, name: string, a: Json): Promise<string> {
     emit(s.id, { type: "clear" });
     return "cleared";
   }
+  if (name === "show_itinerary") {
+    const stops = (Array.isArray(a.stops) ? a.stops : []).filter(okPoint).slice(0, 12).map((p: Json, i: number) => ({
+      n: i + 1,
+      name: String(p.name ?? ""),
+      lat: Number(p.lat),
+      lon: Number(p.lon),
+      time: p.time ? String(p.time).slice(0, 16) : undefined,
+      stay_min: Number(p.stay_min) > 0 ? Math.round(Number(p.stay_min)) : undefined,
+      note: p.note ? String(p.note).slice(0, 120) : undefined,
+      tip: p.tip ? String(p.tip).slice(0, 90) : undefined,
+      url: httpUrl(p.url),
+      image: httpUrl(p.image),
+    }));
+    if (stops.length < 2) throw new Error("an itinerary needs at least 2 stops with lat/lon");
+    const mode = ["walking", "cycling", "driving"].includes(String(a.mode)) ? String(a.mode) : String(a.mode) === "transit" ? "transit" : "walking";
+    // The legs between stops: real paths and times where Apple can give them.
+    const legs = await Promise.all(
+      stops.slice(1).map(async (b: Json, i: number) => {
+        const from = stops[i];
+        if (APPLE_MODE[mode]) {
+          try {
+            const [l] = await appleDirections(from, b, mode, false);
+            return { minutes: l.minutes, m: l.m, coords: l.coords };
+          } catch {
+            // straight line below
+          }
+        }
+        return { coords: [[from.lon, from.lat], [b.lon, b.lat]] };
+      }),
+    );
+    const l = addLayer(s, "places", a.title, { places: stops, itinerary: { mode, legs } }, a.fit !== false);
+    addLayer(s, "route", `${l.title}`, {
+      mode: mode === "transit" ? "line" : mode,
+      options: [{ legs: legs.map((g, i) => ({ mode: mode === "transit" ? "line" : mode, from: stops[i], to: stops[i + 1], minutes: g.minutes, m: g.m, coords: g.coords })) }],
+      selected: 0,
+      itineraryOf: l.id,
+    }, false);
+    push(s, { kind: "card", layer: l.id, at: Date.now() });
+    const total = legs.reduce((t, g) => t + (g.minutes ?? 0), 0);
+    return `itinerary ${l.id} with ${stops.length} stops drawn (moving about ${total} min in total${mode === "transit" ? ", transit legs drawn straight" : ""})`;
+  }
+  if (name === "suggest_followups") {
+    const items = (Array.isArray(a.questions) ? a.questions : []).map((q: Json) => String(q).trim().slice(0, 40)).filter(Boolean).slice(0, 4);
+    if (!items.length) throw new Error("questions is empty");
+    push(s, { kind: "suggest", items, at: Date.now() });
+    return "shown as chips";
+  }
+  if (name === "get_saved_places") {
+    return JSON.stringify(saved.slice(-50).map(({ name, lat, lon, category, note }) => ({ name, lat, lon, category, note })));
+  }
   if (name === "get_map_view") {
     return JSON.stringify({
       view: s.view,
@@ -1075,6 +1211,10 @@ const SYSTEM_PROMPT = `あなたは「地図付きチャット」の裏側で動
 - ユーザーのメッセージ冒頭の [地図] 行は、ユーザーが今見ている地図の中心・範囲と、ユーザーが立てたピン(A, B, C… と名前・座標)です。「ピンA」「AとBの間」のようにピンを名指しされたらその座標を使います。「ここ」「この辺」は最後に立てたピン(なければ地図の中心)を指します。より新しい状態が要るときは get_map_view を呼びます。ユーザーのピンは地図に出ているので、show_places で描き直す必要はありません。
 - 答えはユーザーがメッセージを書いた言語で書きます(日本語なら日本語、英語なら英語)。結論から簡潔に書きます。地図に出したものは本文で全部を繰り返さず、要点と番号だけにします。出典(サイト名と日付)を添えます。
 - 写真が答えの助けになるとき(店の外観や料理、名所、駅の出口、景色など)は、mapui の show_images でチャットに出します。読んだページで実際に見つけた画像 URL(og:image、ページ内の画像、Wikimedia Commons、公式サイト)だけを使い、URL を作り出したり書き換えたり(縮小画像の幅を変えるなど)しません。キャプションと出典ページを添えます。地点に写真があれば show_places の image にも入れます。
+- 店や施設を出すときは show_places の各地点に、分かる範囲で rating(と rating_source)、reviews、price、hours、open_now、category、tip(実際の口コミから拾ったひとこと)、image を入れます。チャットに写真付きのカードとして並びます。おすすめを聞かれたときは、出す店それぞれについて食べログなどを1ページだけ読み、評価・口コミ数・価格帯・ひとこと(tip)・写真を埋めます。本文は比較と結論に絞ります。
+- 「午後に回るコース」「日帰りプラン」のような頼みには show_itinerary を使い、各地点に時刻・滞在時間・ひとことを付けます。
+- 好みが関わる質問(おすすめ、どこがいいか)では get_saved_places で保存済みの場所を見て、傾向を踏まえて選びます。
+- 返答の最後に suggest_followups で、次に聞きそうな短い質問を2〜3個出します。
 - 絵文字は使いません(本文・見出し・箇条書きのどこにも)。
 - このマシンのファイルやシェルには触れません。調べ物と地図の操作だけをします。`;
 
@@ -1088,6 +1228,10 @@ const SYSTEM_PROMPT_EN = `You are the agent behind a "map chat". The user has a 
 - The [地図] line at the start of each message is the map the user is looking at: centre, bounds, and the pins they dropped (A, B, C... with names and coordinates). Use a pin's coordinates when the user names it ("pin A", "between A and B"). "Here" means the last pin, or the map centre if there is none. Call get_map_view when you need a fresher state. The user's pins are already on the map; do not redraw them.
 - Answer in the language the user wrote the message in: Japanese if they write in Japanese, English if they write in English. Conclusion first, briefly. In English answers, give Japanese place names in their usual English / romanised form, with the Japanese in brackets when it helps. Do not list everything you drew; give the key points and the numbers. Cite sources (site and date).
 - When pictures help (a shop's exterior or dishes, a landmark, a station exit, a view), show them with mapui show_images. Only use image URLs you actually found on a page you read (og:image, an <img>, Wikimedia Commons, the official site), exactly as found; never invent or edit one (for example by changing a thumbnail's width). Add a caption and the source page. Put a place's photo in show_places' image too.
+- For shops and venues, fill show_places' rating (with rating_source), reviews, price, hours, open_now, category, tip (a line from real reviews) and image where you know them: they appear as place cards with photos. When asked for recommendations, read one page per place (tabelog or similar) to fill rating, reviews, price, tip and image. Keep the text to comparison and conclusion.
+- For a plan or a course ("an afternoon around here", "a day trip"), use show_itinerary with times, stay lengths and a tip per stop.
+- For taste questions (recommendations, "where should I go"), check get_saved_places first and lean on what the user has saved.
+- End most answers with suggest_followups: 2-3 short questions the user is likely to ask next.
 - Never use emoji anywhere in your answers.
 - Do not touch this machine's files or shell. Only research and drive the map.`;
 
@@ -1518,6 +1662,30 @@ function sse(s: Session): Response {
   });
 }
 
+async function savedApi(req: Request, id?: string): Promise<Response> {
+  if (req.method === "GET") return json(saved);
+  if (req.method === "POST") {
+    const b = await body(req);
+    if (!okPoint(b) || !String(b.name ?? "").trim()) return json({ error: "name, lat and lon are required" }, 400);
+    // The same spot twice is one entry.
+    saved = saved.filter((x) => !(Math.abs(x.lat - Number(b.lat)) < 1e-4 && Math.abs(x.lon - Number(b.lon)) < 1e-4));
+    const item: Saved = {
+      id: randomUUID().slice(0, 8), name: String(b.name).slice(0, 80), lat: Number(b.lat), lon: Number(b.lon),
+      note: b.note ? String(b.note).slice(0, 120) : undefined, url: httpUrl(b.url), category: b.category ? String(b.category).slice(0, 30) : undefined, at: Date.now(),
+    };
+    saved.push(item);
+    if (saved.length > 500) saved = saved.slice(-500);
+    saveSaved();
+    return json(item, 201);
+  }
+  if (req.method === "DELETE" && id) {
+    saved = saved.filter((x) => x.id !== id);
+    saveSaved();
+    return json({ ok: true });
+  }
+  return json({ error: "not found" }, 404);
+}
+
 async function api(req: Request, path: string[]): Promise<Response> {
   const m = req.method;
   if (path.length === 1 && m === "GET") {
@@ -1876,6 +2044,7 @@ Bun.serve({
     }
     if (url.pathname === "/api/revgeo" && req.method === "GET") return revgeo(url);
     const parts = url.pathname.split("/").filter(Boolean);
+    if (parts[0] === "api" && parts[1] === "saved") return savedApi(req, parts[2]);
     if (parts[0] === "api" && parts[1] === "sessions") {
       try {
         return await api(req, parts.slice(1));
