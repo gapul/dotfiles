@@ -503,7 +503,8 @@ function cached<T>(m: Map<string, Promise<T>>, k: string, f: () => Promise<T>): 
 const ptKey = (p: Pt) => `${p.lat.toFixed(4)},${p.lon.toFixed(4)}`;
 
 async function snapLeg(leg: Leg): Promise<Snap | null> {
-  return cached(snapCache, `${leg.mode}|${leg.line ?? ""}|${leg.code ?? ""}|${ptKey(leg.from)}|${ptKey(leg.to)}`, () => snapLegFresh(leg));
+  // A miss is remembered (retimes stay fast), but not one caused by a server being unreachable.
+  return cached(snapCache, `${leg.mode}|${leg.line ?? ""}|${leg.code ?? ""}|${ptKey(leg.from)}|${ptKey(leg.to)}`, () => snapLegFresh(leg)).catch(() => null);
 }
 
 async function snapLegFresh(leg: Leg): Promise<Snap | null> {
@@ -515,8 +516,90 @@ async function snapLegFresh(leg: Leg): Promise<Snap | null> {
   return (
     (Number.isFinite(at) && (await snapLegAt(leg, core, at))) ||
     (await snapLegAt(leg, core, Number.NaN)) ||
-    (await snapByTrip(leg, core, at))
+    (await snapByTrip(leg, core, at)) ||
+    (await snapByOsm(leg, core).then((r) => {
+      if (r === undefined) throw new Error("no Overpass server answered");
+      return r;
+    }))
   );
+}
+
+// Lines Transitous has no track for (JR in Tokyo): the line's route relation in OpenStreetMap,
+// followed along its ways from the station nearest our boarding point to the one nearest our
+// alighting point (shortest path over the relation's ways, clipped to the area of the trip).
+// Public Overpass servers come and go (overpass-api.de times out from here at times): try in turn.
+const OVERPASS = (process.env.MAP_CHAT_OVERPASS ?? "https://maps.mail.ru/osm/tools/overpass/api/interpreter,https://overpass.private.coffee/api/interpreter,https://overpass-api.de/api/interpreter").split(",");
+async function overpass(q: string): Promise<Json | null> {
+  for (const u of OVERPASS) {
+    try {
+      const r = await fetch(u, { method: "POST", body: new URLSearchParams({ data: q }), headers: { "User-Agent": "map-chat (personal)" }, signal: AbortSignal.timeout(25000) });
+      if (r.ok) return (await r.json()) as Json;
+    } catch {
+      // next server
+    }
+  }
+  return null;
+}
+// Null: OSM has no usable track for this leg. Undefined: no Overpass server answered (try again later).
+async function snapByOsm(leg: Leg, core: string): Promise<Snap | null | undefined> {
+  const { from, to } = leg;
+  const pad = 0.012;
+  const S = Math.min(from.lat, to.lat) - pad, N = Math.max(from.lat, to.lat) + pad;
+  const W = Math.min(from.lon, to.lon) - pad, E = Math.max(from.lon, to.lon) + pad;
+  const kind = leg.mode === "BUS" ? "bus" : leg.mode === "TRAM" ? "tram" : "train|subway|light_rail|monorail|tram";
+  const q = `[out:json][timeout:20];rel(around:600,${from.lat},${from.lon})[type=route][route~"^(${kind})$"]->.a;` +
+    `rel(around:600,${to.lat},${to.lon})[type=route][route~"^(${kind})$"]->.b;` +
+    // Only the line itself (by name or ref), so the answer stays small and quick.
+    `rel.a.b[~"^(name|ref|name:en|name:ja)$"~"${core.replace(/[\\^$.|?*+()[\]{}"]/g, "\\$&")}",i]->.r;.r out body;way(r.r);out geom(${S},${W},${N},${E});`;
+  try {
+    const res = await overpass(q);
+    if (!res) return undefined;
+    const els: Json[] = res.elements ?? [];
+    const rels = els.filter((e) => e.type === "relation" && fold([e.tags?.name, e.tags?.ref, e.tags?.["name:en"], e.tags?.["name:ja"]].filter(Boolean).join(" ")).replace(/\s+/g, "").includes(core));
+    if (!rels.length) return null;
+    const wayIds = new Set(rels.flatMap((e) => (e.members ?? []).filter((m: Json) => m.type === "way" && !/platform|stop/.test(m.role ?? "")).map((m: Json) => m.ref)));
+    // A graph over the ways' points; nodes are joined where ways share a point.
+    const key = (c: number[]) => `${c[0].toFixed(6)},${c[1].toFixed(6)}`;
+    const pts = new Map<string, number[]>(), adj = new Map<string, { k: string; d: number }[]>();
+    const m2 = (a: number[], b: number[]) => Math.hypot((b[0] - a[0]) * Math.cos((a[1] * Math.PI) / 180), b[1] - a[1]) * 111320;
+    for (const w of els) {
+      if (w.type !== "way" || !wayIds.has(w.id) || !Array.isArray(w.geometry)) continue;
+      const g: number[][] = w.geometry.filter((x: Json) => x && Number.isFinite(x.lat)).map((x: Json) => [x.lon, x.lat]);
+      for (let i = 0; i < g.length; i++) {
+        const k = key(g[i]);
+        pts.set(k, g[i]);
+        if (!adj.has(k)) adj.set(k, []);
+        if (i) { const p = key(g[i - 1]), d = m2(g[i - 1], g[i]); adj.get(k)!.push({ k: p, d }); adj.get(p)!.push({ k, d }); }
+      }
+    }
+    if (pts.size < 2) return null;
+    const nearest = (p: Pt) => { let best = "", bd = Infinity; for (const [k, c] of pts) { const d = m2(c, [p.lon, p.lat]); if (d < bd) { bd = d; best = k; } } return { k: best, d: bd }; };
+    const a = nearest(from), b = nearest(to);
+    if (a.d > 600 || b.d > 600 || a.k === b.k) return null;
+    // Dijkstra (the graph is a few thousand points at most).
+    const dist = new Map<string, number>([[a.k, 0]]), prev = new Map<string, string>(), done = new Set<string>();
+    const open = [a.k];
+    while (open.length) {
+      let bi = 0;
+      for (let i = 1; i < open.length; i++) if (dist.get(open[i])! < dist.get(open[bi])!) bi = i;
+      const u = open.splice(bi, 1)[0];
+      if (u === b.k) break;
+      if (done.has(u)) continue;
+      done.add(u);
+      for (const e of adj.get(u) ?? []) {
+        const nd = dist.get(u)! + e.d;
+        if (nd < (dist.get(e.k) ?? Infinity)) { dist.set(e.k, nd); prev.set(e.k, u); open.push(e.k); }
+      }
+    }
+    if (!dist.has(b.k)) return null;
+    const path: number[][] = [];
+    for (let k: string | undefined = b.k; k; k = prev.get(k)) path.unshift(pts.get(k)!);
+    // A path far longer than the trip means the graph had a hole and went around the loop.
+    if ((dist.get(b.k) ?? 0) > m2([from.lon, from.lat], [to.lon, to.lat]) * 3 + 2000) return null;
+    return { coords: path, stops: [] };
+  } catch {
+    return null;
+  }
 }
 
 // A Transitous leg (or whole trip) cut to our boarding and alighting stations. Null when it does
@@ -616,7 +699,9 @@ async function snapLegAt(leg: Leg, core: string, at: number): Promise<Snap | nul
         if (!names.includes(core)) continue;
         const g = l.legGeometry;
         if (!g?.points) continue;
-        const cut = cutLeg(leg, l);
+        // Strict: the planner may board the same line at a neighbouring station (walk to 森下, ride
+        // from there); cutting that leg "nearest" to our station starts the line a station away.
+        const cut = cutLeg(leg, l, true);
         if (cut) return cut;
       }
     }
@@ -624,6 +709,28 @@ async function snapLegAt(leg: Leg, core: string, at: number): Promise<Snap | nul
     // keep the straight line
   }
   return null;
+}
+
+// Make a route one continuous line: each leg starts where the previous one ended (a transfer or a
+// station exit inside the building is a short straight piece), and the first and last legs reach
+// the origin and destination. Pieces longer than ~800 m are left as gaps; they mean bad data.
+function stitch(o: RouteOption, from?: Pt, to?: Pt): RouteOption {
+  const legs = o.legs ?? [];
+  const m = (a: number[], b: number[]) => Math.hypot((b[0] - a[0]) * Math.cos((a[1] * Math.PI) / 180), b[1] - a[1]) * 111320;
+  const soft = (l: Leg) => ["WALK", "BICYCLE", "walking", "cycling", "driving", "line"].includes(String(l.mode));
+  for (let i = 1; i < legs.length; i++) {
+    const p = legs[i - 1].coords, c = legs[i].coords;
+    if (!p?.length || !c?.length) continue;
+    const a = p[p.length - 1], b = c[0], d = m(a, b);
+    if (d < 5 || d > 800) continue;
+    if (soft(legs[i - 1]) && !soft(legs[i])) p.push(b); // walk up to where the train leaves
+    else c.unshift(a);
+  }
+  const f = legs[0]?.coords, l = legs[legs.length - 1]?.coords;
+  const o0 = from ?? legs[0]?.from, o1 = to ?? legs[legs.length - 1]?.to;
+  if (f?.length && o0 && Number.isFinite(o0.lat) && soft(legs[0])) { const d = m([o0.lon, o0.lat], f[0]); if (d > 5 && d < 800) f.unshift([o0.lon, o0.lat]); }
+  if (l?.length && o1 && Number.isFinite(o1.lat) && soft(legs[legs.length - 1])) { const d = m(l[l.length - 1], [o1.lon, o1.lat]); if (d > 5 && d < 800) l.push([o1.lon, o1.lat]); }
+  return o;
 }
 
 // Legs the agent assembled itself (e.g. from jre_route): walking legs get Apple's footpath,
@@ -1300,10 +1407,37 @@ async function buildPlan(a: Json): Promise<{ places: Json; route: Json; total: n
     const per: Record<number, number> = {};
     for (const p of stops) (p as Json).label = (per[p.day] = (per[p.day] ?? 0) + 1);
     const mode = ["walking", "cycling", "driving"].includes(String(a.mode)) ? String(a.mode) : String(a.mode) === "transit" ? "transit" : "walking";
+    const date = /^\d{4}-\d{2}-\d{2}$/.test(String(a.date ?? "")) ? String(a.date) : undefined;
     const legs: (Json | null)[] = await Promise.all(
       stops.slice(1).map(async (b: Json, i: number) => {
         const from = stops[i];
         if (from.day !== b.day) return null;
+        if (mode === "transit") {
+          // A real trip for each hop, leaving after the stay (or arriving by the next stop's time).
+          const day = date ? new Date(Date.parse(`${date}T00:00:00+09:00`) + (from.day - 1) * 86400e3).toISOString().slice(0, 10) : new Date(Date.now() + 9 * 3600e3).toISOString().slice(0, 10);
+          const hm = (t?: string) => (t && /^\d{1,2}:\d{2}/.test(t) ? t.padStart(5, "0").slice(0, 5) : undefined);
+          let time_iso: string | undefined, arrive_by = false;
+          if (hm(b.time)) { time_iso = new Date(`${day}T${hm(b.time)}:00+09:00`).toISOString(); arrive_by = true; }
+          else if (hm(from.time)) time_iso = new Date(Date.parse(`${day}T${hm(from.time)}:00+09:00`) + (from.stay_min ?? 0) * 60e3).toISOString();
+          try {
+            const [o] = await transitousOptions({ from, to: b, time_iso, arrive_by });
+            if (o?.legs?.length && o.legs.every((l) => (l.coords?.length ?? 0) > 1)) {
+              stitch(o, from, b);
+              return { minutes: o.minutes, coords: o.legs.flatMap((l) => l.coords ?? []), parts: o.legs.map((l) => ({ mode: l.mode, line: l.line, color: l.color, coords: l.coords })), via: o.legs.filter((l) => l.mode !== "WALK").map((l) => l.line).filter(Boolean) };
+            }
+          } catch {
+            // walking or a straight line below
+          }
+          const near = Math.hypot((b.lon - from.lon) * Math.cos((from.lat * Math.PI) / 180), b.lat - from.lat) * 111320 < 3000;
+          if (near) {
+            try {
+              const [l] = await appleDirections(from, b, "walking", false);
+              return { minutes: l.minutes, m: l.m, coords: l.coords, parts: [{ mode: "WALK", coords: l.coords }] };
+            } catch {
+              // straight line below
+            }
+          }
+        }
         if (APPLE_MODE[mode]) {
           try {
             const [l] = await appleDirections(from, b, mode, false);
@@ -1316,13 +1450,19 @@ async function buildPlan(a: Json): Promise<{ places: Json; route: Json; total: n
       }),
     );
     const days = Math.max(...stops.map((p: Json) => p.day));
-    const date = /^\d{4}-\d{2}-\d{2}$/.test(String(a.date ?? "")) ? String(a.date) : undefined;
     const rmode = mode === "transit" ? "line" : mode;
     return {
       places: { places: stops, itinerary: { mode, legs, date, days } },
       route: {
         mode: rmode,
-        options: [{ legs: legs.flatMap((g, i) => (g ? [{ mode: rmode, from: stops[i], to: stops[i + 1], day: stops[i].day, minutes: g.minutes, m: g.m, coords: g.coords }] : [])) }],
+        options: [{
+          legs: legs.flatMap((g, i) => {
+            if (!g) return [];
+            // A transit hop draws as its own walks and rides (line colours); others as one piece.
+            if (g.parts) return g.parts.map((p: Json, k: number) => ({ mode: p.mode, line: p.line, color: p.color, from: k === 0 ? stops[i] : undefined, to: k === g.parts.length - 1 ? stops[i + 1] : undefined, day: stops[i].day, coords: p.coords }));
+            return [{ mode: rmode, from: stops[i], to: stops[i + 1], day: stops[i].day, minutes: g.minutes, m: g.m, coords: g.coords }];
+          }),
+        }],
         selected: 0,
       },
       total: legs.reduce((t, g) => t + (g?.minutes ?? 0), 0),
@@ -1418,6 +1558,7 @@ async function uiTool(s: Session, name: string, a: Json): Promise<string> {
     const pick = Math.min(options.length - 1, Math.max(0, Math.floor(Number(a.pick) || 0)));
     // Where a transit route came from, so the card can re-search it at another time (retime).
     const source = name === "show_transit" ? "transitous" : mode === "transit" ? "assembled" : undefined;
+    options.forEach((o) => stitch(o));
     const l = addLayer(s, "route", a.title, { mode, options, selected: pick, ...(source ? { source } : {}) }, fit);
     push(s, { kind: "card", layer: l.id, at: Date.now() });
     return `drew route layer ${l.id} (${l.title})${note}, shown as a card with ${options.length} option(s), #${pick} highlighted:\n${options.map(optionText).join("\n")}`;
@@ -2150,6 +2291,7 @@ async function api(req: Request, path: string[]): Promise<Response> {
     try {
       const out = await retime(l, { time: typeof b.time === "string" ? b.time : undefined, step: Number(b.step) === -1 ? -1 : Number(b.step) === 1 ? 1 : 0 });
       if (!out.length) return json({ error: "no train found" }, 404);
+      out.forEach((o) => stitch(o));
       l.data.options = out;
       l.data.selected = 0;
       save(s);
