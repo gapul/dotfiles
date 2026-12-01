@@ -380,6 +380,37 @@
   .ask-send { padding: 8px 18px; border-radius: 999px; background: var(--accent); color: #fff; font-weight: 600; font-size: 14px; }
   .ask-send:disabled { opacity: .45; }
   .act-note { color: var(--muted); font-size: 12.5px; line-height: 1.45; padding: 3px 2px 5px; }
+  #hist-btn { font-weight: 700; font-size: 15.5px; padding: 0 18px 0 0; min-width: 0; max-width: 100%; text-align: left; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; color: var(--fg); }
+  #hist { position: absolute; z-index: 4; left: 0; right: 0; top: var(--hist-top, 58px); bottom: 0; display: flex; flex-direction: column; background: var(--panel); border-radius: 0 0 inherit inherit; }
+  #hist[hidden] { display: none !important; }
+  body.hist-open #log, body.hist-open #plan-pane, body.hist-open .pane-seg { visibility: hidden; }
+  .hist-top { display: flex; gap: 6px; padding: 4px 12px 8px; }
+  .hist-search { flex: 1; }
+  .hist-search input { width: 100%; box-sizing: border-box; font: inherit; font-size: 15px; padding: 9px 12px; border-radius: 12px; border: 0; background: var(--field); color: var(--fg); outline: none; }
+  .hist-search input:focus { box-shadow: 0 0 0 2px var(--accent); }
+  #hist-new { width: 40px; height: 40px; border-radius: 12px; display: grid; place-items: center; background: var(--field); color: var(--fg); flex: none; }
+  #hist-new .i { width: 18px; height: 18px; }
+  #hist-list { flex: 1; overflow: auto; padding: 0 6px 12px; }
+  .hist-h { font-size: 11.5px; font-weight: 700; color: var(--muted); padding: 10px 8px 4px; }
+  .hist-row { display: flex; gap: 10px; align-items: flex-start; padding: 8px; border-radius: 12px; cursor: pointer; position: relative; }
+  .hist-row:hover, .hist-row.sel { background: var(--field); }
+  .hist-row.cur { background: color-mix(in srgb, var(--accent) 11%, transparent); }
+  .hist-ic { flex: none; width: 30px; height: 30px; border-radius: 9px; display: grid; place-items: center; background: var(--field); color: var(--muted); }
+  .hist-row.cur .hist-ic { color: var(--accent); background: var(--panel); }
+  .hist-ic .i { width: 16px; height: 16px; }
+  .hist-main { flex: 1; min-width: 0; }
+  .hist-t { display: flex; align-items: center; gap: 6px; }
+  .hist-t b { font-size: 14px; font-weight: 650; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; flex: 1; min-width: 0; }
+  .hist-t time { font-size: 11.5px; color: var(--muted); flex: none; font-variant-numeric: tabular-nums; }
+  .hist-p { font-size: 12.5px; color: var(--muted); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; margin-top: 1px; }
+  .hist-acts { display: none; gap: 2px; position: absolute; right: 6px; top: 6px; background: var(--field); border-radius: 8px; padding: 2px; }
+  .hist-row:hover .hist-acts { display: flex; }
+  .hist-acts button { width: 26px; height: 26px; border-radius: 7px; display: grid; place-items: center; color: var(--muted); }
+  .hist-acts button:hover { color: var(--fg); background: var(--panel); }
+  .hist-acts button.on { color: #f5b400; }
+  .hist-acts .i { width: 14px; height: 14px; }
+  @media (hover: none) { .hist-acts { display: flex; position: static; background: none; align-self: center; } .hist-acts button[data-hist-ren], .hist-acts button[data-hist-del] { display: none; } }
+  .hist-empty { color: var(--muted); font-size: 13.5px; padding: 24px 8px; text-align: center; }
   .ask-card { display: flex; gap: 8px; align-items: flex-start; margin: 2px 0 12px; padding: 10px 12px; border-radius: 14px; background: color-mix(in srgb, var(--accent) 7%, var(--card)); font-size: 14px; }
   .ask-card b { font-weight: 600; }
   .ask-sum { color: var(--muted); font-size: 12.5px; margin-top: 2px; }
@@ -733,7 +764,7 @@
   <div id="grab" data-i18n-title="grab"><i></i></div>
   <header>
     <div class="title-wrap">
-      <div class="title-row"><select id="sessions" data-i18n-aria="chats"></select><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><path d="m6 9 6 6 6-6"/></svg></div>
+      <div class="title-row"><select id="sessions" data-i18n-aria="chats" hidden></select><button type="button" id="hist-btn"></button><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><path d="m6 9 6 6 6-6"/></svg></div>
       <div id="agent-chip"></div>
     </div>
     <button id="new" class="icon" type="button" data-i18n-title="newChat"></button>
@@ -753,6 +784,10 @@
     </div>
   </header>
   <div id="pane-seg" class="pane-seg" hidden></div>
+  <div id="hist" hidden>
+    <div class="hist-top"><div class="hist-search"><input id="hist-q" type="search" autocomplete="off"></div><button type="button" id="hist-new"></button></div>
+    <div id="hist-list"></div>
+  </div>
   <div id="peek"></div>
   <div id="log"></div>
   <div id="plan-pane"></div>
@@ -801,6 +836,8 @@ const ICON_PATHS = {
   stairs: '<path d="M3 20h5v-5h5v-5h5V5h3"/>',
   escal: '<path d="M3 19h4.5L17 8h4"/><circle cx="10.5" cy="5.5" r="1.6"/><path d="M10.5 8.5v4"/>',
   elev: '<rect x="5" y="3" width="14" height="18" rx="2"/><path d="m9 10 3-3 3 3M9 14l3 3 3-3"/>',
+  edit: '<path d="M4 20h4L19 9l-4-4L4 16z"/><path d="m13.5 6.5 4 4"/>',
+  chat: '<path d="M21 15a2 2 0 0 1-2 2H7l-4 4V5a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2z"/>',
   eye: '<path d="M2 12s3.6-7 10-7 10 7 10 7-3.6 7-10 7S2 12 2 12z"/><circle cx="12" cy="12" r="3"/>',
   mic: '<rect x="9" y="3" width="6" height="11" rx="3"/><path d="M5 11a7 7 0 0 0 14 0M12 18v3"/>',
   vol: '<path d="M11 5 6 9H3v6h3l5 4z"/><path d="M15.5 8.5a5 5 0 0 1 0 7M18.5 5.5a9 9 0 0 1 0 13"/>',
@@ -863,7 +900,7 @@ const STR = {
     tip1: "地図を長押し(PC は右クリック)でピン A, B, C… を立てる", tip2: "「ここ」は最後に立てたピン、なければ地図の中心",
     tip3: "写真を添付すると、写っている場所も読み取ります", tip4: "右上のボタンで背景地図・3D・描いたものの一覧",
     more: " ほか", failed: "(失敗 {n})", listSep: "、", photoAlt: "添付写真", running: " ・実行中", confirmDelete: "このチャットを削除しますか？",
-    sendFailed: "送れませんでした: {e}", photoMax: "写真は4枚までです", photoBad: "この画像は読めませんでした", photoGps: "撮影地点あり", walkDist: "{d}歩く", nthStop: "{n}駅目で降りる", fromPlace: "出発", toPlace: "到着", moveDist: "移動距離 {d}", yen: "{n}円", mapBtn: "地図", svTitle: "周辺を見る", svMode: "周辺を見る(地図をタップ)", svPhotos: "周辺の写真", svNone: "この近くに写真はありません", svNoLook: "この場所には Look Around がありません", svLoading: "読み込み中…", svOpen: "{s}で開く", svNoMly: "Mapillary は未設定", svAway: "{m}m", mic: "音声入力", micDenied: "マイクを使えません。ブラウザの設定で許可してください", micNothing: "声が聞き取れませんでした", micBusy: "文字起こし中…", micFail: "文字起こしできませんでした: {e}", ttsOn: "回答を読み上げる: オン", ttsOff: "回答を読み上げる: オフ", navStart: "ナビ開始", navTo: "ナビ", navEnd: "終了", navArrive: "目的地に到着しました", navBegin: "ナビを開始します。{t}", navIn: "{d}先、{t}", navSoon: "まもなく、{t}", navReroute: "ルートを再検索しました", navRerouting: "ルートを再検索しています", navNoGeo: "現在地が取れないのでナビを始められません", navDest: "目的地", navArrAt: "{t} 到着", navRem: "残り {m} · {d}", navWait: "現在地を待っています…", askTitle: "確認", askSend: "回答する", askBack: "通常の入力に戻す", askOther: "その他(自由に入力)", askHere: "現在地", askPin: "ピン{l}", askAnswered: "回答済み", askReopen: "回答する", dayN: "{n}日目", tabChat: "チャット", tabPlan: "旅程", nav: "ナビ", nextStop: "次", nowAt: "滞在中", selClear: "選択を外す", pcTitle: "プランの変更案", pcApply: "反映", pcDismiss: "やめる", pcApplied: "反映しました", pcDismissed: "見送りました", pcMove: "移動 {d}", pcEnd: "終わり {a} → {b}", pcReorder: "回る順番を変更", pcNone: "地点の変更なし", calAdd: "カレンダーに追加", calAddBtn: "追加", calAdded: "{c}に追加しました", calAddedShort: "追加済み", calUndo: "取り消す", calUndone: "カレンダーから取り消しました", calFail: "追加できませんでした: {e}", calWhich: "カレンダー", calEvents: "予定の候補", evTitle: "タイトル", evDate: "日付", evStart: "開始", evEnd: "終了", evAllDay: "終日", evLoc: "場所", evNotes: "メモ", cancel: "キャンセル", calNone: "カレンダーに接続できません", dHist: "移動履歴", rToday: "今日", rYest: "昨日", rWeek: "7日間", agoMin: "{n}分前", agoHour: "{n}時間前", dwHere: "現在地(位置記録)", stayAt: "滞在 {n}分", save: "保存", savedOk: "保存済み", share: "共有", copied: "リンクをコピーしました", openNow: "営業中", closedNow: "営業時間外", stayN: "{n}分滞在", savedPlaces: "保存した場所", noSaved: "まだ保存した場所はありません", dSaved: "保存済み", fastest: "最速", fewest: "乗換少", cheapest: "最安", plan: "プラン", unsave: "保存を外す", prevTrain: "前の電車", nextTrain: "次の電車", depTime: "出発時刻", retimeFail: "その時刻の電車が見つかりませんでした", searching: "検索中…", bikeRide: "自転車", passLabel: "定期", m1: "1か月", m3: "3か月", m6: "6か月", cash: "現金", ic: "IC", exitTo: "出口", ocAll: "すべて", ocFast: "早", ocEasy: "楽", ocCheap: "安", ocXfer: "乗換", ocXferN: "{n}回", ocDirect: "直通", bestCar: "乗り換えやすい号車", bestCarAt: "{s}で降りやすい号車", carBest: "おすすめ", carNum: "{n}号車", carStairs: "階段", carEsc: "エスカレーター", carElev: "エレベーター", carN: "{n}号車", crowd: "混雑予測", crowdL: ["座れる", "立つ人が少し", "やや混雑", "混雑"], source: "出典", close: "閉じる", imgFailed: "画像を読み込めませんでした",
+    sendFailed: "送れませんでした: {e}", photoMax: "写真は4枚までです", photoBad: "この画像は読めませんでした", photoGps: "撮影地点あり", walkDist: "{d}歩く", nthStop: "{n}駅目で降りる", fromPlace: "出発", toPlace: "到着", moveDist: "移動距離 {d}", yen: "{n}円", mapBtn: "地図", histSearch: "チャットを検索", histPinned: "ピン留め", histToday: "今日", histYesterday: "昨日", histWeek: "過去7日間", histMonth: "過去30日間", histOlder: "それ以前", histEmpty: "見つかりませんでした", histPin: "ピン留め", histUnpin: "ピン留めを外す", histRename: "名前を変更", histDelete: "削除", histRenameQ: "チャットの名前", histTurns: "{n}往復", svTitle: "周辺を見る", svMode: "周辺を見る(地図をタップ)", svPhotos: "周辺の写真", svNone: "この近くに写真はありません", svNoLook: "この場所には Look Around がありません", svLoading: "読み込み中…", svOpen: "{s}で開く", svNoMly: "Mapillary は未設定", svAway: "{m}m", mic: "音声入力", micDenied: "マイクを使えません。ブラウザの設定で許可してください", micNothing: "声が聞き取れませんでした", micBusy: "文字起こし中…", micFail: "文字起こしできませんでした: {e}", ttsOn: "回答を読み上げる: オン", ttsOff: "回答を読み上げる: オフ", navStart: "ナビ開始", navTo: "ナビ", navEnd: "終了", navArrive: "目的地に到着しました", navBegin: "ナビを開始します。{t}", navIn: "{d}先、{t}", navSoon: "まもなく、{t}", navReroute: "ルートを再検索しました", navRerouting: "ルートを再検索しています", navNoGeo: "現在地が取れないのでナビを始められません", navDest: "目的地", navArrAt: "{t} 到着", navRem: "残り {m} · {d}", navWait: "現在地を待っています…", askTitle: "確認", askSend: "回答する", askBack: "通常の入力に戻す", askOther: "その他(自由に入力)", askHere: "現在地", askPin: "ピン{l}", askAnswered: "回答済み", askReopen: "回答する", dayN: "{n}日目", tabChat: "チャット", tabPlan: "旅程", nav: "ナビ", nextStop: "次", nowAt: "滞在中", selClear: "選択を外す", pcTitle: "プランの変更案", pcApply: "反映", pcDismiss: "やめる", pcApplied: "反映しました", pcDismissed: "見送りました", pcMove: "移動 {d}", pcEnd: "終わり {a} → {b}", pcReorder: "回る順番を変更", pcNone: "地点の変更なし", calAdd: "カレンダーに追加", calAddBtn: "追加", calAdded: "{c}に追加しました", calAddedShort: "追加済み", calUndo: "取り消す", calUndone: "カレンダーから取り消しました", calFail: "追加できませんでした: {e}", calWhich: "カレンダー", calEvents: "予定の候補", evTitle: "タイトル", evDate: "日付", evStart: "開始", evEnd: "終了", evAllDay: "終日", evLoc: "場所", evNotes: "メモ", cancel: "キャンセル", calNone: "カレンダーに接続できません", dHist: "移動履歴", rToday: "今日", rYest: "昨日", rWeek: "7日間", agoMin: "{n}分前", agoHour: "{n}時間前", dwHere: "現在地(位置記録)", stayAt: "滞在 {n}分", save: "保存", savedOk: "保存済み", share: "共有", copied: "リンクをコピーしました", openNow: "営業中", closedNow: "営業時間外", stayN: "{n}分滞在", savedPlaces: "保存した場所", noSaved: "まだ保存した場所はありません", dSaved: "保存済み", fastest: "最速", fewest: "乗換少", cheapest: "最安", plan: "プラン", unsave: "保存を外す", prevTrain: "前の電車", nextTrain: "次の電車", depTime: "出発時刻", retimeFail: "その時刻の電車が見つかりませんでした", searching: "検索中…", bikeRide: "自転車", passLabel: "定期", m1: "1か月", m3: "3か月", m6: "6か月", cash: "現金", ic: "IC", exitTo: "出口", ocAll: "すべて", ocFast: "早", ocEasy: "楽", ocCheap: "安", ocXfer: "乗換", ocXferN: "{n}回", ocDirect: "直通", bestCar: "乗り換えやすい号車", bestCarAt: "{s}で降りやすい号車", carBest: "おすすめ", carNum: "{n}号車", carStairs: "階段", carEsc: "エスカレーター", carElev: "エレベーター", carN: "{n}号車", crowd: "混雑予測", crowdL: ["座れる", "立つ人が少し", "やや混雑", "混雑"], source: "出典", close: "閉じる", imgFailed: "画像を読み込めませんでした",
   },
   en: {
     layersEmpty: "Nothing drawn yet", drawn: "On the map", basemap: "Base map", chat: "Chat", chats: "Chats",
@@ -883,7 +920,7 @@ const STR = {
     tip1: "Long-press the map (right-click on a computer) to drop pins A, B, C…", tip2: "\"Here\" means the last pin, or the map centre",
     tip3: "Attach a photo and the agent reads the place from it", tip4: "The buttons at the top right switch the base map, 3D and the list of drawn items",
     more: " and more", failed: " ({n} failed)", listSep: ", ", photoAlt: "Attached photo", running: " · running", confirmDelete: "Delete this chat?",
-    sendFailed: "Could not send: {e}", photoMax: "Up to 4 photos", photoBad: "Could not read this image", photoGps: "Has a location", walkDist: "Walk {d}", nthStop: "Get off at stop {n}", fromPlace: "From", toPlace: "To", moveDist: "Distance {d}", yen: "¥{n}", mapBtn: "Map", svTitle: "Look around", svMode: "Street view (tap the map)", svPhotos: "Street photos", svNone: "No photos near here", svNoLook: "No Look Around here", svLoading: "Loading…", svOpen: "Open in {s}", svNoMly: "Mapillary not set up", svAway: "{m} m", mic: "Voice input", micDenied: "The microphone is blocked. Allow it in the browser settings", micNothing: "Didn't catch that", micBusy: "Transcribing…", micFail: "Could not transcribe: {e}", ttsOn: "Read answers aloud: on", ttsOff: "Read answers aloud: off", navStart: "Start", navTo: "Go", navEnd: "End", navArrive: "You have arrived", navBegin: "Starting navigation. {t}", navIn: "In {d}, {t}", navSoon: "Now, {t}", navReroute: "Rerouted", navRerouting: "Rerouting", navNoGeo: "Navigation needs your location", navDest: "Destination", navArrAt: "Arrive {t}", navRem: "{m} · {d} left", navWait: "Waiting for your location…", askTitle: "Question", askSend: "Answer", askBack: "Type freely instead", askOther: "Other (type your own)", askHere: "Current location", askPin: "Pin {l}", askAnswered: "Answered", askReopen: "Answer", dayN: "Day {n}", tabChat: "Chat", tabPlan: "Itinerary", nav: "Go", nextStop: "Next", nowAt: "Now", selClear: "Clear selection", pcTitle: "Suggested change", pcApply: "Apply", pcDismiss: "Dismiss", pcApplied: "Applied", pcDismissed: "Dismissed", pcMove: "Travel {d}", pcEnd: "Ends {a} → {b}", pcReorder: "New order of stops", pcNone: "No stops changed", calAdd: "Add to calendar", calAddBtn: "Add", calAdded: "Added to {c}", calAddedShort: "Added", calUndo: "Undo", calUndone: "Removed from the calendar", calFail: "Could not add: {e}", calWhich: "Calendar", calEvents: "Suggested events", evTitle: "Title", evDate: "Date", evStart: "Start", evEnd: "End", evAllDay: "All day", evLoc: "Location", evNotes: "Notes", cancel: "Cancel", calNone: "Cannot reach the calendar", dHist: "History", rToday: "Today", rYest: "Yesterday", rWeek: "7 days", agoMin: "{n} min ago", agoHour: "{n} h ago", dwHere: "Location (tracker)", stayAt: "stayed {n} min", save: "Save", savedOk: "Saved", share: "Share", copied: "Link copied", openNow: "Open now", closedNow: "Closed", stayN: "stay {n} min", savedPlaces: "Saved places", noSaved: "No saved places yet", dSaved: "Saved", fastest: "Fastest", fewest: "Fewest transfers", cheapest: "Cheapest", plan: "Plan", unsave: "Remove from saved", prevTrain: "Earlier train", nextTrain: "Later train", depTime: "Departure", retimeFail: "No train found for that time", searching: "Searching…", bikeRide: "Bike", passLabel: "Commuter pass", m1: "1 mo", m3: "3 mo", m6: "6 mo", cash: "cash", ic: "IC", exitTo: "Exit", ocAll: "All", ocFast: "Fast", ocEasy: "Easy", ocCheap: "Cheap", ocXfer: "Transfers", ocXferN: "{n}", ocDirect: "Direct", bestCar: "Best car", bestCarAt: "Best car for {s}", carBest: "Best", carNum: "car {n}", carStairs: "stairs", carEsc: "escalator", carElev: "elevator", carN: "car {n}", crowd: "Crowding", crowdL: ["seats free", "some standing", "busy", "crowded"], source: "Source", close: "Close", imgFailed: "Could not load the image",
+    sendFailed: "Could not send: {e}", photoMax: "Up to 4 photos", photoBad: "Could not read this image", photoGps: "Has a location", walkDist: "Walk {d}", nthStop: "Get off at stop {n}", fromPlace: "From", toPlace: "To", moveDist: "Distance {d}", yen: "¥{n}", mapBtn: "Map", histSearch: "Search chats", histPinned: "Pinned", histToday: "Today", histYesterday: "Yesterday", histWeek: "Previous 7 days", histMonth: "Previous 30 days", histOlder: "Older", histEmpty: "Nothing found", histPin: "Pin", histUnpin: "Unpin", histRename: "Rename", histDelete: "Delete", histRenameQ: "Chat name", histTurns: "{n} turns", svTitle: "Look around", svMode: "Street view (tap the map)", svPhotos: "Street photos", svNone: "No photos near here", svNoLook: "No Look Around here", svLoading: "Loading…", svOpen: "Open in {s}", svNoMly: "Mapillary not set up", svAway: "{m} m", mic: "Voice input", micDenied: "The microphone is blocked. Allow it in the browser settings", micNothing: "Didn't catch that", micBusy: "Transcribing…", micFail: "Could not transcribe: {e}", ttsOn: "Read answers aloud: on", ttsOff: "Read answers aloud: off", navStart: "Start", navTo: "Go", navEnd: "End", navArrive: "You have arrived", navBegin: "Starting navigation. {t}", navIn: "In {d}, {t}", navSoon: "Now, {t}", navReroute: "Rerouted", navRerouting: "Rerouting", navNoGeo: "Navigation needs your location", navDest: "Destination", navArrAt: "Arrive {t}", navRem: "{m} · {d} left", navWait: "Waiting for your location…", askTitle: "Question", askSend: "Answer", askBack: "Type freely instead", askOther: "Other (type your own)", askHere: "Current location", askPin: "Pin {l}", askAnswered: "Answered", askReopen: "Answer", dayN: "Day {n}", tabChat: "Chat", tabPlan: "Itinerary", nav: "Go", nextStop: "Next", nowAt: "Now", selClear: "Clear selection", pcTitle: "Suggested change", pcApply: "Apply", pcDismiss: "Dismiss", pcApplied: "Applied", pcDismissed: "Dismissed", pcMove: "Travel {d}", pcEnd: "Ends {a} → {b}", pcReorder: "New order of stops", pcNone: "No stops changed", calAdd: "Add to calendar", calAddBtn: "Add", calAdded: "Added to {c}", calAddedShort: "Added", calUndo: "Undo", calUndone: "Removed from the calendar", calFail: "Could not add: {e}", calWhich: "Calendar", calEvents: "Suggested events", evTitle: "Title", evDate: "Date", evStart: "Start", evEnd: "End", evAllDay: "All day", evLoc: "Location", evNotes: "Notes", cancel: "Cancel", calNone: "Cannot reach the calendar", dHist: "History", rToday: "Today", rYest: "Yesterday", rWeek: "7 days", agoMin: "{n} min ago", agoHour: "{n} h ago", dwHere: "Location (tracker)", stayAt: "stayed {n} min", save: "Save", savedOk: "Saved", share: "Share", copied: "Link copied", openNow: "Open now", closedNow: "Closed", stayN: "stay {n} min", savedPlaces: "Saved places", noSaved: "No saved places yet", dSaved: "Saved", fastest: "Fastest", fewest: "Fewest transfers", cheapest: "Cheapest", plan: "Plan", unsave: "Remove from saved", prevTrain: "Earlier train", nextTrain: "Later train", depTime: "Departure", retimeFail: "No train found for that time", searching: "Searching…", bikeRide: "Bike", passLabel: "Commuter pass", m1: "1 mo", m3: "3 mo", m6: "6 mo", cash: "cash", ic: "IC", exitTo: "Exit", ocAll: "All", ocFast: "Fast", ocEasy: "Easy", ocCheap: "Cheap", ocXfer: "Transfers", ocXferN: "{n}", ocDirect: "Direct", bestCar: "Best car", bestCarAt: "Best car for {s}", carBest: "Best", carNum: "car {n}", carStairs: "stairs", carEsc: "escalator", carElev: "elevator", carN: "car {n}", crowd: "Crowding", crowdL: ["seats free", "some standing", "busy", "crowded"], source: "Source", close: "Close", imgFailed: "Could not load the image",
   },
 };
 const t = (k, v = {}) => String(STR[LANG][k] ?? STR.ja[k] ?? k).replace(/\{(\w+)\}/g, (_, x) => v[x] ?? "");
@@ -2398,7 +2435,7 @@ function connect(id) {
       if (layers.length && fittedFor !== id) fitTo(layers);
       fittedFor = id;
       renderEmpty(); scrollDown(true);
-      $("sessions").value = id;
+      $("sessions").value = id; renderHistBtn();
       setRunning(ev.session.running);
       const agentName = ev.session.provider === "codex" ? "Codex" : `Claude${ev.session.model ? " " + ev.session.model[0].toUpperCase() + ev.session.model.slice(1) : ""}`;
       $("agent-chip").innerHTML = `<span>${esc(agentName)}</span><span class="busy"${ev.session.running ? "" : " hidden"}></span>`;
@@ -2428,10 +2465,110 @@ function onDelta(t) {
   updatePeek();
 }
 
+// ---- chat list: tap the title for every chat, newest first, searchable -------------------------
+let sessionList = [];
+function renderHistBtn() {
+  const cur = sessionList.find((x) => x.id === session);
+  $("hist-btn").textContent = cur ? (cur.title === "新しいチャット" ? t("newChat") : cur.title) : t("newChat");
+}
+const KIND_ICON = { plan: "list", route: "route", places: "pin", chat: "chat" };
+function histWhen(ms) {
+  const d = new Date(ms), now = new Date();
+  const jst = (x) => new Date(x.getTime() + 9 * 3600e3).toISOString().slice(0, 10);
+  if (jst(d) === jst(now)) return d.toLocaleTimeString("ja-JP", { timeZone: "Asia/Tokyo", hour: "2-digit", minute: "2-digit" });
+  return d.toLocaleDateString(LANG === "en" ? "en-GB" : "ja-JP", { timeZone: "Asia/Tokyo", month: LANG === "en" ? "short" : "numeric", day: "numeric" });
+}
+function histGroup(ms) {
+  const day = (x) => Math.floor((x + 9 * 3600e3) / 86400e3), d = day(Date.now()) - day(ms);
+  return d <= 0 ? "histToday" : d === 1 ? "histYesterday" : d < 7 ? "histWeek" : d < 30 ? "histMonth" : "histOlder";
+}
+let histSel = 0;
+function renderHist(list, searching) {
+  list = list.filter((x) => x.turns > 0 || x.id === session); // chats never used stay out of the way
+  const groups = [];
+  const add = (key, x) => { let g = groups.find((y) => y.key === key); if (!g) groups.push(g = { key, items: [] }); g.items.push(x); };
+  for (const x of list) add(!searching && x.pinned ? "histPinned" : searching ? "" : histGroup(x.updatedAt), x);
+  let k = 0;
+  $("hist-list").innerHTML = list.length ? groups.map((g) => (g.key ? `<div class="hist-h">${esc(t(g.key))}</div>` : "") + g.items.map((x) => {
+    const title = x.title === "新しいチャット" ? t("newChat") : x.title, sub = x.hit != null && x.hit !== "" ? x.hit : x.preview;
+    return `<div class="hist-row${x.id === session ? " cur" : ""}${k === histSel ? " sel" : ""}" data-hist="${x.id}" data-k="${k++}">` +
+      `<span class="hist-ic">${icon(KIND_ICON[x.kind] || "chat", 2)}</span>` +
+      `<div class="hist-main"><div class="hist-t"><b>${esc(title)}</b>${x.running ? '<span class="busy"></span>' : ""}<time>${esc(histWhen(x.updatedAt))}</time></div>${sub ? `<div class="hist-p">${esc(sub)}</div>` : ""}</div>` +
+      `<div class="hist-acts"><button type="button" data-hist-pin="${x.id}" title="${esc(t(x.pinned ? "histUnpin" : "histPin"))}" class="${x.pinned ? "on" : ""}">${icon("star", 2.2)}</button>` +
+      `<button type="button" data-hist-ren="${x.id}" title="${esc(t("histRename"))}">${icon("edit", 2.2)}</button><button type="button" data-hist-del="${x.id}" title="${esc(t("histDelete"))}">${icon("x", 2.4)}</button></div></div>`;
+  }).join("")).join("") : `<div class="hist-empty">${esc(t("histEmpty"))}</div>`;
+  $("hist-list").querySelector(".sel")?.scrollIntoView({ block: "nearest" });
+}
+function openHist(on = $("hist").hidden) {
+  $("hist").hidden = !on;
+  document.body.classList.toggle("hist-open", on);
+  $("hist-btn").classList.toggle("on", on);
+  if (!on) return;
+  if (isPhone() && sheet !== "full") setSheet("full");
+  const hd = $("chat").querySelector("header");
+  $("hist").style.top = `${hd.offsetTop + hd.offsetHeight}px`;
+  $("hist-q").value = ""; histSel = 0;
+  renderHist(sessionList);
+  refreshSessions();
+  setTimeout(() => $("hist-q").focus({ preventScroll: true }), 30);
+}
+let histTimer = null;
+$("hist-q").placeholder = t("histSearch");
+$("hist-new").innerHTML = icon("plus", 2.4); $("hist-new").title = t("newChat");
+$("hist-new").onclick = () => { openHist(false); newSession(); };
+$("hist-btn").onclick = (e) => { e.stopPropagation(); openHist(); };
+$("hist-q").addEventListener("input", () => {
+  clearTimeout(histTimer);
+  histSel = 0;
+  const q = $("hist-q").value.trim();
+  if (!q) return renderHist(sessionList);
+  // Titles first, at once; the search in the chats' text follows from the server.
+  renderHist(sessionList.filter((x) => x.title.toLowerCase().includes(q.toLowerCase())), true);
+  histTimer = setTimeout(async () => {
+    const list = await (await fetch(`api/sessions?q=${encodeURIComponent(q)}`)).json();
+    if ($("hist-q").value.trim() === q) renderHist(list, true);
+  }, 220);
+});
+$("hist-q").addEventListener("keydown", (e) => {
+  const rows = [...$("hist-list").querySelectorAll(".hist-row")];
+  if (e.key === "ArrowDown" || e.key === "ArrowUp") {
+    e.preventDefault(); histSel = Math.max(0, Math.min(rows.length - 1, histSel + (e.key === "ArrowDown" ? 1 : -1)));
+    rows.forEach((r) => r.classList.toggle("sel", +r.dataset.k === histSel)); rows[histSel]?.scrollIntoView({ block: "nearest" });
+  } else if (e.key === "Enter") { e.preventDefault(); const r = rows[histSel]; if (r) { openHist(false); connect(r.dataset.hist); } }
+  else if (e.key === "Escape") openHist(false);
+});
+$("hist-list").addEventListener("click", async (e) => {
+  const pin = e.target.closest("[data-hist-pin]"), ren = e.target.closest("[data-hist-ren]"), del = e.target.closest("[data-hist-del]");
+  if (pin || ren) {
+    const id = (pin || ren).dataset.histPin || (pin || ren).dataset.histRen, x = sessionList.find((y) => y.id === id);
+    const body = pin ? { pinned: !x?.pinned } : { title: prompt(t("histRenameQ"), x?.title || "") };
+    if (ren && !body.title) return;
+    await fetch(`api/sessions/${id}`, { method: "PATCH", body: JSON.stringify(body) });
+    await refreshSessions(); if ($("hist-q").value.trim()) $("hist-q").dispatchEvent(new Event("input"));
+    return;
+  }
+  if (del) {
+    if (!confirm(t("confirmDelete"))) return;
+    await fetch(`api/sessions/${del.dataset.histDel}`, { method: "DELETE" });
+    if (del.dataset.histDel === session) { session = null; const list = await refreshSessions(); list.length ? connect(list[0].id) : newSession(); }
+    else await refreshSessions();
+    return;
+  }
+  const row = e.target.closest("[data-hist]");
+  if (row) { openHist(false); if (row.dataset.hist !== session) connect(row.dataset.hist); }
+});
+document.addEventListener("keydown", (e) => {
+  if ((e.metaKey || e.ctrlKey) && e.key.toLowerCase() === "k") { e.preventDefault(); openHist(); }
+  if (e.key === "Escape" && !$("hist").hidden) openHist(false);
+});
+document.addEventListener("click", (e) => { if (!$("hist").hidden && !e.target.closest("#hist, #hist-btn, .menu")) openHist(false); });
 async function refreshSessions() {
   const list = await (await fetch("api/sessions")).json();
   $("sessions").innerHTML = list.map((s) => `<option value="${s.id}">${esc(s.title === "新しいチャット" ? t("newChat") : s.title)}${s.running && s.id !== session ? t("running") : ""}</option>`).join("");
   if (session) $("sessions").value = session;
+  sessionList = list;
+  renderHistBtn();
+  if (!$("hist").hidden && !$("hist-q").value.trim()) renderHist(list);
   return list;
 }
 async function newSession(agent = store.get("mapchat.agent") || "claude:") {

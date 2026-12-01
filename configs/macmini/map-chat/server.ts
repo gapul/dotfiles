@@ -113,6 +113,7 @@ type Session = {
   view: Json | null; // last view the page reported (center, zoom, bounds, pin)
   lang?: "ja" | "en"; // the page language of the last message (server-made messages use it)
   reply?: "ja" | "en"; // the language the last message was written in; the agent answers in it
+  pinned?: boolean; // kept at the top of the chat list
 };
 
 type Live = {
@@ -187,6 +188,10 @@ function running(id: string): boolean {
 }
 
 function meta(s: Session): Json {
+  // For the chat list: the newest answer as a one-line preview, and what the chat drew (its icon).
+  const last = s.log.findLast((i) => i.kind === "assistant") as Json;
+  const preview = last ? String(last.text).replace(/[#*_`>|\[\]]/g, "").replace(/\(https?:[^)]*\)/g, "").replace(/\s+/g, " ").trim().slice(0, 90) : "";
+  const kind = s.layers.some((l) => l.data?.itinerary) ? "plan" : s.layers.some((l) => l.type === "route") ? "route" : s.layers.some((l) => l.type === "places") ? "places" : "chat";
   return {
     id: s.id,
     title: s.title,
@@ -195,7 +200,23 @@ function meta(s: Session): Json {
     createdAt: s.createdAt,
     updatedAt: s.updatedAt,
     running: running(s.id),
+    pinned: !!s.pinned,
+    preview,
+    kind,
+    turns: s.log.filter((i) => i.kind === "user").length,
   };
+}
+// Words from a chat around a search hit, for the list ("...清澄白河のカフェ...").
+function searchHit(s: Session, q: string): string | null {
+  const ql = q.toLowerCase();
+  if (s.title.toLowerCase().includes(ql)) return "";
+  for (const it of s.log) {
+    if (it.kind !== "user" && it.kind !== "assistant") continue;
+    const t = String(it.text).replace(/\s+/g, " ");
+    const k = t.toLowerCase().indexOf(ql);
+    if (k >= 0) return (k > 20 ? "…" : "") + t.slice(Math.max(0, k - 20), k + q.length + 50);
+  }
+  return null;
 }
 
 // --- Apple Maps directions (road geometry for show_route) ------------------------------------
@@ -2416,7 +2437,10 @@ async function savedApi(req: Request, id?: string): Promise<Response> {
 async function api(req: Request, path: string[]): Promise<Response> {
   const m = req.method;
   if (path.length === 1 && m === "GET") {
-    return json([...sessions.values()].sort((a, b) => b.updatedAt - a.updatedAt).map(meta));
+    const q = (new URL(req.url).searchParams.get("q") ?? "").trim().slice(0, 80);
+    const all = [...sessions.values()].sort((a, b) => b.updatedAt - a.updatedAt);
+    if (!q) return json(all.map(meta));
+    return json(all.flatMap((x) => { const hit = searchHit(x, q); return hit == null ? [] : [{ ...meta(x), hit }]; }));
   }
   if (path.length === 1 && m === "POST") {
     const b = await body(req);
@@ -2443,6 +2467,16 @@ async function api(req: Request, path: string[]): Promise<Response> {
   const s = sessions.get(path[1]);
   if (!s) return json({ error: "no such session" }, 404);
   const action = path[2] ?? "";
+  if (action === "" && m === "PATCH") {
+    const b = await body(req);
+    if (typeof b.title === "string" && b.title.trim()) s.title = b.title.trim().slice(0, 60);
+    if (typeof b.pinned === "boolean") s.pinned = b.pinned;
+    const keep = s.updatedAt;
+    save(s);
+    s.updatedAt = keep; // renaming or pinning does not move a chat to the top
+    writeFileSync(join(SESSIONS_DIR, `${s.id}.json`), JSON.stringify(s), { mode: 0o600 });
+    return json(meta(s));
+  }
   if (action === "" && m === "DELETE") {
     liveOf(s.id).proc?.kill();
     sessions.delete(s.id);
