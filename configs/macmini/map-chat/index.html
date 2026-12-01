@@ -296,6 +296,34 @@
   .suggest { display: flex; flex-wrap: wrap; gap: 6px; margin: -4px 0 14px; }
   .suggest button { padding: 7px 12px; border-radius: 999px; background: var(--card); box-shadow: 0 0 0 1px var(--line); font-size: 13px; color: var(--accent); font-weight: 600; text-align: left; }
   .card .tabs button .tag { font-style: normal; font-size: 10.5px; font-weight: 700; color: var(--accent); }
+  #mic { position: relative; }
+  #mic.rec, .ask-mic.rec, #nav-mic.rec { color: #fff !important; background: #d93025 !important; box-shadow: 0 0 0 calc(var(--lvl, 0) * 10px) rgba(217,48,37,.25); transition: box-shadow .08s; }
+  #mic.busy, .ask-mic.busy, #nav-mic.busy { animation: pulse 1s infinite; color: var(--accent); }
+  .ask-mic { width: 34px; height: 34px; border-radius: 50%; display: grid; place-items: center; color: var(--muted); }
+  .ask-mic .i { width: 18px; height: 18px; }
+  .nav-go { margin-left: 14px; }
+  body.navigating #chat, body.navigating #open-chat, body.navigating #panel-tab, body.navigating #next-bar, body.navigating .maplibregl-ctrl-top-right { display: none !important; }
+  #nav { position: fixed; inset: 0; z-index: 20; pointer-events: none; display: flex; flex-direction: column; justify-content: space-between; padding: calc(10px + env(safe-area-inset-top)) 10px calc(10px + env(safe-area-inset-bottom)); }
+  #nav[hidden] { display: none !important; }
+  #nav > * { pointer-events: auto; }
+  .nav-top { display: flex; gap: 14px; align-items: center; background: #0b57d0; color: #fff; border-radius: 18px; padding: 14px 16px; box-shadow: var(--shadow); max-width: 560px; width: 100%; margin: 0 auto; box-sizing: border-box; }
+  .nav-arrow .i { width: 46px; height: 46px; stroke-width: 2.6; }
+  .nav-main { min-width: 0; }
+  .nav-dist { display: block; font-size: 28px; font-weight: 800; line-height: 1.1; font-variant-numeric: tabular-nums; }
+  .nav-text { font-size: 16px; line-height: 1.35; opacity: .95; }
+  .nav-say { align-self: center; max-width: min(560px, 100%); background: var(--panel); color: var(--fg); border-radius: 14px; padding: 10px 14px; box-shadow: var(--shadow); font-size: 14.5px; line-height: 1.45; margin: 8px 0 auto; }
+  .nav-say[hidden] { display: none !important; }
+  .nav-bottom { display: flex; gap: 8px; align-items: center; background: var(--panel); color: var(--fg); border-radius: 18px; padding: 10px 10px 10px 16px; box-shadow: var(--shadow); max-width: 560px; width: 100%; margin: 0 auto; box-sizing: border-box; }
+  .nav-eta { flex: 1; min-width: 0; display: grid; }
+  .nav-arr { font-size: 20px; font-variant-numeric: tabular-nums; color: #188038; }
+  .nav-rem { font-size: 13px; color: var(--muted); font-variant-numeric: tabular-nums; }
+  .nav-btn { width: 44px; height: 44px; border-radius: 50%; display: grid; place-items: center; background: var(--field); color: var(--fg); flex: none; }
+  .nav-btn .i { width: 20px; height: 20px; }
+  .nav-btn.on { color: var(--accent); }
+  .nav-end { padding: 0 18px; height: 44px; border-radius: 999px; background: #d93025; color: #fff; font-weight: 700; font-size: 15px; flex: none; }
+  .nav-car { width: 42px; height: 42px; filter: drop-shadow(0 2px 4px rgba(0,0,0,.35)); }
+  body.navigating .dw-here { display: none; }
+  .nav-car svg { width: 100%; height: 100%; fill: #1a73e8; stroke: #fff; stroke-width: 2; stroke-linejoin: round; }
   body.asking .composer .inputbox { display: none; }
   #ask-box { background: var(--panel); border-radius: 18px; box-shadow: 0 0 0 2px var(--accent), 0 2px 10px rgba(0,0,0,.08); padding: 12px; display: grid; gap: 8px; max-height: 52vh; overflow: auto; }
   #ask-box[hidden] { display: none !important; }
@@ -580,6 +608,17 @@
 <div id="map"></div>
 <div id="layers-pop" class="pop" hidden><div class="pop-title" data-i18n="drawn"></div><div id="layers"></div><div class="pop-title" data-i18n="savedPlaces"></div><div id="saved-list"></div></div>
 <div id="toast" hidden></div>
+<div id="nav" hidden>
+  <div class="nav-top"><span class="nav-arrow"></span><div class="nav-main"><b class="nav-dist"></b><div class="nav-text"></div></div></div>
+  <div class="nav-say" hidden></div>
+  <div class="nav-bottom">
+    <div class="nav-eta"><b class="nav-arr"></b><span class="nav-rem"></span></div>
+    <button type="button" class="nav-btn" id="nav-mic"></button>
+    <button type="button" class="nav-btn" id="nav-mute"></button>
+    <button type="button" class="nav-btn" id="nav-center"></button>
+    <button type="button" class="nav-end" id="nav-end" data-i18n="navEnd"></button>
+  </div>
+</div>
 <div id="next-bar" hidden></div>
 <div id="ev-dlg" hidden><form id="ev-form" class="ev-form" autocomplete="off">
   <div class="ev-head"><span class="ev-ic"></span><b data-i18n="calAdd"></b></div>
@@ -622,6 +661,7 @@
     </div>
     <div id="more-menu" class="menu" hidden>
       <button type="button" id="lang" data-i18n="langSwitch"></button>
+      <button type="button" id="tts"></button>
       <hr>
       <button type="button" id="del" class="danger" data-i18n="deleteChat"></button>
     </div>
@@ -640,6 +680,7 @@
         <button id="attach" class="icon" type="button" data-i18n-title="attach"></button>
         <input id="file" type="file" accept="image/*" multiple hidden>
         <textarea id="input" rows="1" data-i18n-ph="placeholder"></textarea>
+        <button id="mic" class="icon" type="button" data-i18n-title="mic"></button>
         <button id="send" class="send" type="submit" data-i18n-title="send"></button>
         <button id="stop" class="send stop" type="button" data-i18n-title="stop" hidden></button>
       </form>
@@ -671,6 +712,16 @@ const ICON_PATHS = {
   circle: '<circle cx="12" cy="12" r="9"/>',
   walk: '<circle cx="13" cy="4" r="2"/><path d="m9 20 3-6 3 3v4"/><path d="m6 12 2-4 4-1 3 3 3 1"/><path d="m12 14-1.5-4"/>',
   nav: '<path d="m3 11 19-9-9 19-2-8-8-2z"/>',
+  mic: '<rect x="9" y="3" width="6" height="11" rx="3"/><path d="M5 11a7 7 0 0 0 14 0M12 18v3"/>',
+  vol: '<path d="M11 5 6 9H3v6h3l5 4z"/><path d="M15.5 8.5a5 5 0 0 1 0 7M18.5 5.5a9 9 0 0 1 0 13"/>',
+  volx: '<path d="M11 5 6 9H3v6h3l5 4z"/><path d="m16 9 5 6M21 9l-5 6"/>',
+  tright: '<path d="M7 20v-8a4 4 0 0 1 4-4h8"/><path d="m15 4 4 4-4 4"/>',
+  tleft: '<path d="M17 20v-8a4 4 0 0 0-4-4H5"/><path d="m9 4-4 4 4 4"/>',
+  tsright: '<path d="M8 20v-6l8-8"/><path d="M11 6h5v5"/>',
+  tsleft: '<path d="M16 20v-6L8 6"/><path d="M13 6H8v5"/>',
+  tstraight: '<path d="M12 20V4"/><path d="m7 9 5-5 5 5"/>',
+  tuturn: '<path d="M8 20V9a4 4 0 0 1 8 0v4"/><path d="m12 10 4 4 4-4"/>',
+  flag: '<path d="M5 21V4M5 4h11l-2 4 2 4H5"/>',
   star: '<path d="M12 2.5l2.9 6 6.6.9-4.8 4.6 1.2 6.5L12 17.4l-5.9 3.1 1.2-6.5L2.5 9.4l6.6-.9z"/>',
   share: '<path d="M4 12v7a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2v-7"/><path d="M16 6l-4-4-4 4M12 2v13"/>',
   clock: '<circle cx="12" cy="12" r="9"/><path d="M12 7v5l3 2"/>',
@@ -722,7 +773,7 @@ const STR = {
     tip1: "地図を長押し(PC は右クリック)でピン A, B, C… を立てる", tip2: "「ここ」は最後に立てたピン、なければ地図の中心",
     tip3: "写真を添付すると、写っている場所も読み取ります", tip4: "右上のボタンで背景地図・3D・描いたものの一覧",
     more: " ほか", failed: "(失敗 {n})", listSep: "、", photoAlt: "添付写真", running: " ・実行中", confirmDelete: "このチャットを削除しますか？",
-    sendFailed: "送れませんでした: {e}", photoMax: "写真は4枚までです", photoBad: "この画像は読めませんでした", photoGps: "撮影地点あり", walkDist: "{d}歩く", nthStop: "{n}駅目で降りる", fromPlace: "出発", toPlace: "到着", moveDist: "移動距離 {d}", yen: "{n}円", mapBtn: "地図", askTitle: "確認", askSend: "回答する", askBack: "通常の入力に戻す", askOther: "その他(自由に入力)", askHere: "現在地", askPin: "ピン{l}", askAnswered: "回答済み", askReopen: "回答する", dayN: "{n}日目", tabChat: "チャット", tabPlan: "旅程", nav: "ナビ", nextStop: "次", nowAt: "滞在中", selClear: "選択を外す", pcTitle: "プランの変更案", pcApply: "反映", pcDismiss: "やめる", pcApplied: "反映しました", pcDismissed: "見送りました", pcMove: "移動 {d}", pcEnd: "終わり {a} → {b}", pcReorder: "回る順番を変更", pcNone: "地点の変更なし", calAdd: "カレンダーに追加", calAddBtn: "追加", calAdded: "{c}に追加しました", calAddedShort: "追加済み", calUndo: "取り消す", calUndone: "カレンダーから取り消しました", calFail: "追加できませんでした: {e}", calWhich: "カレンダー", calEvents: "予定の候補", evTitle: "タイトル", evDate: "日付", evStart: "開始", evEnd: "終了", evAllDay: "終日", evLoc: "場所", evNotes: "メモ", cancel: "キャンセル", calNone: "カレンダーに接続できません", dHist: "移動履歴", rToday: "今日", rYest: "昨日", rWeek: "7日間", agoMin: "{n}分前", agoHour: "{n}時間前", dwHere: "現在地(位置記録)", stayAt: "滞在 {n}分", save: "保存", savedOk: "保存済み", share: "共有", copied: "リンクをコピーしました", openNow: "営業中", closedNow: "営業時間外", stayN: "{n}分滞在", savedPlaces: "保存した場所", noSaved: "まだ保存した場所はありません", dSaved: "保存済み", fastest: "最速", fewest: "乗換少", cheapest: "最安", plan: "プラン", unsave: "保存を外す", prevTrain: "前の電車", nextTrain: "次の電車", depTime: "出発時刻", retimeFail: "その時刻の電車が見つかりませんでした", searching: "検索中…", bikeRide: "自転車", passLabel: "定期", m1: "1か月", m3: "3か月", m6: "6か月", cash: "現金", ic: "IC", exitTo: "出口", bestCar: "乗り換えやすい号車", carStairs: "階段", carEsc: "エスカレーター", carElev: "エレベーター", carN: "{n}号車", crowd: "混雑予測", crowdL: ["座れる", "立つ人が少し", "やや混雑", "混雑"], source: "出典", close: "閉じる", imgFailed: "画像を読み込めませんでした",
+    sendFailed: "送れませんでした: {e}", photoMax: "写真は4枚までです", photoBad: "この画像は読めませんでした", photoGps: "撮影地点あり", walkDist: "{d}歩く", nthStop: "{n}駅目で降りる", fromPlace: "出発", toPlace: "到着", moveDist: "移動距離 {d}", yen: "{n}円", mapBtn: "地図", mic: "音声入力", micDenied: "マイクを使えません。ブラウザの設定で許可してください", micNothing: "声が聞き取れませんでした", micBusy: "文字起こし中…", micFail: "文字起こしできませんでした: {e}", ttsOn: "回答を読み上げる: オン", ttsOff: "回答を読み上げる: オフ", navStart: "ナビ開始", navTo: "ナビ", navEnd: "終了", navArrive: "目的地に到着しました", navBegin: "ナビを開始します。{t}", navIn: "{d}先、{t}", navSoon: "まもなく、{t}", navReroute: "ルートを再検索しました", navRerouting: "ルートを再検索しています", navNoGeo: "現在地が取れないのでナビを始められません", navDest: "目的地", navArrAt: "{t} 到着", navRem: "残り {m} · {d}", navWait: "現在地を待っています…", askTitle: "確認", askSend: "回答する", askBack: "通常の入力に戻す", askOther: "その他(自由に入力)", askHere: "現在地", askPin: "ピン{l}", askAnswered: "回答済み", askReopen: "回答する", dayN: "{n}日目", tabChat: "チャット", tabPlan: "旅程", nav: "ナビ", nextStop: "次", nowAt: "滞在中", selClear: "選択を外す", pcTitle: "プランの変更案", pcApply: "反映", pcDismiss: "やめる", pcApplied: "反映しました", pcDismissed: "見送りました", pcMove: "移動 {d}", pcEnd: "終わり {a} → {b}", pcReorder: "回る順番を変更", pcNone: "地点の変更なし", calAdd: "カレンダーに追加", calAddBtn: "追加", calAdded: "{c}に追加しました", calAddedShort: "追加済み", calUndo: "取り消す", calUndone: "カレンダーから取り消しました", calFail: "追加できませんでした: {e}", calWhich: "カレンダー", calEvents: "予定の候補", evTitle: "タイトル", evDate: "日付", evStart: "開始", evEnd: "終了", evAllDay: "終日", evLoc: "場所", evNotes: "メモ", cancel: "キャンセル", calNone: "カレンダーに接続できません", dHist: "移動履歴", rToday: "今日", rYest: "昨日", rWeek: "7日間", agoMin: "{n}分前", agoHour: "{n}時間前", dwHere: "現在地(位置記録)", stayAt: "滞在 {n}分", save: "保存", savedOk: "保存済み", share: "共有", copied: "リンクをコピーしました", openNow: "営業中", closedNow: "営業時間外", stayN: "{n}分滞在", savedPlaces: "保存した場所", noSaved: "まだ保存した場所はありません", dSaved: "保存済み", fastest: "最速", fewest: "乗換少", cheapest: "最安", plan: "プラン", unsave: "保存を外す", prevTrain: "前の電車", nextTrain: "次の電車", depTime: "出発時刻", retimeFail: "その時刻の電車が見つかりませんでした", searching: "検索中…", bikeRide: "自転車", passLabel: "定期", m1: "1か月", m3: "3か月", m6: "6か月", cash: "現金", ic: "IC", exitTo: "出口", bestCar: "乗り換えやすい号車", carStairs: "階段", carEsc: "エスカレーター", carElev: "エレベーター", carN: "{n}号車", crowd: "混雑予測", crowdL: ["座れる", "立つ人が少し", "やや混雑", "混雑"], source: "出典", close: "閉じる", imgFailed: "画像を読み込めませんでした",
   },
   en: {
     layersEmpty: "Nothing drawn yet", drawn: "On the map", basemap: "Base map", chat: "Chat", chats: "Chats",
@@ -742,7 +793,7 @@ const STR = {
     tip1: "Long-press the map (right-click on a computer) to drop pins A, B, C…", tip2: "\"Here\" means the last pin, or the map centre",
     tip3: "Attach a photo and the agent reads the place from it", tip4: "The buttons at the top right switch the base map, 3D and the list of drawn items",
     more: " and more", failed: " ({n} failed)", listSep: ", ", photoAlt: "Attached photo", running: " · running", confirmDelete: "Delete this chat?",
-    sendFailed: "Could not send: {e}", photoMax: "Up to 4 photos", photoBad: "Could not read this image", photoGps: "Has a location", walkDist: "Walk {d}", nthStop: "Get off at stop {n}", fromPlace: "From", toPlace: "To", moveDist: "Distance {d}", yen: "¥{n}", mapBtn: "Map", askTitle: "Question", askSend: "Answer", askBack: "Type freely instead", askOther: "Other (type your own)", askHere: "Current location", askPin: "Pin {l}", askAnswered: "Answered", askReopen: "Answer", dayN: "Day {n}", tabChat: "Chat", tabPlan: "Itinerary", nav: "Go", nextStop: "Next", nowAt: "Now", selClear: "Clear selection", pcTitle: "Suggested change", pcApply: "Apply", pcDismiss: "Dismiss", pcApplied: "Applied", pcDismissed: "Dismissed", pcMove: "Travel {d}", pcEnd: "Ends {a} → {b}", pcReorder: "New order of stops", pcNone: "No stops changed", calAdd: "Add to calendar", calAddBtn: "Add", calAdded: "Added to {c}", calAddedShort: "Added", calUndo: "Undo", calUndone: "Removed from the calendar", calFail: "Could not add: {e}", calWhich: "Calendar", calEvents: "Suggested events", evTitle: "Title", evDate: "Date", evStart: "Start", evEnd: "End", evAllDay: "All day", evLoc: "Location", evNotes: "Notes", cancel: "Cancel", calNone: "Cannot reach the calendar", dHist: "History", rToday: "Today", rYest: "Yesterday", rWeek: "7 days", agoMin: "{n} min ago", agoHour: "{n} h ago", dwHere: "Location (tracker)", stayAt: "stayed {n} min", save: "Save", savedOk: "Saved", share: "Share", copied: "Link copied", openNow: "Open now", closedNow: "Closed", stayN: "stay {n} min", savedPlaces: "Saved places", noSaved: "No saved places yet", dSaved: "Saved", fastest: "Fastest", fewest: "Fewest transfers", cheapest: "Cheapest", plan: "Plan", unsave: "Remove from saved", prevTrain: "Earlier train", nextTrain: "Later train", depTime: "Departure", retimeFail: "No train found for that time", searching: "Searching…", bikeRide: "Bike", passLabel: "Commuter pass", m1: "1 mo", m3: "3 mo", m6: "6 mo", cash: "cash", ic: "IC", exitTo: "Exit", bestCar: "Best car", carStairs: "stairs", carEsc: "escalator", carElev: "elevator", carN: "car {n}", crowd: "Crowding", crowdL: ["seats free", "some standing", "busy", "crowded"], source: "Source", close: "Close", imgFailed: "Could not load the image",
+    sendFailed: "Could not send: {e}", photoMax: "Up to 4 photos", photoBad: "Could not read this image", photoGps: "Has a location", walkDist: "Walk {d}", nthStop: "Get off at stop {n}", fromPlace: "From", toPlace: "To", moveDist: "Distance {d}", yen: "¥{n}", mapBtn: "Map", mic: "Voice input", micDenied: "The microphone is blocked. Allow it in the browser settings", micNothing: "Didn't catch that", micBusy: "Transcribing…", micFail: "Could not transcribe: {e}", ttsOn: "Read answers aloud: on", ttsOff: "Read answers aloud: off", navStart: "Start", navTo: "Go", navEnd: "End", navArrive: "You have arrived", navBegin: "Starting navigation. {t}", navIn: "In {d}, {t}", navSoon: "Now, {t}", navReroute: "Rerouted", navRerouting: "Rerouting", navNoGeo: "Navigation needs your location", navDest: "Destination", navArrAt: "Arrive {t}", navRem: "{m} · {d} left", navWait: "Waiting for your location…", askTitle: "Question", askSend: "Answer", askBack: "Type freely instead", askOther: "Other (type your own)", askHere: "Current location", askPin: "Pin {l}", askAnswered: "Answered", askReopen: "Answer", dayN: "Day {n}", tabChat: "Chat", tabPlan: "Itinerary", nav: "Go", nextStop: "Next", nowAt: "Now", selClear: "Clear selection", pcTitle: "Suggested change", pcApply: "Apply", pcDismiss: "Dismiss", pcApplied: "Applied", pcDismissed: "Dismissed", pcMove: "Travel {d}", pcEnd: "Ends {a} → {b}", pcReorder: "New order of stops", pcNone: "No stops changed", calAdd: "Add to calendar", calAddBtn: "Add", calAdded: "Added to {c}", calAddedShort: "Added", calUndo: "Undo", calUndone: "Removed from the calendar", calFail: "Could not add: {e}", calWhich: "Calendar", calEvents: "Suggested events", evTitle: "Title", evDate: "Date", evStart: "Start", evEnd: "End", evAllDay: "All day", evLoc: "Location", evNotes: "Notes", cancel: "Cancel", calNone: "Cannot reach the calendar", dHist: "History", rToday: "Today", rYest: "Yesterday", rWeek: "7 days", agoMin: "{n} min ago", agoHour: "{n} h ago", dwHere: "Location (tracker)", stayAt: "stayed {n} min", save: "Save", savedOk: "Saved", share: "Share", copied: "Link copied", openNow: "Open now", closedNow: "Closed", stayN: "stay {n} min", savedPlaces: "Saved places", noSaved: "No saved places yet", dSaved: "Saved", fastest: "Fastest", fewest: "Fewest transfers", cheapest: "Cheapest", plan: "Plan", unsave: "Remove from saved", prevTrain: "Earlier train", nextTrain: "Later train", depTime: "Departure", retimeFail: "No train found for that time", searching: "Searching…", bikeRide: "Bike", passLabel: "Commuter pass", m1: "1 mo", m3: "3 mo", m6: "6 mo", cash: "cash", ic: "IC", exitTo: "Exit", bestCar: "Best car", carStairs: "stairs", carEsc: "escalator", carElev: "elevator", carN: "car {n}", crowd: "Crowding", crowdL: ["seats free", "some standing", "busy", "crowded"], source: "Source", close: "Close", imgFailed: "Could not load the image",
   },
 };
 const t = (k, v = {}) => String(STR[LANG][k] ?? STR.ja[k] ?? k).replace(/\{(\w+)\}/g, (_, x) => v[x] ?? "");
@@ -1169,6 +1220,7 @@ function viewContext() {
     bounds: { s: b.getSouth(), w: b.getWest(), n: b.getNorth(), e: b.getEast() },
     pins: pins.map(({ label, name, lat, lon }) => ({ label, name, lat, lon })), here,
     selected: selectedCtx(),
+    ...(navState ? { nav: navCtx() } : {}),
   };
 }
 let viewTimer = null;
@@ -1578,7 +1630,8 @@ function cardHtml(layer) {
     `${sub ? `<div class="card-sub rc-sub">${esc(sub)}</div>` : ""}${pass ? `<div class="card-sub">${esc(t("passLabel"))}　${esc(pass)}</div>` : ""}${dist ? `<div class="card-sub">${esc(t("moveDist", { d: fmtM(dist) }))}</div>` : ""}</div>` +
     `${retimeBar(layer, legs)}${tabs}${rows}` +
     `<div class="card-foot">${apple ? `<a href="${apple}" target="_blank" rel="noopener">${t("openApple")} ↗</a>` : ""}` +
-    `${o.depart ? `<button type="button" class="cal-btn" data-cal-route="${layer.id}">${icon("calendar")}${esc(t("calAdd"))}</button>` : ""}</div>`;
+    `${o.depart ? `<button type="button" class="cal-btn" data-cal-route="${layer.id}">${icon("calendar")}${esc(t("calAdd"))}</button>` : ""}` +
+    `${!transit && legs.some((l) => (l.coords || []).length > 1) ? `<button type="button" class="cal-btn nav-go" data-nav-start="${layer.id}">${icon("nav")}${esc(t("navStart"))}</button>` : ""}</div>`;
 }
 // ---- place cards and plans --------------------------------------------------------
 const isSaved = (p) => savedList.some((x) => Math.abs(x.lat - p.lat) < 1e-4 && Math.abs(x.lon - p.lon) < 1e-4);
@@ -1589,7 +1642,7 @@ function placeMeta(p) {
   return bits.join("");
 }
 function placeActs(layerId, p) {
-  return `<div class="pc-acts"><button type="button" data-route-to="${esc(p.name)}">${icon("nav")}${esc(t("routeHere"))}</button>` +
+  return `<div class="pc-acts"><button type="button" data-nav-to="${p.lat},${p.lon}" data-name="${esc(p.name)}">${icon("nav")}${esc(t("navTo"))}</button><button type="button" data-route-to="${esc(p.name)}">${icon("route")}${esc(t("routeHere"))}</button>` +
     `<button type="button" class="${isSaved(p) ? "on" : ""}" data-save="${layerId}:${p.n}">${icon("star", 2.2)}${esc(isSaved(p) ? t("savedOk") : t("save"))}</button>` +
     `<button type="button" data-share="${layerId}:${p.n}">${icon("share")}${esc(t("share"))}</button></div>`;
 }
@@ -2159,7 +2212,7 @@ function connect(id) {
       const agentName = ev.session.provider === "codex" ? "Codex" : `Claude${ev.session.model ? " " + ev.session.model[0].toUpperCase() + ev.session.model.slice(1) : ""}`;
       $("agent-chip").innerHTML = `<span>${esc(agentName)}</span><span class="busy"${ev.session.running ? "" : " hidden"}></span>`;
       postView();
-    } else if (ev.type === "log") { addItem(ev.item); if (ev.item.kind === "ask" || ev.item.kind === "user") updateAsk(); scrollDown(); if (ev.item.kind === "user") refreshSessions(); }
+    } else if (ev.type === "log") { if (ev.item.kind === "assistant") onAssistantLive(ev.item.text); if (ev.item.kind === "done") speakNext = false; addItem(ev.item); if (ev.item.kind === "ask" || ev.item.kind === "user") updateAsk(); scrollDown(); if (ev.item.kind === "user") refreshSessions(); }
     else if (ev.type === "delta") { onDelta(ev.text); scrollDown(); }
     else if (ev.type === "tool_update") {
       const el = log.querySelector(`details.act-item[data-id="${CSS.escape(ev.id)}"]`);
@@ -2234,7 +2287,9 @@ $("form").onsubmit = async (e) => {
   if ((!text && !pending.length) || isRunning) return;
   if (!session) await newSession();
   $("send").disabled = true;
-  const context = { ...viewContext(), photos: pending.map((p) => p.gps) };
+  const context = { ...viewContext(), photos: pending.map((p) => p.gps), ...(voiceNext ? { voice: true } : {}) };
+  if (voiceNext) speakNext = true;
+  voiceNext = false;
   const images = pending.map(({ data, mime }) => ({ data, mime }));
   const r = await fetch(`api/sessions/${session}/messages`, { method: "POST", body: JSON.stringify({ text, context, images, lang: LANG }) });
   $("send").disabled = false;
@@ -2264,7 +2319,7 @@ function updateAsk() {
     fields.map((f, i) => `<label class="ask-f"><span>${esc(f.label)}</span><input data-f="${i}" type="${{ number: "number", date: "date", time: "time" }[f.type] || "text"}" placeholder="${esc(f.placeholder || "")}" value="${esc(f.value || "")}">` +
       (f.type === "place" ? `<div class="ask-place">${placeBtns(i)}</div>` : "") + `</label>`).join("") +
     (it.other !== false || (!opts.length && !fields.length) ? `<input class="ask-other" placeholder="${esc(!opts.length && !fields.length ? t("placeholder") : t("askOther"))}">` : "") +
-    `<div class="ask-foot"><button type="button" class="ask-back">${esc(t("askBack"))}</button>${instant ? "" : `<button type="button" class="ask-send" disabled>${esc(t("askSend"))}</button>`}</div>`;
+    `<div class="ask-foot"><button type="button" class="ask-back">${esc(t("askBack"))}</button><span style="flex:1"></span><button type="button" class="icon ask-mic" title="${esc(t("mic"))}">${icon("mic")}</button>${instant ? "" : `<button type="button" class="ask-send" disabled>${esc(t("askSend"))}</button>`}</div>`;
   if (isPhone() && sheet !== "full") setSheet("full");
   setTimeout(() => box.querySelector("input")?.focus({ preventScroll: true }), 50);
   askValidate();
@@ -2300,6 +2355,307 @@ $("ask-box").addEventListener("click", (e) => {
 $("ask-box").addEventListener("input", askValidate);
 $("ask-box").addEventListener("keydown", (e) => { if (e.key === "Enter" && !e.isComposing && e.target.matches("input")) { e.preventDefault(); askSubmit(); } });
 document.addEventListener("click", (e) => { if (e.target.closest("[data-ask-reopen]") && lastAsk) { askSkipped.delete(lastAsk.it.id); updateAsk(); } });
+
+// ---- voice: record, transcribe on the server, send; read answers aloud ----------------------
+let voiceNext = false, speakNext = false, rec = null;
+let ttsOn = store.get("mapchat.tts") === "1";
+const micButtons = () => [$("mic"), $("nav-mic"), ...document.querySelectorAll(".ask-mic")].filter(Boolean);
+function setMic(state, lvl = 0) { micButtons().forEach((b) => { b.classList.toggle("rec", state === "rec"); b.classList.toggle("busy", state === "busy"); b.style.setProperty("--lvl", lvl.toFixed(2)); }); }
+async function toggleVoice(target) {
+  if (rec) { rec.stop(); return; }
+  if (!navigator.mediaDevices?.getUserMedia || !window.MediaRecorder) return toast(t("micDenied"));
+  // Created inside the tap: an AudioContext made after an await starts suspended (Safari, autoplay rules).
+  const AC = window.AudioContext || window.webkitAudioContext, ac = new AC();
+  ac.resume?.();
+  let stream;
+  try { stream = await navigator.mediaDevices.getUserMedia({ audio: { echoCancellation: true, noiseSuppression: true, autoGainControl: true } }); }
+  catch { ac.close?.(); return toast(t("micDenied")); }
+  window.speechSynthesis?.cancel();
+  const mime = ["audio/webm;codecs=opus", "audio/mp4", "audio/ogg;codecs=opus", "audio/webm"].find((m) => MediaRecorder.isTypeSupported?.(m)) || "";
+  const mr = new MediaRecorder(stream, mime ? { mimeType: mime } : undefined);
+  const chunks = [];
+  mr.ondataavailable = (e) => { if (e.data.size) chunks.push(e.data); };
+  // Stop by itself after a pause in speech (or 30 s), so a tap starts it and talking is enough.
+  const an = ac.createAnalyser();
+  an.fftSize = 1024; ac.createMediaStreamSource(stream).connect(an);
+  const buf = new Uint8Array(an.fftSize), t0 = performance.now();
+  let spoke = false, quiet = t0, floor = 0.02;
+  const tick = () => {
+    if (mr.state !== "recording") return;
+    // No level to go by (the audio graph never started): record until the next tap, up to 20 s.
+    if (ac.state !== "running") { spoke = true; setMic("rec", 0.3); if (performance.now() - t0 > 20000) { mr.stop(); return; } requestAnimationFrame(tick); return; }
+    an.getByteTimeDomainData(buf);
+    let peak = 0; for (const v of buf) peak = Math.max(peak, Math.abs(v - 128) / 128);
+    const now = performance.now();
+    if (now - t0 < 400) floor = Math.max(floor, peak); // the room's own noise, in the first moment
+    if (peak > Math.max(0.08, floor * 2.2)) { spoke = true; quiet = now; }
+    setMic("rec", Math.min(1, peak * 3));
+    if ((spoke && now - quiet > 1300) || now - t0 > 30000 || (!spoke && now - t0 > 7000)) { mr.stop(); return; }
+    requestAnimationFrame(tick);
+  };
+  rec = { stop: () => mr.state === "recording" && mr.stop() };
+  mr.onstop = async () => {
+    stream.getTracks().forEach((tr) => tr.stop()); ac.close?.(); rec = null;
+    if (!spoke || !chunks.length) { setMic(""); return toast(t("micNothing")); }
+    setMic("busy");
+    try {
+      const r = await fetch(`api/transcribe?lang=${LANG}`, { method: "POST", body: new Blob(chunks, { type: mr.mimeType || "audio/webm" }) });
+      const j = await r.json();
+      if (!r.ok) throw new Error(j.error || r.status);
+      const text = String(j.text || "").trim();
+      if (!text) return toast(t("micNothing"));
+      deliverVoice(target, text);
+    } catch (e) { toast(t("micFail", { e: e.message })); }
+    finally { setMic(""); }
+  };
+  mr.start(250); setMic("rec"); tick();
+}
+function deliverVoice(target, text) {
+  if (target === "ask" && document.body.classList.contains("asking")) {
+    const o = $("ask-box").querySelector(".ask-other"); if (o) { o.value = text; askValidate(); }
+    return askSubmit(askAnswer() || text);
+  }
+  if (isRunning) { $("input").value = text; autosize(); return; }
+  $("input").value = text; voiceNext = true;
+  $("form").requestSubmit();
+}
+$("mic").innerHTML = icon("mic");
+$("mic").onclick = () => toggleVoice("chat");
+document.addEventListener("click", (e) => { if (e.target.closest(".ask-mic")) toggleVoice("ask"); });
+// Reading aloud: the browser's own voices (Kyoko / O-Ren on Apple devices).
+function plainForSpeech(md) {
+  return String(md).replace(/```[\s\S]*?```/g, "").replace(/!\[[^\]]*\]\([^)]*\)/g, "").replace(/\[([^\]]+)\]\([^)]*\)/g, "$1").replace(/https?:\/\/\S+/g, "")
+    .replace(/^\s*[-*+]\s+/gm, "").replace(/^\s*\d+\.\s+/gm, "").replace(/[#*_`>|]/g, "").replace(/\n{2,}/g, "。").replace(/\n/g, " ").replace(/\s{2,}/g, " ").trim().slice(0, 400);
+}
+function speak(text, interrupt = true) {
+  if (!("speechSynthesis" in window) || !text) return;
+  const u = new SpeechSynthesisUtterance(text), lang = LANG === "en" ? "en" : "ja";
+  const vs = speechSynthesis.getVoices().filter((v) => v.lang.toLowerCase().startsWith(lang));
+  u.voice = vs.find((v) => /Kyoko|O-Ren|Otoya|Samantha|Siri/.test(v.name)) || vs[0] || null;
+  u.lang = lang === "ja" ? "ja-JP" : "en-US"; u.rate = 1.05;
+  if (interrupt) speechSynthesis.cancel();
+  speechSynthesis.speak(u);
+}
+function onAssistantLive(text) {
+  if (navState) { const b = $("nav").querySelector(".nav-say"); b.textContent = plainForSpeech(text).slice(0, 160); b.hidden = false; clearTimeout(onAssistantLive.t); onAssistantLive.t = setTimeout(() => (b.hidden = true), 15000); }
+  if ((navState && !navState.muted) || speakNext || ttsOn) speak(plainForSpeech(text), false);
+}
+function renderTts() { $("tts").textContent = t(ttsOn ? "ttsOn" : "ttsOff"); }
+$("tts").onclick = () => { ttsOn = !ttsOn; store.set("mapchat.tts", ttsOn ? "1" : "0"); renderTts(); if (ttsOn) speak(LANG === "en" ? "Reading answers aloud." : "回答を読み上げます。"); };
+renderTts();
+
+// ---- navigation: follow the device along a road route, with spoken turns ---------------------
+let navState = null, navMarker = null, navWatch = null, navWake = null;
+const m2 = (a, b) => Math.hypot((b[0] - a[0]) * Math.cos((a[1] * Math.PI) / 180), b[1] - a[1]) * 111320;
+function navCtx() {
+  const n = navState, rem = Math.max(0, n.total - n.s);
+  return { mode: n.mode, dest: n.dest.name || "", remaining_km: +(rem / 1000).toFixed(1), remaining_min: Math.round(n.minutes * (rem / n.total)), heading: n.bearing };
+}
+function navRoute(route) {
+  const coords = (route.coords || []).filter((c, i, a) => i === 0 || c[0] !== a[i - 1][0] || c[1] !== a[i - 1][1]);
+  const cum = [0];
+  for (let i = 1; i < coords.length; i++) cum.push(cum[i - 1] + m2(coords[i - 1], coords[i]));
+  // Each step starts where its own path begins on the route.
+  let from = 0;
+  const steps = (route.steps || []).map((st) => {
+    const f = st.coords?.[0];
+    let k = from;
+    if (f) { let best = Infinity; for (let i = from; i < Math.min(coords.length, from + 4000); i++) { const d = m2(coords[i], f); if (d < best) { best = d; k = i; } if (d < 0.5) break; } }
+    from = k;
+    return { text: st.text, start: cum[k] ?? 0 };
+  });
+  return { coords, cum, total: cum[cum.length - 1] || 1, steps, minutes: route.minutes || Math.round((cum[cum.length - 1] || 0) / 600) };
+}
+function turnIcon(text) {
+  const x = String(text);
+  if (/到着|目的地|arriv|destination/i.test(x)) return "flag";
+  if (/Uターン|U-turn/i.test(x)) return "tuturn";
+  if (/斜め右|やや右|slight right|keep right/i.test(x)) return "tsright";
+  if (/斜め左|やや左|slight left|keep left/i.test(x)) return "tsleft";
+  if (/右|right/i.test(x)) return "tright";
+  if (/左|left/i.test(x)) return "tleft";
+  return "tstraight";
+}
+const fmtDist = (m) => m >= 1000 ? (LANG === "en" ? `${(m / 1000).toFixed(1)} km` : `${(m / 1000).toFixed(1)}km`) : (LANG === "en" ? `${Math.max(10, Math.round(m / 10) * 10)} m` : `${Math.max(10, Math.round(m / 10) * 10)}m`);
+async function startNav(route, dest, mode) {
+  if (navState) stopNav(true);
+  navState = { ...navRoute(route), dest, mode, s: 0, seg: 0, off: 0, said: new Set(), follow: true, muted: store.get("mapchat.navmute") === "1", bearing: 0, fixes: 0 };
+  document.body.classList.add("navigating");
+  $("nav").hidden = false;
+  if (isPhone()) setSheet("peek");
+  // The route line: travelled part grey, the rest in blue.
+  drawNavLine();
+  if (!navMarker) { const el = document.createElement("div"); el.className = "nav-car"; el.innerHTML = '<svg viewBox="0 0 24 24"><path d="M12 2 20 21 12 17 4 21z"/></svg>'; navMarker = new maplibregl.Marker({ element: el, rotationAlignment: "map", pitchAlignment: "map" }); }
+  try { navWake = await navigator.wakeLock?.request("screen"); } catch {}
+  const first = navState.steps[0]?.text || "";
+  if (!navState.muted) speak(t("navBegin", { t: first }));
+  renderNav(null);
+  if (!navigator.geolocation) { toast(t("navNoGeo")); return; }
+  navWatch = navigator.geolocation.watchPosition((p) => navFix(p.coords.latitude, p.coords.longitude, p.coords.heading, p.coords.speed, p.coords.accuracy),
+    () => toast(t("navNoGeo")), { enableHighAccuracy: true, maximumAge: 1000, timeout: 20000 });
+  postView();
+}
+function stopNav(silent) {
+  if (navWatch != null) navigator.geolocation.clearWatch(navWatch);
+  navWatch = null; clearInterval(navSim.t);
+  navWake?.release?.(); navWake = null;
+  navMarker?.remove();
+  for (const id of ["nav-done", "nav-todo-case", "nav-todo"]) if (map.getLayer(id)) map.removeLayer(id);
+  if (map.getSource("nav")) map.removeSource("nav");
+  navState = null;
+  document.body.classList.remove("navigating");
+  $("nav").hidden = true;
+  if (!silent) map.easeTo({ pitch: 0, bearing: 0, duration: 800, padding: { top: 0, bottom: 0, left: 0, right: 0 } });
+  postView();
+}
+function drawNavLine() {
+  const n = navState; if (!n || !styleReady) return;
+  let i = 0; while (i < n.cum.length - 1 && n.cum[i + 1] <= n.s) i++;
+  const fc = { type: "FeatureCollection", features: [
+    { type: "Feature", properties: { k: "done" }, geometry: { type: "LineString", coordinates: n.coords.slice(0, i + 2) } },
+    { type: "Feature", properties: { k: "todo" }, geometry: { type: "LineString", coordinates: n.coords.slice(i) } },
+  ] };
+  if (map.getSource("nav")) { map.getSource("nav").setData(fc); return; }
+  map.addSource("nav", { type: "geojson", data: fc });
+  const w = (a, b) => ["interpolate", ["linear"], ["zoom"], 10, a, 18, b];
+  map.addLayer({ id: "nav-done", type: "line", source: "nav", filter: ["==", ["get", "k"], "done"], layout: { "line-cap": "round", "line-join": "round" }, paint: { "line-color": "#9aa0a6", "line-width": w(4, 14), "line-opacity": .8 } });
+  map.addLayer({ id: "nav-todo-case", type: "line", source: "nav", filter: ["==", ["get", "k"], "todo"], layout: { "line-cap": "round", "line-join": "round" }, paint: { "line-color": "#0b57d0", "line-width": w(6, 18) } });
+  map.addLayer({ id: "nav-todo", type: "line", source: "nav", filter: ["==", ["get", "k"], "todo"], layout: { "line-cap": "round", "line-join": "round" }, paint: { "line-color": "#4c8df6", "line-width": w(4, 13) } });
+}
+map.on("style.load", () => { if (navState) { for (const id of ["nav-done", "nav-todo-case", "nav-todo"]) if (map.getLayer(id)) map.removeLayer(id); if (map.getSource("nav")) map.removeSource("nav"); setTimeout(drawNavLine, 300); } });
+function routeBearingAt(n, i) {
+  const a = n.coords[i], b = n.coords[Math.min(n.coords.length - 1, i + 3)] || a;
+  if (!a || !b || (a[0] === b[0] && a[1] === b[1])) return n.bearing;
+  const y = Math.sin(((b[0] - a[0]) * Math.PI) / 180) * Math.cos((b[1] * Math.PI) / 180);
+  const x = Math.cos((a[1] * Math.PI) / 180) * Math.sin((b[1] * Math.PI) / 180) - Math.sin((a[1] * Math.PI) / 180) * Math.cos((b[1] * Math.PI) / 180) * Math.cos(((b[0] - a[0]) * Math.PI) / 180);
+  return ((Math.atan2(y, x) * 180) / Math.PI + 360) % 360;
+}
+function navFix(lat, lon, heading, speed, acc) {
+  const n = navState; if (!n) return;
+  n.fixes++;
+  here = { lat, lon, at: new Date().toISOString(), source: "device" };
+  // Where on the route are we: the nearest segment, searched around the last one (all of it when lost).
+  const p = [lon, lat];
+  const lo = n.off ? 0 : Math.max(0, n.seg - 20), hi = n.off ? n.coords.length - 1 : Math.min(n.coords.length - 1, n.seg + 400);
+  let best = { d: Infinity, i: n.seg, t: 0, q: p };
+  for (let i = lo; i < hi; i++) {
+    const a = n.coords[i], b = n.coords[i + 1], kx = Math.cos((lat * Math.PI) / 180);
+    const vx = (b[0] - a[0]) * kx, vy = b[1] - a[1], wx = (p[0] - a[0]) * kx, wy = p[1] - a[1];
+    const L = vx * vx + vy * vy, tt = L ? Math.max(0, Math.min(1, (wx * vx + wy * vy) / L)) : 0;
+    const q = [a[0] + (b[0] - a[0]) * tt, a[1] + (b[1] - a[1]) * tt], d = m2(p, q);
+    if (d < best.d) best = { d, i, t: tt, q };
+  }
+  const limit = Math.max(n.mode === "driving" ? 45 : 30, Math.min(acc || 0, 80));
+  n.off = best.d > limit ? n.off + 1 : 0;
+  if (n.off >= 3 && !n.rerouting) return navReroute(lat, lon);
+  if (!n.off) { n.seg = best.i; n.s = Math.max(n.s, n.cum[best.i] + m2(n.coords[best.i], best.q) - 0); }
+  const moving = speed != null && speed > 1.5 && heading != null && !Number.isNaN(heading);
+  n.bearing = moving ? heading : routeBearingAt(n, n.seg);
+  const at = n.off ? p : best.q;
+  navMarker.setLngLat(at).setRotation(n.bearing).addTo(map);
+  if (n.follow) map.easeTo({ center: at, bearing: n.bearing, pitch: n.mode === "driving" ? 58 : 45, zoom: n.mode === "driving" ? ((speed || 0) > 14 ? 15.6 : 16.6) : 17.6, duration: 900, padding: { top: Math.round(innerHeight * 0.35), bottom: 90, left: 0, right: 0 } });
+  drawNavLine();
+  const rem = n.total - n.s;
+  if (rem < 25 || m2(p, [n.dest.lon, n.dest.lat]) < 25) {
+    if (!n.muted) speak(t("navArrive"));
+    toast(t("navArrive"));
+    return stopNav();
+  }
+  renderNav(rem);
+  navAnnounce();
+}
+function navNext() {
+  const n = navState, k = n.steps.findIndex((st) => st.start > n.s + 3);
+  return k < 0 ? { k: n.steps.length, text: t("navDest") + (n.dest.name ? `、${n.dest.name}` : ""), dist: n.total - n.s, last: true } : { k, text: n.steps[k].text, dist: n.steps[k].start - n.s };
+}
+function navAnnounce() {
+  const n = navState, nx = navNext();
+  const ths = n.mode === "driving" ? [1000, 300, 60] : [150, 30];
+  const th = ths.filter((x) => nx.dist <= x && !n.said.has(`${nx.k}:${x}`)).pop();
+  if (th == null) return;
+  ths.filter((x) => x >= th).forEach((x) => n.said.add(`${nx.k}:${x}`));
+  if (n.muted) return;
+  speak(th === ths[ths.length - 1] ? t("navSoon", { t: nx.text }) : t("navIn", { d: fmtDist(nx.dist), t: nx.text }));
+}
+function renderNav(rem) {
+  const n = navState, box = $("nav"); if (!n) return;
+  const nx = rem == null ? { text: n.steps[0]?.text || t("navWait"), dist: n.steps[1]?.start ?? n.total } : navNext();
+  box.querySelector(".nav-arrow").innerHTML = icon(turnIcon(nx.text), 2.4);
+  box.querySelector(".nav-dist").textContent = rem == null ? "" : fmtDist(nx.dist);
+  box.querySelector(".nav-text").textContent = nx.text;
+  const r = rem ?? n.total, min = Math.max(1, Math.round(n.minutes * (r / n.total)));
+  const arr = new Date(Date.now() + min * 60e3).toLocaleTimeString("ja-JP", { timeZone: "Asia/Tokyo", hour: "2-digit", minute: "2-digit" });
+  box.querySelector(".nav-arr").textContent = t("navArrAt", { t: arr });
+  box.querySelector(".nav-rem").textContent = t("navRem", { m: t("min", { n: min }), d: fmtDist(r) });
+  $("nav-mute").innerHTML = icon(n.muted ? "volx" : "vol");
+  $("nav-center").classList.toggle("on", n.follow);
+}
+async function navReroute(lat, lon) {
+  const n = navState; n.rerouting = true;
+  if (!n.muted) speak(t("navRerouting"));
+  try {
+    const r = await fetch("api/directions", { method: "POST", body: JSON.stringify({ from: { lat, lon }, to: n.dest, mode: n.mode }) });
+    const j = await r.json(); if (!r.ok) throw new Error(j.error);
+    if (!navState) return;
+    Object.assign(navState, navRoute(j), { s: 0, seg: 0, off: 0, said: new Set(), rerouting: false });
+    drawNavLine();
+    if (!navState.muted) speak(t("navReroute"));
+  } catch { if (navState) { navState.rerouting = false; navState.off = 0; } }
+}
+// Start from a route card, or straight to a place (from where the user is now).
+async function navFromLayer(layer) {
+  const o = routeOptions(layer)[selectedOf(layer)], legs = o.legs || [];
+  const route = { coords: legs.flatMap((l) => l.coords || []), steps: legs.flatMap((l) => l.steps || []), minutes: o.minutes ?? legs.reduce((a, l) => a + (l.minutes || 0), 0) };
+  const last = legs[legs.length - 1]?.to || {}, dest = { lat: last.lat, lon: last.lon, name: nm(last) };
+  const mode = isRoad(layer.data.mode) ? layer.data.mode : "driving";
+  // A route drawn from somewhere else: plan it again from here when we know where here is.
+  const start = route.coords[0];
+  if (here && start && m2([here.lon, here.lat], start) > 300) return navToPoint(dest, mode);
+  if (!route.steps.length || route.coords.length < 2) return navToPoint(dest, mode);
+  startNav(route, dest, mode);
+}
+async function navToPoint(dest, mode) {
+  const from = await new Promise((res) => {
+    if (here?.source === "device" && Date.now() - Date.parse(here.at) < 60e3) return res(here);
+    if (!navigator.geolocation) return res(here);
+    navigator.geolocation.getCurrentPosition((p) => res({ lat: p.coords.latitude, lon: p.coords.longitude }), () => res(here), { enableHighAccuracy: true, timeout: 8000 });
+  });
+  if (!from) return toast(t("navNoGeo"));
+  mode ??= m2([from.lon, from.lat], [dest.lon, dest.lat]) < 1200 ? "walking" : "driving";
+  const r = await fetch("api/directions", { method: "POST", body: JSON.stringify({ from, to: dest, mode }) });
+  const j = await r.json();
+  if (!r.ok) return toast(String(j.error || r.status));
+  startNav(j, dest, mode);
+}
+document.addEventListener("click", (e) => {
+  const s0 = e.target.closest("[data-nav-start]");
+  if (s0) { e.stopPropagation(); const l = layers.find((x) => x.id === s0.dataset.navStart); if (l) { speak(" "); navFromLayer(l); } return; }
+  const s1 = e.target.closest("[data-nav-to]");
+  if (s1) { e.stopPropagation(); const [lat, lon] = s1.dataset.navTo.split(",").map(Number); speak(" "); closeDetail?.(); navToPoint({ lat, lon, name: s1.dataset.name || "" }); }
+}, true);
+$("nav-end").onclick = () => stopNav();
+$("nav-mute").onclick = () => { if (!navState) return; navState.muted = !navState.muted; store.set("mapchat.navmute", navState.muted ? "1" : "0"); if (navState.muted) window.speechSynthesis?.cancel(); renderNav(navState.s ? navState.total - navState.s : null); };
+$("nav-center").innerHTML = icon("locate");
+$("nav-center").onclick = () => { if (!navState) return; navState.follow = true; renderNav(navState.total - navState.s); };
+$("nav-mic").innerHTML = icon("mic");
+$("nav-mic").onclick = () => toggleVoice("nav");
+map.on("dragstart", () => { if (navState) { navState.follow = false; renderNav(navState.total - navState.s); } });
+// A drive along the route without GPS (for trying it out): navSim(15) runs at 15 m/s.
+function navSim(mps = 12) {
+  const n = navState; if (!n) return;
+  if (navWatch != null) navigator.geolocation.clearWatch(navWatch);
+  navWatch = null;
+  let s = 0;
+  clearInterval(navSim.t);
+  navSim.t = setInterval(() => {
+    if (!navState) return clearInterval(navSim.t);
+    s += mps * 0.5;
+    const c = navState.cum; let i = 0; while (i < c.length - 2 && c[i + 1] < s) i++;
+    const a = navState.coords[i], b = navState.coords[i + 1] || a, f = c[i + 1] > c[i] ? (s - c[i]) / (c[i + 1] - c[i]) : 0;
+    navFix(a[1] + (b[1] - a[1]) * f, a[0] + (b[0] - a[0]) * f, routeBearingAt(navState, i), mps, 5);
+  }, 500);
+}
+window.navSim = navSim;
 
 // ---- lightbox ---------------------------------------------------------------
 function openLightbox(src, caption, source) {

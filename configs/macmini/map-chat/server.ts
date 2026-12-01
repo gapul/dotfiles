@@ -49,6 +49,10 @@ const CAL_ADDED_FILE = join(STATE, "calendar-added.json"); // events this page w
 // placed under ~/.config/radicale by hosts/macmini.nix.
 const DAV_URL = (process.env.MAP_CHAT_DAV_URL ?? "https://dav.gapul.net").replace(/\/$/, "");
 const DAV_CRED_DIR = process.env.MAP_CHAT_DAV_CREDS ?? join(homedir(), ".config/radicale");
+// Speech to text on this machine (sherpa-onnx: Parakeet ja, Cohere for English). The script comes
+// from the store (MAP_CHAT_ASR) so it does not depend on the state of ~/.dotfiles.
+const ASR_SCRIPT = process.env.MAP_CHAT_ASR ?? join(homedir(), ".local/share/ai-stack/asr.py");
+const ASR_PY = process.env.MAP_CHAT_ASR_PY ?? join(homedir(), ".local/share/venvs/asr-venv/bin/python");
 const PROXY_MAX_BYTES = 8 * 1024 * 1024;
 const TRANSITOUS = "https://api.transitous.org/api/v5/plan";
 const MAX_IMAGES = 4;
@@ -1261,6 +1265,50 @@ function saveSaved(): void {
   renameSync(`${SAVED_FILE}.tmp`, SAVED_FILE);
 }
 
+// ---- voice: a short recording from the page, transcribed here ----------------------------------
+let asrBusy = Promise.resolve();
+async function transcribeApi(req: Request, url: URL): Promise<Response> {
+  const buf = Buffer.from(await req.arrayBuffer());
+  if (buf.length < 200) return json({ error: "empty recording" }, 400);
+  if (buf.length > 8 * 1024 * 1024) return json({ error: "recording too long" }, 413);
+  const lang = url.searchParams.get("lang") === "en" ? "en" : "ja";
+  const id = randomUUID();
+  const dir = join(STATE, "asr");
+  mkdirSync(dir, { recursive: true, mode: 0o700 });
+  const src = join(dir, `${id}.rec`), wav = join(dir, `${id}.wav`), base = join(dir, id);
+  // One at a time: each run loads the model, and two at once only slow each other down.
+  const run = asrBusy.then(async () => {
+    writeFileSync(src, buf, { mode: 0o600 });
+    const ff = Bun.spawn(["ffmpeg", "-nostdin", "-y", "-i", src, "-t", "60", "-ar", "16000", "-ac", "1", wav], { stdout: "ignore", stderr: "ignore" });
+    if ((await ff.exited) !== 0) throw new Error("could not read the recording");
+    const py = Bun.spawn([ASR_PY, ASR_SCRIPT, wav, base, lang === "ja" ? "parakeet" : "cohere", lang, "txt"], { stdout: "ignore", stderr: "pipe" });
+    const code = await py.exited;
+    if (code !== 0) throw new Error(`speech recognition failed (${code}): ${(await new Response(py.stderr).text()).slice(-200)}`);
+    return readFileSync(`${base}.txt`, "utf8").split("\n").map((l) => l.replace(/^\[\d+:\d{2}:\d{2}\]\s*/, "").trim()).filter(Boolean).join(lang === "ja" ? "" : " ");
+  });
+  asrBusy = run.then(() => {}, () => {});
+  try {
+    return json({ text: await run });
+  } catch (e) {
+    return json({ error: String((e as Error).message) }, 500);
+  } finally {
+    for (const f of [src, wav, `${base}.txt`]) rmSync(f, { force: true });
+  }
+}
+
+// Road directions for the page's own navigation (start and reroute), with Apple's steps.
+async function directionsApi(req: Request): Promise<Response> {
+  const b = (await req.json().catch(() => null)) as Json;
+  if (!okPoint(b?.from) || !okPoint(b?.to)) return json({ error: "from and to need lat/lon" }, 400);
+  const mode = ["driving", "walking", "cycling"].includes(String(b.mode)) ? String(b.mode) : "driving";
+  try {
+    const [l] = await appleDirections(pt(b.from), pt(b.to), mode, false);
+    return json(l);
+  } catch (e) {
+    return json({ error: String((e as Error).message) }, 502);
+  }
+}
+
 // ---- calendar (Radicale over CalDAV) ------------------------------------------------------
 // The agent reads the calendar and proposes events; only the page writes, when the user taps Add.
 function davAuth(): string {
@@ -1741,6 +1789,7 @@ const SYSTEM_PROMPT = `あなたは「地図付きチャット」の裏側で動
 - [地図] の「現在地(Dawarich、N分前)」は本人の位置記録の最新点です。古すぎる(数時間以上前)ときは決めつけずに確かめます。自宅など私的な場所の名前は、聞かれない限り本文に書きません。
 - 予定に関わる頼み(「土曜の午後空いてる?」「15時の授業の前に」)では get_calendar_events で本人のカレンダーを見て、空き時間に合わせて提案します。日時の決まった予定(プラン、予約、乗る電車)は propose_events で候補として出します。書き込みは本人が「追加」を押したときだけなので、「追加しました」とは言わず「追加ボタンから入れられます」と伝えます。日付が分かるプランは show_itinerary に date を付けます。
 - 答えを大きく左右するのに分からないこと(出発地、日付、人数、予算、二つの案のどちらか)は、文章で尋ねずに ask_user で聞きます。ありそうな答えが分かるなら options を、入力してほしいなら fields(場所は type: place)を付けます。呼んだら、ひとこと添える程度でそのターンを終えます。答えを推測して先へ進めたり、一度に何問も聞いたりはしません。聞かなくても妥当に決められることは、決めてから「〜としました」と書きます。
+- 文脈に「ナビ中」があるときは運転中(または移動中)で、返答は読み上げられます。2〜3文の短い話し言葉にし、表・箇条書き・URL は使いません。立ち寄り先は進行方向の先、経路から外れすぎない所を選び、地図に出します。ask_user は使わず、決めて伝えます。「音声入力」のときは、聞き間違いがありうることを踏まえて読みます。
 - 返答の最後に suggest_followups で、次に聞きそうな短い質問を2〜3個出します。
 - 絵文字は使いません(本文・見出し・箇条書きのどこにも)。
 - このマシンのファイルやシェルには触れません。調べ物と地図の操作だけをします。`;
@@ -1764,6 +1813,7 @@ const SYSTEM_PROMPT_EN = `You are the agent behind a "map chat". The user has a 
 - "現在地(Dawarich, N分前)" in the [地図] line is the newest point of the user's own location history; if it is hours old, do not assume it. Do not name private places such as home unless asked.
 - For anything about the user's time ("am I free Saturday afternoon", "before my 3pm class"), read their calendar with get_calendar_events and fit suggestions into the free time. Offer dated things (a plan, a booking, the train to catch) with propose_events. Only the user's tap on Add writes to the calendar, so never say you added it; say they can add it from the card. Give show_itinerary a date when the plan is for a known day.
 - When something that changes the answer is unknown (where they start, the date, how many people, budget, which of two plans), ask with ask_user instead of asking in prose: add options when the likely answers are known, fields when they need to type (type place for a location). Then end the turn with at most one short sentence; do not guess and carry on, and ask one thing at a time. What you can reasonably decide yourself, decide and say so.
+- When the context says "ナビ中" (navigating), the user is driving or on the move and the answer is read aloud: two or three short spoken sentences, no tables, lists or URLs; pick stops ahead in the direction of travel, near the route, and put them on the map; do not use ask_user, decide. With "音声入力" (voice input), allow for misheard words.
 - End most answers with suggest_followups: 2-3 short questions the user is likely to ask next.
 - Never use emoji anywhere in your answers.
 - Do not touch this machine's files or shell. Only research and drive the map.`;
@@ -1799,6 +1849,11 @@ function contextLine(ctx: Json): string {
     const src = ctx.here.source === "dawarich" ? "Dawarich" : "端末";
     parts.push(`現在地(${src}${ago != null ? `、${ago}分前` : ""}) ${f(ctx.here.lat)},${f(ctx.here.lon)}`);
   }
+  const nav = ctx.nav;
+  if (nav && typeof nav === "object") {
+    parts.push(`ナビ中(${nav.mode === "walking" ? "徒歩" : nav.mode === "cycling" ? "自転車" : "車"}): 目的地 ${String(nav.dest ?? "").slice(0, 60)}、残り ${Number(nav.remaining_min ?? 0)}分 ${Number(nav.remaining_km ?? 0).toFixed(1)}km${Number.isFinite(Number(nav.heading)) ? `、進行方向 ${Math.round(Number(nav.heading))}°` : ""}`);
+  }
+  if (ctx.voice) parts.push("音声入力");
   const sel = ctx.selected;
   if (sel && typeof sel === "object" && Number.isFinite(Number(sel.lat))) {
     const where = [sel.plan ? `プラン「${String(sel.plan).slice(0, 60)}」(${String(sel.plan_id ?? "").slice(0, 12)})` : "", sel.day ? `${Number(sel.day)}日目` : "", sel.label ? `${Number(sel.label)}番` : ""].filter(Boolean).join(" ");
@@ -2733,6 +2788,8 @@ Bun.serve({
     const parts = url.pathname.split("/").filter(Boolean);
     if (parts[0] === "api" && parts[1] === "saved") return savedApi(req, parts[2]);
     if (parts[0] === "api" && parts[1] === "calendar") return calendarApi(req, parts.slice(2));
+    if (url.pathname === "/api/transcribe" && req.method === "POST") return transcribeApi(req, url);
+    if (url.pathname === "/api/directions" && req.method === "POST") return directionsApi(req);
     if (parts[0] === "api" && parts[1] === "sessions") {
       try {
         return await api(req, parts.slice(1));
