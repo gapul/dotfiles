@@ -69,6 +69,9 @@ type LogItem =
   | { kind: "suggest"; items: string[]; at: number } // follow-up questions offered as chips
   // Calendar events the agent proposed. Nothing is written until the user adds one on the page.
   | { kind: "events"; id: string; items: CalEvent[]; at: number }
+  // A change to a plan already on the map, shown with what it does (stops swapped, minutes moved,
+  // arrival times) and applied only when the user accepts it.
+  | { kind: "planchange"; id: string; plan: string; title: string; summary?: string; next: Json; diff: Json; status: "pending" | "applied" | "dismissed"; at: number }
   | { kind: "media"; title?: string; items: { url?: string; id?: string; caption?: string; source?: string }[]; at: number }
   | { kind: "assistant"; text: string; at: number }
   | { kind: "tool"; id: string; name: string; input: Json; status: "running" | "done" | "error"; summary?: string; at: number }
@@ -574,20 +577,20 @@ async function snapByTrip(leg: Leg, core: string, at: number): Promise<Snap | nu
     const d = 0.0025; // about 250 m around the boarding station
     const r = await fetch(`${TRANSITOUS_API}/v1/map/stops?min=${leg.from.lat - d},${leg.from.lon - d}&max=${leg.from.lat + d},${leg.from.lon + d}`, ua);
     if (!r.ok) return null;
-    const stops: Json[] = await r.json();
+    const stops = (await r.json()) as Json[];
     const when = new Date(Number.isFinite(at) ? at : Date.now()).toISOString();
     const tried = new Set<string>();
     for (const st of stops.slice(0, 12)) {
       const q = new URLSearchParams({ stopId: String(st.stopId), n: "12", time: when });
       const sr = await fetch(`${TRANSITOUS_API}/v5/stoptimes?${q}`, ua);
       if (!sr.ok) continue;
-      for (const t of (await sr.json()).stopTimes ?? []) {
+      for (const t of ((await sr.json()) as Json).stopTimes ?? []) {
         const names = fold([t.routeLongName, t.routeShortName, t.displayName].filter(Boolean).join(" "));
         if (!names.includes(core) || tried.has(t.tripId) || tried.size >= 6) continue;
         tried.add(t.tripId);
         const tr = await fetch(`${TRANSITOUS_API}/v5/trip?tripId=${encodeURIComponent(t.tripId)}`, ua);
         if (!tr.ok) continue;
-        for (const l of (await tr.json()).legs ?? []) {
+        for (const l of ((await tr.json()) as Json).legs ?? []) {
           const cut = cutLeg(leg, l, true);
           if (cut) return cut;
         }
@@ -918,17 +921,18 @@ const UI_TOOLS = [
       type: "object",
       properties: {
         title: { type: "string" },
-        date: { type: "string", description: "YYYY-MM-DD when the plan is for a known day (lets the user add it to the calendar)" },
+        date: { type: "string", description: "YYYY-MM-DD of the (first) day when the plan is for known dates (lets the user add it to the calendar)" },
         mode: { type: "string", enum: ["walking", "cycling", "driving", "transit"], description: "how the user moves between stops" },
         stops: {
           type: "array",
           minItems: 2,
-          maxItems: 12,
+          maxItems: 30,
           items: {
             type: "object",
             properties: {
               name: { type: "string" }, lat: num, lon: num,
               time: { type: "string", description: "arrival time, HH:MM" },
+              day: { type: "number", description: "1, 2, ... for a plan over several days (stops of one day together, in order)" },
               stay_min: { type: "number", description: "minutes to spend there" },
               note: { type: "string", description: "what to do there, one line" },
               tip: { type: "string", description: "an insider tip, 60 chars max" },
@@ -939,6 +943,43 @@ const UI_TOOLS = [
         },
       },
       required: ["title", "stops"],
+    },
+  },
+  {
+    name: "propose_plan_change",
+    description:
+      "Change a plan already on the map (made with show_itinerary): swap, add, remove or reorder stops, or move " +
+      "times. Give the whole new list of stops. The chat shows the change with its effect (which stop changes, " +
+      "minutes of travel gained or lost, arrival times that move) and the user applies it with one tap, so use " +
+      "this instead of a new show_itinerary whenever the user wants to adjust the current plan.",
+    inputSchema: {
+      type: "object",
+      properties: {
+        plan: { type: "string", description: "the plan's layer id (get_map_view lists them)" },
+        summary: { type: "string", description: "one line on what changes and why" },
+        title: { type: "string" },
+        date: { type: "string", description: "YYYY-MM-DD of the (first) day when the plan is for known dates (lets the user add it to the calendar)" },
+        mode: { type: "string", enum: ["walking", "cycling", "driving", "transit"], description: "how the user moves between stops" },
+        stops: {
+          type: "array",
+          minItems: 2,
+          maxItems: 30,
+          items: {
+            type: "object",
+            properties: {
+              name: { type: "string" }, lat: num, lon: num,
+              time: { type: "string", description: "arrival time, HH:MM" },
+              day: { type: "number", description: "1, 2, ... for a plan over several days (stops of one day together, in order)" },
+              stay_min: { type: "number", description: "minutes to spend there" },
+              note: { type: "string", description: "what to do there, one line" },
+              tip: { type: "string", description: "an insider tip, 60 chars max" },
+              url: { type: "string" }, image: { type: "string" },
+            },
+            required: ["name", "lat", "lon"],
+          },
+        },
+      },
+      required: ["plan", "stops"],
     },
   },
   {
@@ -1208,7 +1249,7 @@ async function calendarApi(req: Request, rest: string[]): Promise<Response> {
     if (rest[0] === "list" && req.method === "GET") return json(await calList());
     if (rest[0] === "added" && req.method === "GET") return json(calAdded);
     if (rest[0] === "events" && req.method === "POST") {
-      const b = await req.json().catch(() => null);
+      const b = (await req.json().catch(() => null)) as Json;
       const key = String(b?.key ?? "").slice(0, 80);
       if (!/^[\w:.-]{4,80}$/.test(key)) return json({ error: "bad key" }, 400);
       if (calAdded[key]) return json(calAdded[key]);
@@ -1236,6 +1277,79 @@ async function calendarApi(req: Request, rest: string[]): Promise<Response> {
   } catch (e) {
     return json({ error: String((e as Error).message) }, 502);
   }
+}
+
+// A plan's stops and the legs between them. Legs only join stops of the same day; legs[i] is the way
+// from stop i to stop i + 1, null across a night.
+async function buildPlan(a: Json): Promise<{ places: Json; route: Json; total: number }> {
+  const stops = (Array.isArray(a.stops) ? a.stops : []).filter(okPoint).slice(0, 30).map((p: Json, i: number) => ({
+      n: i + 1,
+      name: String(p.name ?? ""),
+      lat: Number(p.lat),
+      lon: Number(p.lon),
+      day: Number(p.day) >= 1 ? Math.min(14, Math.floor(Number(p.day))) : 1,
+      time: p.time ? String(p.time).slice(0, 16) : undefined,
+      stay_min: Number(p.stay_min) > 0 ? Math.round(Number(p.stay_min)) : undefined,
+      note: p.note ? String(p.note).slice(0, 120) : undefined,
+      tip: p.tip ? String(p.tip).slice(0, 90) : undefined,
+      url: httpUrl(p.url),
+      image: httpUrl(p.image),
+    }));
+    if (stops.length < 2) throw new Error("an itinerary needs at least 2 stops with lat/lon");
+    // Number the pins within each day, like a day-by-day plan.
+    const per: Record<number, number> = {};
+    for (const p of stops) (p as Json).label = (per[p.day] = (per[p.day] ?? 0) + 1);
+    const mode = ["walking", "cycling", "driving"].includes(String(a.mode)) ? String(a.mode) : String(a.mode) === "transit" ? "transit" : "walking";
+    const legs: (Json | null)[] = await Promise.all(
+      stops.slice(1).map(async (b: Json, i: number) => {
+        const from = stops[i];
+        if (from.day !== b.day) return null;
+        if (APPLE_MODE[mode]) {
+          try {
+            const [l] = await appleDirections(from, b, mode, false);
+            return { minutes: l.minutes, m: l.m, coords: l.coords };
+          } catch {
+            // straight line below
+          }
+        }
+        return { coords: [[from.lon, from.lat], [b.lon, b.lat]] };
+      }),
+    );
+    const days = Math.max(...stops.map((p: Json) => p.day));
+    const date = /^\d{4}-\d{2}-\d{2}$/.test(String(a.date ?? "")) ? String(a.date) : undefined;
+    const rmode = mode === "transit" ? "line" : mode;
+    return {
+      places: { places: stops, itinerary: { mode, legs, date, days } },
+      route: {
+        mode: rmode,
+        options: [{ legs: legs.flatMap((g, i) => (g ? [{ mode: rmode, from: stops[i], to: stops[i + 1], day: stops[i].day, minutes: g.minutes, m: g.m, coords: g.coords }] : [])) }],
+        selected: 0,
+      },
+      total: legs.reduce((t, g) => t + (g?.minutes ?? 0), 0),
+    };
+}
+// What a plan change does, in the user's terms: stops swapped / added / dropped, travel minutes, times that move.
+function planDiff(a: Json, b: Json): Json {
+  const key = (p: Json) => String(p.name).normalize("NFKC").toLowerCase().replace(/\s+/g, "");
+  const ak = a.places.map(key), bk = b.places.map(key);
+  const removed = a.places.filter((p: Json) => !bk.includes(key(p)));
+  const added = b.places.filter((p: Json) => !ak.includes(key(p)));
+  const replaced: Json[] = [];
+  for (const r of [...removed]) {
+    // A dropped stop and a new one in the same slot read as "A -> B".
+    const at = a.places.indexOf(r), hit = added.find((x: Json) => b.places.indexOf(x) === at);
+    if (hit) { replaced.push({ from: r.name, to: hit.name, label: hit.label, day: hit.day }); removed.splice(removed.indexOf(r), 1); added.splice(added.indexOf(hit), 1); }
+  }
+  const moved = b.places.filter((p: Json) => { const o = a.places.find((x: Json) => key(x) === key(p)); return o && o.time && p.time && o.time !== p.time; })
+    .map((p: Json) => ({ name: p.name, label: p.label, day: p.day, from: a.places.find((x: Json) => key(x) === key(p)).time, to: p.time }));
+  const sum = (it: Json) => (it.legs ?? []).reduce((t: number, g: Json) => t + (g?.minutes ?? 0), 0);
+  const end = (ps: Json[]) => { const l = ps[ps.length - 1]; return l?.time; };
+  return {
+    replaced, added: added.map((p: Json) => ({ name: p.name, label: p.label, day: p.day, time: p.time })), removed: removed.map((p: Json) => ({ name: p.name })),
+    moved: moved.slice(0, 8), move_delta_min: sum(b.itinerary) - sum(a.itinerary),
+    reordered: !replaced.length && !added.length && !removed.length && ak.join() !== bk.join(),
+    end: end(a.places) !== end(b.places) ? { from: end(a.places), to: end(b.places) } : undefined,
+  };
 }
 
 async function uiTool(s: Session, name: string, a: Json): Promise<string> {
@@ -1334,45 +1448,21 @@ async function uiTool(s: Session, name: string, a: Json): Promise<string> {
     return "cleared";
   }
   if (name === "show_itinerary") {
-    const stops = (Array.isArray(a.stops) ? a.stops : []).filter(okPoint).slice(0, 12).map((p: Json, i: number) => ({
-      n: i + 1,
-      name: String(p.name ?? ""),
-      lat: Number(p.lat),
-      lon: Number(p.lon),
-      time: p.time ? String(p.time).slice(0, 16) : undefined,
-      stay_min: Number(p.stay_min) > 0 ? Math.round(Number(p.stay_min)) : undefined,
-      note: p.note ? String(p.note).slice(0, 120) : undefined,
-      tip: p.tip ? String(p.tip).slice(0, 90) : undefined,
-      url: httpUrl(p.url),
-      image: httpUrl(p.image),
-    }));
-    if (stops.length < 2) throw new Error("an itinerary needs at least 2 stops with lat/lon");
-    const mode = ["walking", "cycling", "driving"].includes(String(a.mode)) ? String(a.mode) : String(a.mode) === "transit" ? "transit" : "walking";
-    // The legs between stops: real paths and times where Apple can give them.
-    const legs = await Promise.all(
-      stops.slice(1).map(async (b: Json, i: number) => {
-        const from = stops[i];
-        if (APPLE_MODE[mode]) {
-          try {
-            const [l] = await appleDirections(from, b, mode, false);
-            return { minutes: l.minutes, m: l.m, coords: l.coords };
-          } catch {
-            // straight line below
-          }
-        }
-        return { coords: [[from.lon, from.lat], [b.lon, b.lat]] };
-      }),
-    );
-    const l = addLayer(s, "places", a.title, { places: stops, itinerary: { mode, legs, date: /^\d{4}-\d{2}-\d{2}$/.test(String(a.date ?? "")) ? String(a.date) : undefined } }, a.fit !== false);
-    addLayer(s, "route", `${l.title}`, {
-      mode: mode === "transit" ? "line" : mode,
-      options: [{ legs: legs.map((g, i) => ({ mode: mode === "transit" ? "line" : mode, from: stops[i], to: stops[i + 1], minutes: g.minutes, m: g.m, coords: g.coords })) }],
-      selected: 0,
-      itineraryOf: l.id,
-    }, false);
+    const plan = await buildPlan(a);
+    const l = addLayer(s, "places", a.title, plan.places, a.fit !== false);
+    addLayer(s, "route", `${l.title}`, { ...plan.route, itineraryOf: l.id }, false);
     push(s, { kind: "card", layer: l.id, at: Date.now() });
-    const total = legs.reduce((t, g) => t + (g.minutes ?? 0), 0);
-    return `itinerary ${l.id} with ${stops.length} stops drawn (moving about ${total} min in total${mode === "transit" ? ", transit legs drawn straight" : ""})`;
+    return `itinerary ${l.id} with ${plan.places.places.length} stops drawn (moving about ${plan.total} min in total${plan.places.itinerary.mode === "transit" ? ", transit legs drawn straight" : ""})`;
+  }
+  if (name === "propose_plan_change") {
+    const old = s.layers.find((l) => l.id === String(a.plan) && l.type === "places" && l.data.itinerary);
+    if (!old) throw new Error(`no plan with id ${a.plan}; get_map_view lists the layers`);
+    const oi = old.data.itinerary;
+    const plan = await buildPlan({ ...a, mode: a.mode ?? oi.mode, date: a.date ?? oi.date });
+    const diff = planDiff(old.data, plan.places);
+    const id = randomUUID().slice(0, 8);
+    push(s, { kind: "planchange", id, plan: old.id, title: String(a.title ?? old.title), summary: a.summary ? String(a.summary).slice(0, 200) : undefined, next: plan, diff, status: "pending", at: Date.now() });
+    return `change ${id} shown for plan ${old.id}: ${JSON.stringify(diff)}. The user applies it with a tap; do not say it is applied.`;
   }
   if (name === "suggest_followups") {
     const items = (Array.isArray(a.questions) ? a.questions : []).map((q: Json) => String(q).trim().slice(0, 40)).filter(Boolean).slice(0, 4);
@@ -1400,7 +1490,10 @@ async function uiTool(s: Session, name: string, a: Json): Promise<string> {
   if (name === "get_map_view") {
     return JSON.stringify({
       view: s.view,
-      layers: s.layers.map((l) => ({ id: l.id, type: l.type, title: l.title })),
+      layers: s.layers.map((l) => ({
+        id: l.id, type: l.type, title: l.title,
+        ...(l.data?.itinerary ? { plan: { mode: l.data.itinerary.mode, date: l.data.itinerary.date, stops: l.data.places.map((p: Json) => ({ day: p.day, label: p.label, name: p.name, lat: p.lat, lon: p.lon, time: p.time, stay_min: p.stay_min, note: p.note })) } } : {}),
+      })),
     });
   }
   throw new Error(`unknown tool ${name}`);
@@ -1449,6 +1542,9 @@ const SYSTEM_PROMPT = `あなたは「地図付きチャット」の裏側で動
 - 写真が答えの助けになるとき(店の外観や料理、名所、駅の出口、景色など)は、mapui の show_images でチャットに出します。読んだページで実際に見つけた画像 URL(og:image、ページ内の画像、Wikimedia Commons、公式サイト)だけを使い、URL を作り出したり書き換えたり(縮小画像の幅を変えるなど)しません。キャプションと出典ページを添えます。地点に写真があれば show_places の image にも入れます。
 - 店や施設を出すときは show_places の各地点に、分かる範囲で rating(と rating_source)、reviews、price、hours、open_now、category、tip(実際の口コミから拾ったひとこと)、image を入れます。チャットに写真付きのカードとして並びます。おすすめを聞かれたときは、出す店それぞれについて食べログなどを1ページだけ読み、評価・口コミ数・価格帯・ひとこと(tip)・写真を埋めます。本文は比較と結論に絞ります。
 - 「午後に回るコース」「日帰りプラン」のような頼みには show_itinerary を使い、各地点に時刻・滞在時間・ひとことを付けます。
+- 数日の旅程は各地点に day(1, 2, ...)を付けて1つの show_itinerary にまとめます。地図の番号は日ごとに①から振られるので、本文でも「2日目の①」のように日ごとの番号で書きます。
+- 地図にあるプランを直す頼み(「2番目を美術館に」「雨なら屋内に」「1時間遅らせて」)には、新しく作り直さず propose_plan_change を使います。プランの id と今の地点は get_map_view で分かります。変更はユーザーが「反映」を押すまで地図に入らないので、「反映しました」とは言いません。
+- 文脈に「選択中」があれば、「ここ」「これ」「この店」はその地点を指します。
 - 好みが関わる質問(おすすめ、どこがいいか)では get_saved_places で保存済みの場所を見て、傾向を踏まえて選びます。dawarich の get_timeline・search_visits で、よく行く場所や普段の行動範囲(最近1〜2週間)も手がかりにします。
 - [地図] の「現在地(Dawarich、N分前)」は本人の位置記録の最新点です。古すぎる(数時間以上前)ときは決めつけずに確かめます。自宅など私的な場所の名前は、聞かれない限り本文に書きません。
 - 予定に関わる頼み(「土曜の午後空いてる?」「15時の授業の前に」)では get_calendar_events で本人のカレンダーを見て、空き時間に合わせて提案します。日時の決まった予定(プラン、予約、乗る電車)は propose_events で候補として出します。書き込みは本人が「追加」を押したときだけなので、「追加しました」とは言わず「追加ボタンから入れられます」と伝えます。日付が分かるプランは show_itinerary に date を付けます。
@@ -1468,6 +1564,9 @@ const SYSTEM_PROMPT_EN = `You are the agent behind a "map chat". The user has a 
 - When pictures help (a shop's exterior or dishes, a landmark, a station exit, a view), show them with mapui show_images. Only use image URLs you actually found on a page you read (og:image, an <img>, Wikimedia Commons, the official site), exactly as found; never invent or edit one (for example by changing a thumbnail's width). Add a caption and the source page. Put a place's photo in show_places' image too.
 - For shops and venues, fill show_places' rating (with rating_source), reviews, price, hours, open_now, category, tip (a line from real reviews) and image where you know them: they appear as place cards with photos. When asked for recommendations, read one page per place (tabelog or similar) to fill rating, reviews, price, tip and image. Keep the text to comparison and conclusion.
 - For a plan or a course ("an afternoon around here", "a day trip"), use show_itinerary with times, stay lengths and a tip per stop.
+- For several days, give each stop a day (1, 2, ...) in one show_itinerary; pins are numbered from 1 within each day, so refer to stops the same way ("day 2, stop 1").
+- To adjust a plan already on the map ("swap stop 2 for a museum", "indoor options if it rains", "start an hour later"), use propose_plan_change instead of a new plan; get_map_view gives the plan id and its stops. The change reaches the map only when the user taps Apply, so never say it is applied.
+- When the context has a selected stop ("選択中"), "here", "this" and "this place" mean that stop.
 - For taste questions (recommendations, "where should I go"), check get_saved_places first and lean on what the user has saved; dawarich get_timeline / search_visits show where they often go and their usual range (last week or two).
 - "現在地(Dawarich, N分前)" in the [地図] line is the newest point of the user's own location history; if it is hours old, do not assume it. Do not name private places such as home unless asked.
 - For anything about the user's time ("am I free Saturday afternoon", "before my 3pm class"), read their calendar with get_calendar_events and fit suggestions into the free time. Offer dated things (a plan, a booking, the train to catch) with propose_events. Only the user's tap on Add writes to the calendar, so never say you added it; say they can add it from the card. Give show_itinerary a date when the plan is for a known day.
@@ -1505,6 +1604,11 @@ function contextLine(ctx: Json): string {
     const ago = Number.isFinite(at) ? Math.max(0, Math.round((Date.now() - at) / 60000)) : null;
     const src = ctx.here.source === "dawarich" ? "Dawarich" : "端末";
     parts.push(`現在地(${src}${ago != null ? `、${ago}分前` : ""}) ${f(ctx.here.lat)},${f(ctx.here.lon)}`);
+  }
+  const sel = ctx.selected;
+  if (sel && typeof sel === "object" && Number.isFinite(Number(sel.lat))) {
+    const where = [sel.plan ? `プラン「${String(sel.plan).slice(0, 60)}」(${String(sel.plan_id ?? "").slice(0, 12)})` : "", sel.day ? `${Number(sel.day)}日目` : "", sel.label ? `${Number(sel.label)}番` : ""].filter(Boolean).join(" ");
+    parts.push(`選択中 ${where} ${String(sel.name ?? "").slice(0, 60)}${sel.time ? ` ${String(sel.time).slice(0, 5)}` : ""} ${f(sel.lat)},${f(sel.lon)}`);
   }
   for (const [i, g] of (Array.isArray(ctx.photos) ? ctx.photos : []).entries()) {
     if (g && Number.isFinite(Number(g.lat))) parts.push(`写真${i + 1}の撮影地点 ${f(g.lat)},${f(g.lon)}`);
@@ -2019,6 +2123,25 @@ async function api(req: Request, path: string[]): Promise<Response> {
   if (action === "view" && m === "POST") {
     s.view = await body(req);
     return json({ ok: true });
+  }
+  if (action === "planchange" && path[3] && m === "POST") {
+    const it = s.log.find((x) => x.kind === "planchange" && x.id === path[3]) as Extract<LogItem, { kind: "planchange" }> | undefined;
+    if (!it) return json({ error: "no such change" }, 404);
+    if (it.status !== "pending") return json({ status: it.status });
+    const apply = (await body(req)).apply === true;
+    if (apply) {
+      const pl = s.layers.find((l) => l.id === it.plan);
+      if (!pl) return json({ error: "the plan is no longer on the map" }, 409);
+      pl.data = it.next.places;
+      pl.title = it.title || pl.title;
+      emit(s.id, { type: "layer_update", layer: pl });
+      const rl = s.layers.find((l) => l.type === "route" && l.data.itineraryOf === pl.id);
+      if (rl) { rl.data = { ...it.next.route, itineraryOf: pl.id }; emit(s.id, { type: "layer_update", layer: rl }); }
+    }
+    it.status = apply ? "applied" : "dismissed";
+    save(s);
+    emit(s.id, { type: "planchange", id: it.id, status: it.status });
+    return json({ status: it.status });
   }
   if (action === "layers" && path[3] && path[4] === "retime" && m === "POST") {
     const l = s.layers.find((x) => x.id === path[3]);

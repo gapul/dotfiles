@@ -296,6 +296,52 @@
   .suggest { display: flex; flex-wrap: wrap; gap: 6px; margin: -4px 0 14px; }
   .suggest button { padding: 7px 12px; border-radius: 999px; background: var(--card); box-shadow: 0 0 0 1px var(--line); font-size: 13px; color: var(--accent); font-weight: 600; text-align: left; }
   .card .tabs button .tag { font-style: normal; font-size: 10.5px; font-weight: 700; color: var(--accent); }
+  .pane-seg { display: flex; gap: 4px; margin: 0 14px 8px; padding: 3px; border-radius: 999px; background: var(--field); }
+  .pane-seg[hidden] { display: none !important; }
+  .pane-seg button { flex: 1; padding: 6px 0; border-radius: 999px; font-weight: 600; font-size: 13px; color: var(--muted); }
+  .pane-seg button.on { background: var(--panel); color: var(--fg); box-shadow: 0 1px 3px rgba(0,0,0,.12); }
+  #plan-pane { display: none; flex: 1; overflow: auto; padding: 4px 14px 8px; }
+  body.pane-plan #log { display: none; }
+  body.pane-plan #plan-pane { display: block; }
+  .pl-days { margin: 8px 0 2px; }
+  .pl-stop { border-radius: 10px; transition: background .15s; }
+  .pl-stop.sel { background: color-mix(in srgb, var(--accent) 10%, transparent); }
+  .pl-nav { display: inline-flex; align-items: center; gap: 4px; padding: 5px 10px; border-radius: 999px; background: var(--accent); color: #fff !important; font-weight: 600; font-size: 12.5px; text-decoration: none; }
+  .pl-nav .i { width: 14px; height: 14px; }
+  .pm-root.dim { opacity: .3; }
+  .pm-root.dim .pm-label { display: none; }
+  .pm-root.sel .pm { scale: 1.25; filter: drop-shadow(0 0 0 #fff) drop-shadow(0 0 4px color-mix(in srgb, var(--accent) 70%, transparent)); }
+  .pm-root.sel { z-index: 3; }
+  .chip.selchip { background: color-mix(in srgb, var(--accent) 12%, var(--card)); }
+  .chip.selchip b { color: var(--accent); }
+  .pl-n.sm { width: 18px; height: 18px; font-size: 11px; --c: var(--accent); }
+  .pc-card .pcx-list { display: grid; gap: 6px; margin: 8px 0; }
+  .pcx { display: flex; align-items: center; gap: 6px; font-size: 14px; flex-wrap: wrap; }
+  .pcx s { color: var(--muted); }
+  .pcx .arrow { color: var(--muted); }
+  .pcx.add b { color: #188038; }
+  .pcx.del s { color: #c5221f; }
+  .pcx small { color: var(--muted); }
+  .pcx.muted { color: var(--muted); }
+  .pc-eff { display: flex; flex-wrap: wrap; gap: 6px; margin: 4px 0 10px; }
+  .pc-eff span { padding: 4px 9px; border-radius: 999px; background: var(--field); font-size: 12.5px; font-variant-numeric: tabular-nums; }
+  .pc-eff .worse { color: #c5221f; }
+  .pc-eff .better { color: #188038; }
+  .pc-btns { display: flex; justify-content: flex-end; gap: 8px; }
+  .pc-btns button { padding: 8px 18px; border-radius: 999px; font-weight: 600; font-size: 14px; }
+  .pc-ok { background: var(--accent); color: #fff; }
+  .pc-no { background: var(--field); color: var(--fg); }
+  .pc-btns button:disabled { opacity: .5; }
+  .pc-state { text-align: right; font-size: 13px; font-weight: 600; color: var(--muted); }
+  .pc-state.applied { color: #188038; }
+  #next-bar { position: fixed; z-index: 6; left: 50%; transform: translateX(-50%); top: calc(12px + env(safe-area-inset-top)); display: flex; align-items: center; gap: 8px; padding: 6px 6px 6px 12px; border-radius: 999px; background: var(--panel); box-shadow: var(--shadow); max-width: calc(100vw - 120px); }
+  #next-bar[hidden] { display: none !important; }
+  #next-bar .nb-main { display: flex; align-items: center; gap: 7px; min-width: 0; color: var(--fg); }
+  #next-bar .nb-main b { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; font-size: 14px; }
+  #next-bar .nb-tag { font-size: 11px; font-weight: 700; color: var(--accent); }
+  #next-bar .nb-time { font-size: 13px; color: var(--muted); font-variant-numeric: tabular-nums; }
+  #next-bar .nb-nav { display: inline-flex; align-items: center; gap: 4px; padding: 7px 12px; border-radius: 999px; background: var(--accent); color: #fff; font-weight: 600; font-size: 13px; text-decoration: none; flex: none; }
+  #next-bar .nb-nav .i { width: 14px; height: 14px; }
   .cal-btn { display: inline-flex; align-items: center; gap: 5px; color: var(--accent); font-weight: 600; font-size: 12.5px; float: right; }
   .cal-btn .i { width: 15px; height: 15px; }
   .ev-card .ev-head { display: flex; align-items: center; gap: 8px; }
@@ -503,6 +549,7 @@
 <div id="map"></div>
 <div id="layers-pop" class="pop" hidden><div class="pop-title" data-i18n="drawn"></div><div id="layers"></div><div class="pop-title" data-i18n="savedPlaces"></div><div id="saved-list"></div></div>
 <div id="toast" hidden></div>
+<div id="next-bar" hidden></div>
 <div id="ev-dlg" hidden><form id="ev-form" class="ev-form" autocomplete="off">
   <div class="ev-head"><span class="ev-ic"></span><b data-i18n="calAdd"></b></div>
   <label><span data-i18n="evTitle"></span><input name="title" required maxlength="120"></label>
@@ -548,8 +595,10 @@
       <button type="button" id="del" class="danger" data-i18n="deleteChat"></button>
     </div>
   </header>
+  <div id="pane-seg" class="pane-seg" hidden></div>
   <div id="peek"></div>
   <div id="log"></div>
+  <div id="plan-pane"></div>
   <div class="composer">
     <div id="thinking" hidden><span class="spin"></span><span data-i18n="thinking"></span></div>
     <div id="ctx"></div>
@@ -640,7 +689,7 @@ const STR = {
     tip1: "地図を長押し(PC は右クリック)でピン A, B, C… を立てる", tip2: "「ここ」は最後に立てたピン、なければ地図の中心",
     tip3: "写真を添付すると、写っている場所も読み取ります", tip4: "右上のボタンで背景地図・3D・描いたものの一覧",
     more: " ほか", failed: "(失敗 {n})", listSep: "、", photoAlt: "添付写真", running: " ・実行中", confirmDelete: "このチャットを削除しますか？",
-    sendFailed: "送れませんでした: {e}", photoMax: "写真は4枚までです", photoBad: "この画像は読めませんでした", photoGps: "撮影地点あり", walkDist: "{d}歩く", nthStop: "{n}駅目で降りる", fromPlace: "出発", toPlace: "到着", moveDist: "移動距離 {d}", yen: "{n}円", mapBtn: "地図", calAdd: "カレンダーに追加", calAddBtn: "追加", calAdded: "{c}に追加しました", calAddedShort: "追加済み", calUndo: "取り消す", calUndone: "カレンダーから取り消しました", calFail: "追加できませんでした: {e}", calWhich: "カレンダー", calEvents: "予定の候補", evTitle: "タイトル", evDate: "日付", evStart: "開始", evEnd: "終了", evAllDay: "終日", evLoc: "場所", evNotes: "メモ", cancel: "キャンセル", calNone: "カレンダーに接続できません", dHist: "移動履歴", rToday: "今日", rYest: "昨日", rWeek: "7日間", agoMin: "{n}分前", agoHour: "{n}時間前", dwHere: "現在地(位置記録)", stayAt: "滞在 {n}分", save: "保存", savedOk: "保存済み", share: "共有", copied: "リンクをコピーしました", openNow: "営業中", closedNow: "営業時間外", stayN: "{n}分滞在", savedPlaces: "保存した場所", noSaved: "まだ保存した場所はありません", dSaved: "保存済み", fastest: "最速", fewest: "乗換少", cheapest: "最安", plan: "プラン", unsave: "保存を外す", prevTrain: "前の電車", nextTrain: "次の電車", depTime: "出発時刻", retimeFail: "その時刻の電車が見つかりませんでした", searching: "検索中…", bikeRide: "自転車", passLabel: "定期", m1: "1か月", m3: "3か月", m6: "6か月", cash: "現金", ic: "IC", exitTo: "出口", bestCar: "乗り換えやすい号車", carStairs: "階段", carEsc: "エスカレーター", carElev: "エレベーター", carN: "{n}号車", crowd: "混雑予測", crowdL: ["座れる", "立つ人が少し", "やや混雑", "混雑"], source: "出典", close: "閉じる", imgFailed: "画像を読み込めませんでした",
+    sendFailed: "送れませんでした: {e}", photoMax: "写真は4枚までです", photoBad: "この画像は読めませんでした", photoGps: "撮影地点あり", walkDist: "{d}歩く", nthStop: "{n}駅目で降りる", fromPlace: "出発", toPlace: "到着", moveDist: "移動距離 {d}", yen: "{n}円", mapBtn: "地図", dayN: "{n}日目", tabChat: "チャット", tabPlan: "旅程", nav: "ナビ", nextStop: "次", nowAt: "滞在中", selClear: "選択を外す", pcTitle: "プランの変更案", pcApply: "反映", pcDismiss: "やめる", pcApplied: "反映しました", pcDismissed: "見送りました", pcMove: "移動 {d}", pcEnd: "終わり {a} → {b}", pcReorder: "回る順番を変更", pcNone: "地点の変更なし", calAdd: "カレンダーに追加", calAddBtn: "追加", calAdded: "{c}に追加しました", calAddedShort: "追加済み", calUndo: "取り消す", calUndone: "カレンダーから取り消しました", calFail: "追加できませんでした: {e}", calWhich: "カレンダー", calEvents: "予定の候補", evTitle: "タイトル", evDate: "日付", evStart: "開始", evEnd: "終了", evAllDay: "終日", evLoc: "場所", evNotes: "メモ", cancel: "キャンセル", calNone: "カレンダーに接続できません", dHist: "移動履歴", rToday: "今日", rYest: "昨日", rWeek: "7日間", agoMin: "{n}分前", agoHour: "{n}時間前", dwHere: "現在地(位置記録)", stayAt: "滞在 {n}分", save: "保存", savedOk: "保存済み", share: "共有", copied: "リンクをコピーしました", openNow: "営業中", closedNow: "営業時間外", stayN: "{n}分滞在", savedPlaces: "保存した場所", noSaved: "まだ保存した場所はありません", dSaved: "保存済み", fastest: "最速", fewest: "乗換少", cheapest: "最安", plan: "プラン", unsave: "保存を外す", prevTrain: "前の電車", nextTrain: "次の電車", depTime: "出発時刻", retimeFail: "その時刻の電車が見つかりませんでした", searching: "検索中…", bikeRide: "自転車", passLabel: "定期", m1: "1か月", m3: "3か月", m6: "6か月", cash: "現金", ic: "IC", exitTo: "出口", bestCar: "乗り換えやすい号車", carStairs: "階段", carEsc: "エスカレーター", carElev: "エレベーター", carN: "{n}号車", crowd: "混雑予測", crowdL: ["座れる", "立つ人が少し", "やや混雑", "混雑"], source: "出典", close: "閉じる", imgFailed: "画像を読み込めませんでした",
   },
   en: {
     layersEmpty: "Nothing drawn yet", drawn: "On the map", basemap: "Base map", chat: "Chat", chats: "Chats",
@@ -660,7 +709,7 @@ const STR = {
     tip1: "Long-press the map (right-click on a computer) to drop pins A, B, C…", tip2: "\"Here\" means the last pin, or the map centre",
     tip3: "Attach a photo and the agent reads the place from it", tip4: "The buttons at the top right switch the base map, 3D and the list of drawn items",
     more: " and more", failed: " ({n} failed)", listSep: ", ", photoAlt: "Attached photo", running: " · running", confirmDelete: "Delete this chat?",
-    sendFailed: "Could not send: {e}", photoMax: "Up to 4 photos", photoBad: "Could not read this image", photoGps: "Has a location", walkDist: "Walk {d}", nthStop: "Get off at stop {n}", fromPlace: "From", toPlace: "To", moveDist: "Distance {d}", yen: "¥{n}", mapBtn: "Map", calAdd: "Add to calendar", calAddBtn: "Add", calAdded: "Added to {c}", calAddedShort: "Added", calUndo: "Undo", calUndone: "Removed from the calendar", calFail: "Could not add: {e}", calWhich: "Calendar", calEvents: "Suggested events", evTitle: "Title", evDate: "Date", evStart: "Start", evEnd: "End", evAllDay: "All day", evLoc: "Location", evNotes: "Notes", cancel: "Cancel", calNone: "Cannot reach the calendar", dHist: "History", rToday: "Today", rYest: "Yesterday", rWeek: "7 days", agoMin: "{n} min ago", agoHour: "{n} h ago", dwHere: "Location (tracker)", stayAt: "stayed {n} min", save: "Save", savedOk: "Saved", share: "Share", copied: "Link copied", openNow: "Open now", closedNow: "Closed", stayN: "stay {n} min", savedPlaces: "Saved places", noSaved: "No saved places yet", dSaved: "Saved", fastest: "Fastest", fewest: "Fewest transfers", cheapest: "Cheapest", plan: "Plan", unsave: "Remove from saved", prevTrain: "Earlier train", nextTrain: "Later train", depTime: "Departure", retimeFail: "No train found for that time", searching: "Searching…", bikeRide: "Bike", passLabel: "Commuter pass", m1: "1 mo", m3: "3 mo", m6: "6 mo", cash: "cash", ic: "IC", exitTo: "Exit", bestCar: "Best car", carStairs: "stairs", carEsc: "escalator", carElev: "elevator", carN: "car {n}", crowd: "Crowding", crowdL: ["seats free", "some standing", "busy", "crowded"], source: "Source", close: "Close", imgFailed: "Could not load the image",
+    sendFailed: "Could not send: {e}", photoMax: "Up to 4 photos", photoBad: "Could not read this image", photoGps: "Has a location", walkDist: "Walk {d}", nthStop: "Get off at stop {n}", fromPlace: "From", toPlace: "To", moveDist: "Distance {d}", yen: "¥{n}", mapBtn: "Map", dayN: "Day {n}", tabChat: "Chat", tabPlan: "Itinerary", nav: "Go", nextStop: "Next", nowAt: "Now", selClear: "Clear selection", pcTitle: "Suggested change", pcApply: "Apply", pcDismiss: "Dismiss", pcApplied: "Applied", pcDismissed: "Dismissed", pcMove: "Travel {d}", pcEnd: "Ends {a} → {b}", pcReorder: "New order of stops", pcNone: "No stops changed", calAdd: "Add to calendar", calAddBtn: "Add", calAdded: "Added to {c}", calAddedShort: "Added", calUndo: "Undo", calUndone: "Removed from the calendar", calFail: "Could not add: {e}", calWhich: "Calendar", calEvents: "Suggested events", evTitle: "Title", evDate: "Date", evStart: "Start", evEnd: "End", evAllDay: "All day", evLoc: "Location", evNotes: "Notes", cancel: "Cancel", calNone: "Cannot reach the calendar", dHist: "History", rToday: "Today", rYest: "Yesterday", rWeek: "7 days", agoMin: "{n} min ago", agoHour: "{n} h ago", dwHere: "Location (tracker)", stayAt: "stayed {n} min", save: "Save", savedOk: "Saved", share: "Share", copied: "Link copied", openNow: "Open now", closedNow: "Closed", stayN: "stay {n} min", savedPlaces: "Saved places", noSaved: "No saved places yet", dSaved: "Saved", fastest: "Fastest", fewest: "Fewest transfers", cheapest: "Cheapest", plan: "Plan", unsave: "Remove from saved", prevTrain: "Earlier train", nextTrain: "Later train", depTime: "Departure", retimeFail: "No train found for that time", searching: "Searching…", bikeRide: "Bike", passLabel: "Commuter pass", m1: "1 mo", m3: "3 mo", m6: "6 mo", cash: "cash", ic: "IC", exitTo: "Exit", bestCar: "Best car", carStairs: "stairs", carEsc: "escalator", carElev: "elevator", carN: "car {n}", crowd: "Crowding", crowdL: ["seats free", "some standing", "busy", "crowded"], source: "Source", close: "Close", imgFailed: "Could not load the image",
   },
 };
 const t = (k, v = {}) => String(STR[LANG][k] ?? STR.ja[k] ?? k).replace(/\{(\w+)\}/g, (_, x) => v[x] ?? "");
@@ -1086,6 +1135,7 @@ function viewContext() {
     center: { lat: c.lat, lon: c.lng }, zoom: map.getZoom(),
     bounds: { s: b.getSouth(), w: b.getWest(), n: b.getNorth(), e: b.getEast() },
     pins: pins.map(({ label, name, lat, lon }) => ({ label, name, lat, lon })), here,
+    selected: selectedCtx(),
   };
 }
 let viewTimer = null;
@@ -1151,9 +1201,15 @@ function openDetail(html) {
   document.body.classList.add("detail-open");
 }
 function closeDetail() { $("detail").hidden = true; document.body.classList.remove("detail-open"); }
-function placeMarker(p, color, label) {
+function placeMarker(p, color, label, layer) {
   const el = document.createElement("div"); el.className = "pm-root";
-  el.innerHTML = `<div class="pm" style="--c:${color}"><span>${p.n}</span></div>${label ? `<div class="pm-label">${esc(p.name)}</div>` : ""}`;
+  el.innerHTML = `<div class="pm" style="--c:${color}"><span>${p.label ?? p.n}</span></div>${label ? `<div class="pm-label">${esc(p.name)}</div>` : ""}`;
+  if (layer?.data.itinerary) {
+    const day = planDay[layer.id];
+    if (day && (p.day || 1) !== day) el.classList.add("dim");
+    if (selected && selected.layer === layer.id && selected.n === p.n) el.classList.add("sel");
+    el.addEventListener("click", () => selectStop(layer.id, p.n, { fly: false }));
+  }
   return withDetail(new maplibregl.Marker({ element: el, anchor: "bottom" }).setLngLat([p.lon, p.lat]), popupHtml(p)).addTo(map);
 }
 function stopMarker(p, color, kind, label, html) {
@@ -1166,8 +1222,11 @@ function drawMarkers(layer, idx) {
   const list = [];
   const color = layerColor(idx);
   if (layer.type === "places") {
-    const label = layer.data.places.length <= 8;
-    for (const p of layer.data.places) list.push(placeMarker(p, color, label));
+    const it = layer.data.itinerary, day = it && planDay[layer.id];
+    const label = (day ? layer.data.places.filter((p) => (p.day || 1) === day).length : layer.data.places.length) <= 8;
+    for (const p of layer.data.places) list.push(placeMarker(p, color, label && (!day || (p.day || 1) === day), layer));
+  } else if (layer.type === "route" && layer.data.itineraryOf) {
+    // A plan's path: its numbered pins already mark the stops.
   } else if (layer.type === "route") {
     const o = routeOptions(layer)[selectedOf(layer)], legs = o.legs || [];
     const seen = [];
@@ -1200,7 +1259,9 @@ function routeGeojson(layer) {
     const coords = (o.legs || []).flatMap((l) => l.coords || []);
     if (coords.length > 1) feats.push({ type: "Feature", geometry: { type: "LineString", coordinates: coords }, properties: { kind: "alt" } });
   });
+  const day = layer.data.itineraryOf && planDay[layer.data.itineraryOf];
   for (const leg of opts[sel].legs || []) {
+    if (day && (leg.day || 1) !== day) continue;
     if ((leg.coords || []).length > 1)
       feats.push({ type: "Feature", geometry: { type: "LineString", coordinates: leg.coords }, properties: { kind: isWalk(leg.mode) || isBike(leg.mode) ? "walk" : "leg", color: legColor(leg, layer), dash: leg.mode === "line" ? 1 : 0 } });
     for (const st of leg.stops || []) if (Number.isFinite(st.lat))
@@ -1269,6 +1330,7 @@ function renderLayers() {
       `${ic}<span title="${esc(l.title)}">${esc(l.title)}${sub ? ` <small>${esc(sub)}</small>` : ""}</span><button title="${t("remove")}">${icon("x", 2.4).replace('class="i"', 'class="i" style="width:14px;height:14px"')}</button></div>`;
   }).join("");
   renderCards();
+  renderPlanPane();
 }
 $("layers").addEventListener("click", (e) => {
   const row = e.target.closest(".row"); if (!row) return;
@@ -1512,21 +1574,144 @@ function placesCardHtml(layer) {
   }).join("")}</div>`;
 }
 function planCardHtml(layer, color) {
-  const it = layer.data.itinerary, stops = layer.data.places;
-  const move = it.legs.reduce((t2, g) => t2 + (g.minutes ?? 0), 0), stay = stops.reduce((t2, p) => t2 + (p.stay_min ?? 0), 0);
-  const span = stops[0].time && stops[stops.length - 1].time ? `${stops[0].time} → ${stops[stops.length - 1].time}` : "";
+  const it = layer.data.itinerary, all = layer.data.places, days = planDays(layer.id);
+  const day = days > 1 ? (planDay[layer.id] || 1) : 0;
+  const idx = all.map((p, i) => i).filter((i) => !day || (all[i].day || 1) === day), stops = idx.map((i) => all[i]);
+  const move = idx.reduce((t2, i) => t2 + (it.legs[i]?.minutes ?? 0), 0), stay = stops.reduce((t2, p) => t2 + (p.stay_min ?? 0), 0);
+  const span = stops[0]?.time && stops[stops.length - 1]?.time ? `${stops[0].time} → ${stops[stops.length - 1].time}` : "";
+  const date = planDate(layer, day || 1);
   let rows = "";
-  stops.forEach((p, i) => {
-    rows += `<div class="pl-stop" data-place="${p.n}"><div class="pl-time">${esc(p.time || "")}</div><div class="pl-rail"><span class="pl-n" style="--c:${color}">${p.n}</span></div>` +
+  idx.forEach((i, k) => {
+    const p = all[i], sel = selected && selected.layer === layer.id && selected.n === p.n;
+    const nav = navUrl(it.mode, k > 0 ? all[idx[k - 1]] : null, p);
+    rows += `<div class="pl-stop${sel ? " sel" : ""}" data-place="${p.n}"><div class="pl-time">${esc(p.time || "")}</div><div class="pl-rail"><span class="pl-n" style="--c:${color}">${p.label ?? p.n}</span></div>` +
       `<div class="pl-body"><b>${esc(p.name)}</b>${p.stay_min ? `<span class="pl-stay">${icon("clock")}${esc(t("stayN", { n: p.stay_min }))}</span>` : ""}` +
-      `${p.note ? `<div class="pc-note">${esc(p.note)}</div>` : ""}${p.tip ? `<div class="pc-tip">${esc(p.tip)}</div>` : ""}${placeActs(layer.id, p)}</div></div>`;
-    const g = it.legs[i];
+      `${p.note ? `<div class="pc-note">${esc(p.note)}</div>` : ""}${p.tip ? `<div class="pc-tip">${esc(p.tip)}</div>` : ""}` +
+      `${placeActs(layer.id, p).replace('<div class="pc-acts">', `<div class="pc-acts"><a class="pl-nav" href="${nav}" target="_blank" rel="noopener">${icon("nav")}${esc(t("nav"))}</a>`)}</div></div>`;
+    const g = k < idx.length - 1 ? it.legs[i] : null;
     if (g) rows += `<div class="pl-leg"><div class="pl-time"></div><div class="pl-rail"><i style="--c:${color}"></i></div><div class="pl-body">${icon(it.mode === "cycling" ? "bike" : it.mode === "driving" ? "route" : it.mode === "transit" ? "list" : "walk")}<span>${esc([MODE_LABEL[it.mode] || "", g.minutes != null ? t("min", { n: g.minutes }) : "", fmtM(g.m)].filter(Boolean).join(" · "))}</span></div></div>`;
   });
-  return `<div class="card-head rc-head"><div class="card-title">${esc(t("plan"))}　${esc(layer.title)}</div>${span ? `<div class="card-big">${esc(span).replace("→", '<span class="arrow">→</span>')}</div>` : ""}` +
-    `<div class="card-sub">${esc([fmtDur(move + stay), MODE_LABEL[it.mode] || ""].filter(Boolean).join("　"))}</div></div><div class="pl">${rows}</div>` +
-    (stops[0].time ? `<div class="card-foot"><button type="button" class="cal-btn" data-cal-plan="${layer.id}">${icon("calendar")}${esc(t("calAdd"))}</button></div>` : "");
+  const tabs = days > 1 ? `<div class="tabs pl-days">${Array.from({ length: days }, (_, d) => `<button type="button" data-plan-day="${d + 1}" class="${day === d + 1 ? "on" : ""}"><b>${esc(t("dayN", { n: d + 1 }))}</b><span>${esc(planDate(layer, d + 1) ? fmtDay(planDate(layer, d + 1)) : "")}</span></button>`).join("")}</div>` : "";
+  return `<div class="card-head rc-head"><div class="card-title">${esc([t("plan"), date ? fmtDay(date) : ""].filter(Boolean).join("　"))}　${esc(layer.title)}</div>${span ? `<div class="card-big">${esc(span).replace("→", '<span class="arrow">→</span>')}</div>` : ""}` +
+    `<div class="card-sub">${esc([fmtDur(move + stay), MODE_LABEL[it.mode] || ""].filter(Boolean).join("　"))}</div></div>${tabs}<div class="pl">${rows}</div>` +
+    (stops[0]?.time ? `<div class="card-foot"><button type="button" class="cal-btn" data-cal-plan="${layer.id}">${icon("calendar")}${esc(t("calAdd"))}</button></div>` : "");
 }
+// ---- plans: days, the selected stop, the next stop, changes ---------------------------------
+const planDay = {}; // plan layer id -> day shown (absent: all days)
+let selected = null; // { layer, n }: a stop the user picked; "here" / "this" in the next message
+const planDays = (id) => { const l = layers.find((x) => x.id === id); return l?.data.itinerary ? Math.max(1, ...l.data.places.map((p) => p.day || 1)) : 0; };
+function planDate(layer, day) {
+  const d = layer.data.itinerary?.date; if (!d) return "";
+  return new Date(Date.parse(d + "T00:00:00Z") + (day - 1) * 86400e3).toISOString().slice(0, 10);
+}
+const fmtDay = (d) => new Date(d + "T00:00:00+09:00").toLocaleDateString(LANG === "en" ? "en-GB" : "ja-JP", { timeZone: "Asia/Tokyo", month: LANG === "en" ? "short" : "numeric", day: "numeric", weekday: "short" });
+function navUrl(mode, from, to) {
+  const flg = { walking: "w", driving: "d", transit: "r", cycling: "c" }[mode] || "w";
+  return `https://maps.apple.com/?${from ? `saddr=${from.lat},${from.lon}&` : ""}daddr=${to.lat},${to.lon}&dirflg=${flg}`;
+}
+function selectedCtx() {
+  if (!selected) return null;
+  const l = layers.find((x) => x.id === selected.layer), p = l?.data.places?.find((x) => x.n === selected.n);
+  if (!p) return null;
+  return { plan: l.title, plan_id: l.id, day: p.day || 1, label: p.label ?? p.n, name: p.name, time: p.time, lat: p.lat, lon: p.lon };
+}
+function selectStop(layerId, n, { fly = true } = {}) {
+  const l = layers.find((x) => x.id === layerId), p = l?.data.places.find((x) => x.n === n);
+  if (!p) return;
+  selected = { layer: layerId, n };
+  if (planDays(layerId) > 1 && planDay[layerId] && planDay[layerId] !== (p.day || 1)) planDay[layerId] = p.day || 1;
+  if (fly) map.flyTo({ center: [p.lon, p.lat], zoom: Math.max(map.getZoom(), 16) });
+  renderLayers(); renderCtx(); renderPlanPane(); postView();
+}
+function setPlanDay(layerId, d) {
+  planDay[layerId] = d;
+  renderLayers(); renderPlanPane();
+  const l = layers.find((x) => x.id === layerId);
+  if (l) fitBounds(l.data.places.filter((p) => (p.day || 1) === d).reduce((b, p) => b.extend([p.lon, p.lat]), new maplibregl.LngLatBounds()));
+}
+document.addEventListener("click", (e) => {
+  const dt = e.target.closest("[data-plan-day]");
+  if (dt) { const c = dt.closest("[data-layer]"); if (c) { e.stopPropagation(); setPlanDay(c.dataset.layer, +dt.dataset.planDay); } return; }
+  if (e.target.closest("[data-sel-clear]")) { selected = null; renderLayers(); renderCtx(); renderPlanPane(); postView(); return; }
+  if (e.target.closest("[data-sel-go]")) { const c = selectedCtx(); if (c) map.flyTo({ center: [c.lon, c.lat], zoom: Math.max(map.getZoom(), 16) }); return; }
+  const nx = e.target.closest("[data-next-go]");
+  if (nx && !e.target.closest("a")) { selectStop(nx.dataset.layer, +nx.dataset.nextGo); return; }
+}, true);
+// The newest plan in this chat, its date-aware "next stop" while the plan is under way.
+const latestPlan = () => [...layers].reverse().find((l) => l.type === "places" && l.data.itinerary);
+function nextStop(l) {
+  const it = l.data.itinerary; if (!it.date) return null;
+  const now = new Date(Date.now() + 9 * 3600e3), today = now.toISOString().slice(0, 10), mins = now.getUTCHours() * 60 + now.getUTCMinutes();
+  const ps = l.data.places.filter((p) => planDate(l, p.day || 1) === today && /^\d{1,2}:\d{2}/.test(p.time || ""));
+  if (!ps.length) return null;
+  const tm = (p) => +p.time.split(":")[0] * 60 + +p.time.slice(-2);
+  const last = ps[ps.length - 1];
+  if (mins < tm(ps[0]) - 120 || mins > tm(last) + (last.stay_min || 60)) return null;
+  const cur = ps.find((p) => mins >= tm(p) && mins < tm(p) + (p.stay_min || 0));
+  const nx = ps.find((p) => tm(p) > mins);
+  return { cur, next: nx, l };
+}
+function renderNextBar() {
+  const l = latestPlan(), ns = l && nextStop(l), bar = $("next-bar");
+  if (!ns || !(ns.next || ns.cur)) { bar.hidden = true; return; }
+  const p = ns.next || ns.cur, from = here ? { lat: here.lat, lon: here.lon } : null;
+  bar.innerHTML = `<button type="button" class="nb-main" data-next-go="${p.n}" data-layer="${l.id}"><span class="nb-tag">${esc(ns.next ? t("nextStop") : t("nowAt"))}</span><span class="pl-n" style="--c:${layerColor(layers.indexOf(l))}">${p.label ?? p.n}</span><b>${esc(p.name)}</b><span class="nb-time">${esc(p.time || "")}</span></button>` +
+    `<a class="nb-nav" href="${navUrl(l.data.itinerary.mode, from, p)}" target="_blank" rel="noopener">${icon("nav")}${esc(t("nav"))}</a>`;
+  bar.hidden = false;
+}
+setInterval(renderNextBar, 60000);
+// Chat / itinerary: on a phone the sheet shows one at a time, the itinerary following the selection.
+let pane = "chat";
+function renderPlanPane() {
+  const l = latestPlan(), seg = $("pane-seg");
+  seg.hidden = !l;
+  if (!l && pane === "plan") pane = "chat";
+  seg.innerHTML = `<button type="button" data-pane="chat" class="${pane === "chat" ? "on" : ""}">${esc(t("tabChat"))}</button><button type="button" data-pane="plan" class="${pane === "plan" ? "on" : ""}">${esc(t("tabPlan"))}</button>`;
+  document.body.classList.toggle("pane-plan", pane === "plan");
+  const box = $("plan-pane");
+  if (pane === "plan" && l) {
+    const keep = box.scrollTop;
+    box.innerHTML = `<div class="card plan" data-layer="${l.id}">${planCardHtml(l, layerColor(layers.indexOf(l)))}</div>`;
+    box.scrollTop = keep;
+  } else box.innerHTML = "";
+  renderNextBar();
+}
+$("pane-seg").addEventListener("click", (e) => {
+  const b = e.target.closest("[data-pane]"); if (!b) return;
+  pane = b.dataset.pane; renderPlanPane();
+  if (isPhone() && sheet === "peek") setSheet("half");
+});
+// Plan changes: what the change does, applied on a tap.
+function planChangeHtml(it) {
+  const d = it.diff || {}, rows = [];
+  const lab = (x) => `<span class="pl-n sm">${x.label ?? ""}</span>`;
+  for (const r of d.replaced || []) rows.push(`<div class="pcx">${lab(r)}<s>${esc(r.from)}</s><span class="arrow">→</span><b>${esc(r.to)}</b></div>`);
+  for (const a of d.added || []) rows.push(`<div class="pcx add">${lab(a)}<b>+ ${esc(a.name)}</b>${a.time ? `<small>${esc(a.time)}</small>` : ""}</div>`);
+  for (const r of d.removed || []) rows.push(`<div class="pcx del"><s>− ${esc(r.name)}</s></div>`);
+  if (d.reordered) rows.push(`<div class="pcx">${esc(t("pcReorder"))}</div>`);
+  if (!rows.length) rows.push(`<div class="pcx muted">${esc(t("pcNone"))}</div>`);
+  const eff = [];
+  if (d.move_delta_min) eff.push(`<span class="${d.move_delta_min > 0 ? "worse" : "better"}">${esc(t("pcMove", { d: (d.move_delta_min > 0 ? "+" : "−") + t("min", { n: Math.abs(d.move_delta_min) }) }))}</span>`);
+  for (const m of (d.moved || []).slice(0, 4)) eff.push(`<span>${esc(m.name)} ${esc(m.from)} → <b>${esc(m.to)}</b></span>`);
+  if (d.end) eff.push(`<span>${esc(t("pcEnd", { a: d.end.from || "?", b: d.end.to || "?" }))}</span>`);
+  const foot = it.status === "pending"
+    ? `<div class="pc-btns"><button type="button" class="pc-no" data-pc="${it.id}" data-apply="0">${esc(t("pcDismiss"))}</button><button type="button" class="pc-ok" data-pc="${it.id}" data-apply="1">${esc(t("pcApply"))}</button></div>`
+    : `<div class="pc-state ${it.status}">${esc(t(it.status === "applied" ? "pcApplied" : "pcDismissed"))}</div>`;
+  return `<div class="card-head"><div class="card-title">${esc(t("pcTitle"))}　${esc(it.title || "")}</div>${it.summary ? `<div class="card-sub">${esc(it.summary)}</div>` : ""}</div>` +
+    `<div class="pcx-list">${rows.join("")}</div>${eff.length ? `<div class="pc-eff">${eff.join("")}</div>` : ""}${foot}`;
+}
+const planChanges = {};
+document.addEventListener("click", async (e) => {
+  const b = e.target.closest("[data-pc]"); if (!b) return;
+  e.stopPropagation();
+  b.disabled = true;
+  try {
+    const r = await fetch(`api/sessions/${session}/planchange/${b.dataset.pc}`, { method: "POST", body: JSON.stringify({ apply: b.dataset.apply === "1" }) });
+    const j = await r.json();
+    if (!r.ok) throw new Error(j.error || r.status);
+    if (b.dataset.apply === "1") { const it = planChanges[b.dataset.pc]; const l = it && layers.find((x) => x.id === it.plan); if (l) setTimeout(() => fitTo(layers.find((x) => x.id === it.plan) || l), 300); }
+  } catch (err) { toast(String(err.message || err)); b.disabled = false; }
+}, true);
 const fmtDur = (m) => m >= 60 ? (LANG === "en" ? `${Math.floor(m / 60)} h ${m % 60} min` : `${Math.floor(m / 60)}時間${m % 60 ? `${m % 60}分` : ""}`) : t("min", { n: m });
 const anyCardHtml = (layer) => layer.type === "places" ? placesCardHtml(layer) : cardHtml(layer);
 
@@ -1712,7 +1897,10 @@ document.addEventListener("click", (e) => {
     const pc = e.target.closest("[data-place]");
     if (pc) {
       const p = layer.data.places.find((x) => String(x.n) === pc.dataset.place);
-      if (p) { map.flyTo({ center: [p.lon, p.lat], zoom: Math.max(map.getZoom(), 16) }); if (isPhone() && sheet === "full") setSheet("half"); }
+      if (p) {
+        if (layer.data.itinerary) selectStop(layer.id, p.n); else map.flyTo({ center: [p.lon, p.lat], zoom: Math.max(map.getZoom(), 16) });
+        if (isPhone() && sheet === "full") setSheet("half");
+      }
     }
     return;
   }
@@ -1848,6 +2036,10 @@ function addItem(it) {
     const layer = layers.find((l) => l.id === it.layer);
     el.innerHTML = layer ? anyCardHtml(layer) : `<div class="card-head"><span>${t("removedRoute")}</span></div>`;
     if (layer?.type === "places") el.classList.add(layer.data.itinerary ? "plan" : "places");
+  } else if (it.kind === "planchange") {
+    el = document.createElement("div"); el.className = "card pc-card"; el.dataset.pc = it.id;
+    planChanges[it.id] = it;
+    el.innerHTML = planChangeHtml(it);
   } else if (it.kind === "events") {
     el = document.createElement("div"); el.className = "card ev-card"; el.dataset.events = it.id;
     evItems[it.id] = it.items;
@@ -1937,6 +2129,7 @@ function connect(id) {
       layers = layers.map((l) => l.id === ev.layer.id ? ev.layer : l); renderLayers();
       if (pendingFit.delete(ev.layer.id)) fitTo(ev.layer);
     }
+    else if (ev.type === "planchange") { const it = planChanges[ev.id]; if (it) { it.status = ev.status; const el = log.querySelector(`.pc-card[data-pc="${CSS.escape(ev.id)}"]`); if (el) el.innerHTML = planChangeHtml(it); } }
     else if (ev.type === "remove") { layers = layers.filter((l) => l.id !== ev.id); renderLayers(); }
     else if (ev.type === "clear") { layers = []; renderLayers(); }
     else if (ev.type === "focus") { map.flyTo({ center: [ev.focus.lon, ev.focus.lat], zoom: ev.focus.zoom }); }
@@ -1984,6 +2177,8 @@ function renderCtx() {
   const chips = [];
   for (const p of pins) chips.push(`<span class="chip pinchip"><b data-pin-go="${p.id}">${p.label}</b><span data-pin-go="${p.id}">${esc(p.name || `${p.lat.toFixed(4)}, ${p.lon.toFixed(4)}`)}</span><button data-unpin="${p.id}" title="${t("remove")}">${icon("x", 2.4).replace('class="i"', 'class="i" style="width:12px;height:12px"')}</button></span>`);
   if (pins.length > 1) chips.push(`<button class="linkish" data-unpin-all>${t("unpinAll")}</button>`);
+  const sc = selectedCtx();
+  if (sc) chips.push(`<span class="chip selchip"><b data-sel-go>${sc.label}</b><span data-sel-go>${esc((sc.day && planDays(sc.plan_id) > 1 ? t("dayN", { n: sc.day }) + " " : "") + sc.name)}</span><button data-sel-clear title="${esc(t("selClear"))}">${icon("x", 2.4).replace('class="i"', 'class="i" style="width:12px;height:12px"')}</button></span>`);
   if (here) chips.push(`<span class="chip" data-here-go style="padding-right:9px;cursor:pointer">${icon("locate")}${t("here")}${here.source === "dawarich" && here.at ? `<small style="color:var(--muted);margin-left:5px">${esc(agoText(here.at))}</small>` : ""}</span>`);
   $("ctx").innerHTML = chips.join("");
 }
