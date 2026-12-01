@@ -407,6 +407,9 @@ in
         XDG_CONFIG_HOME = "${config.xdg.configHome}";
         APPLE_MAPS_TEAM_ID = "S3H296G6Q5";
         APPLE_MAPS_KEY_ID = "545ZH5BY4Z";
+        # Voice input: the speech recognizer from the store, run in the asr venv (bootstrap.sh).
+        MAP_CHAT_ASR = "${../../configs/macmini/services/asr.py}";
+        MAP_CHAT_ASR_PY = "${config.xdg.dataHome}/venvs/asr-venv/bin/python";
       };
       WorkingDirectory = "${config.xdg.stateHome}";
       RunAtLoad = true;
