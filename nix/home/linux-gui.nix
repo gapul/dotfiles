@@ -591,6 +591,14 @@ in
     # GNOME Web: the WebKit seat next to Helium (Blink) and Firefox (Gecko), for checking how a
     # page renders in Safari's engine without booting the macOS VM.
     epiphany
+    # ─── Other systems' apps ───
+    # Android Translation Layer: runs an Android APK as a Linux process on its own ART and
+    # bionic shims, with no VM or container (Waydroid boots a whole Android). Alpha: simple apps
+    # only. `android-translation-layer app.apk`.
+    android-translation-layer
+    # LinDobe: Wine 11.20 with the Creative Cloud patches, plus `adobewine` (setup, cc,
+    # photoshop, ...). The Wine build is long and uncached; see pkgs/lindobe.nix.
+    (pkgs.callPackage ../pkgs/lindobe.nix { })
     orca-slicer # Bambu A1 mini, same profile set as the mac
     voicevox # same as the mac (hosts/darwin.nix); bundles voicevox-engine
 
