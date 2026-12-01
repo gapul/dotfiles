@@ -521,6 +521,37 @@
   .rc-big { font-size: 17px; }
   .rc-line { font-size: 16.5px; font-weight: 800; line-height: 1.3; }
   .rc-dir { font-size: 13.5px; color: var(--muted); margin-top: 1px; }
+  .oc-wrap { margin: 10px -14px 6px; }
+  .oc-row { display: flex; gap: 8px; overflow-x: auto; padding: 4px 14px 6px; scroll-snap-type: x proximity; position: relative; }
+  .oc-row::before { content: ""; position: absolute; left: 14px; right: 14px; top: 38px; height: 2px; background: color-mix(in srgb, var(--accent) 45%, transparent); }
+  .oc { flex: none; width: 92px; display: flex; flex-direction: column; align-items: stretch; scroll-snap-align: start; color: var(--fg); text-align: center; padding: 0; position: relative; }
+  .oc-head { display: grid; justify-items: center; height: 44px; align-content: start; }
+  .oc-head span { font-size: 12.5px; font-weight: 700; color: var(--muted); }
+  .oc-head b { font-size: 17px; font-weight: 800; font-variant-numeric: tabular-nums; background: var(--card); padding: 0 4px; position: relative; }
+  .oc-pill { flex: 1; display: flex; padding-bottom: 8px; row-gap: 3px; flex-direction: column; align-items: center; gap: 3px; margin-top: 6px; padding: 10px 6px 8px; border-radius: 46px; background: var(--field); }
+  .oc.on .oc-pill { background: color-mix(in srgb, var(--accent) 13%, var(--field)); box-shadow: inset 0 0 0 2px var(--accent); }
+  .oc-pill > .oc-xfer { margin-top: auto; }
+  .oc-pill > :nth-last-child(2) { margin-bottom: 6px; }
+  .oc-walk { display: inline-flex; align-items: center; gap: 2px; color: var(--muted); font-size: 12px; font-weight: 700; }
+  .oc-walk .i { width: 14px; height: 14px; }
+  .oc-walk span { background: var(--panel); border-radius: 6px; padding: 0 4px; color: var(--fg); }
+  .oc-st { width: 100%; font-size: 12.5px; font-weight: 800; line-height: 1.2; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .oc-ride { display: flex; flex-direction: column; align-items: center; }
+  .oc-ride i { width: 7px; height: 6px; background: var(--lc); }
+  .oc-ride i:first-child { border-radius: 4px 4px 0 0; } .oc-ride i:last-child { border-radius: 0 0 4px 4px; }
+  .oc-badge { width: 30px; height: 30px; border-radius: 50%; display: grid; place-items: center; background: #fff; color: #111; font: 800 13px/1 system-ui, sans-serif; box-shadow: inset 0 0 0 5px var(--lc); }
+  .oc-badge.sq { width: 34px; height: 30px; border-radius: 6px; font-size: 12px; }
+  .oc-badge.bus { border-radius: 7px; box-shadow: inset 0 0 0 2.5px var(--lc); color: var(--lc); }
+  .oc-badge.bus .i { width: 16px; height: 16px; }
+  .oc-xfer { margin-top: auto; flex: none; width: 54px; height: 54px; border-radius: 50%; background: var(--panel); display: grid; place-content: center; line-height: 1.1; }
+  .oc-xfer small { font-size: 11px; color: var(--muted); font-weight: 700; }
+  .oc-xfer b { font-size: 14px; font-weight: 800; }
+  .oc-arr { margin-top: 8px; font-size: 16px; font-weight: 800; font-variant-numeric: tabular-nums; }
+  .oc-fare { font-size: 13.5px; font-weight: 700; color: var(--muted); }
+  .oc-tag { margin-top: 3px; min-height: 14px; width: 100%; font-size: 10.5px; font-weight: 700; color: var(--accent); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .oc-sort { display: flex; margin: 4px 14px 0; border-top: 1px solid var(--line); }
+  .oc-sort button { flex: 1; padding: 8px 0 6px; font-size: 14px; font-weight: 700; color: var(--muted); border-bottom: 3px solid transparent; }
+  .oc-sort button.on { color: var(--fg); border-bottom-color: var(--accent); }
   .rc-cars { margin-top: 8px; padding: 9px 10px 8px; border-radius: 12px; background: var(--field); }
   .rc-cars-h { display: grid; gap: 1px; font-size: 12px; color: var(--muted); font-weight: 600; }
   .rc-best { color: var(--fg); font-size: 17px; font-weight: 800; display: flex; align-items: baseline; gap: 6px; }
@@ -831,7 +862,7 @@ const STR = {
     tip1: "地図を長押し(PC は右クリック)でピン A, B, C… を立てる", tip2: "「ここ」は最後に立てたピン、なければ地図の中心",
     tip3: "写真を添付すると、写っている場所も読み取ります", tip4: "右上のボタンで背景地図・3D・描いたものの一覧",
     more: " ほか", failed: "(失敗 {n})", listSep: "、", photoAlt: "添付写真", running: " ・実行中", confirmDelete: "このチャットを削除しますか？",
-    sendFailed: "送れませんでした: {e}", photoMax: "写真は4枚までです", photoBad: "この画像は読めませんでした", photoGps: "撮影地点あり", walkDist: "{d}歩く", nthStop: "{n}駅目で降りる", fromPlace: "出発", toPlace: "到着", moveDist: "移動距離 {d}", yen: "{n}円", mapBtn: "地図", svTitle: "周辺を見る", svMode: "周辺を見る(地図をタップ)", svPhotos: "周辺の写真", svNone: "この近くに写真はありません", svNoLook: "この場所には Look Around がありません", svLoading: "読み込み中…", svOpen: "{s}で開く", svNoMly: "Mapillary は未設定", svAway: "{m}m", mic: "音声入力", micDenied: "マイクを使えません。ブラウザの設定で許可してください", micNothing: "声が聞き取れませんでした", micBusy: "文字起こし中…", micFail: "文字起こしできませんでした: {e}", ttsOn: "回答を読み上げる: オン", ttsOff: "回答を読み上げる: オフ", navStart: "ナビ開始", navTo: "ナビ", navEnd: "終了", navArrive: "目的地に到着しました", navBegin: "ナビを開始します。{t}", navIn: "{d}先、{t}", navSoon: "まもなく、{t}", navReroute: "ルートを再検索しました", navRerouting: "ルートを再検索しています", navNoGeo: "現在地が取れないのでナビを始められません", navDest: "目的地", navArrAt: "{t} 到着", navRem: "残り {m} · {d}", navWait: "現在地を待っています…", askTitle: "確認", askSend: "回答する", askBack: "通常の入力に戻す", askOther: "その他(自由に入力)", askHere: "現在地", askPin: "ピン{l}", askAnswered: "回答済み", askReopen: "回答する", dayN: "{n}日目", tabChat: "チャット", tabPlan: "旅程", nav: "ナビ", nextStop: "次", nowAt: "滞在中", selClear: "選択を外す", pcTitle: "プランの変更案", pcApply: "反映", pcDismiss: "やめる", pcApplied: "反映しました", pcDismissed: "見送りました", pcMove: "移動 {d}", pcEnd: "終わり {a} → {b}", pcReorder: "回る順番を変更", pcNone: "地点の変更なし", calAdd: "カレンダーに追加", calAddBtn: "追加", calAdded: "{c}に追加しました", calAddedShort: "追加済み", calUndo: "取り消す", calUndone: "カレンダーから取り消しました", calFail: "追加できませんでした: {e}", calWhich: "カレンダー", calEvents: "予定の候補", evTitle: "タイトル", evDate: "日付", evStart: "開始", evEnd: "終了", evAllDay: "終日", evLoc: "場所", evNotes: "メモ", cancel: "キャンセル", calNone: "カレンダーに接続できません", dHist: "移動履歴", rToday: "今日", rYest: "昨日", rWeek: "7日間", agoMin: "{n}分前", agoHour: "{n}時間前", dwHere: "現在地(位置記録)", stayAt: "滞在 {n}分", save: "保存", savedOk: "保存済み", share: "共有", copied: "リンクをコピーしました", openNow: "営業中", closedNow: "営業時間外", stayN: "{n}分滞在", savedPlaces: "保存した場所", noSaved: "まだ保存した場所はありません", dSaved: "保存済み", fastest: "最速", fewest: "乗換少", cheapest: "最安", plan: "プラン", unsave: "保存を外す", prevTrain: "前の電車", nextTrain: "次の電車", depTime: "出発時刻", retimeFail: "その時刻の電車が見つかりませんでした", searching: "検索中…", bikeRide: "自転車", passLabel: "定期", m1: "1か月", m3: "3か月", m6: "6か月", cash: "現金", ic: "IC", exitTo: "出口", bestCar: "乗り換えやすい号車", bestCarAt: "{s}で降りやすい号車", carBest: "おすすめ", carNum: "{n}号車", carStairs: "階段", carEsc: "エスカレーター", carElev: "エレベーター", carN: "{n}号車", crowd: "混雑予測", crowdL: ["座れる", "立つ人が少し", "やや混雑", "混雑"], source: "出典", close: "閉じる", imgFailed: "画像を読み込めませんでした",
+    sendFailed: "送れませんでした: {e}", photoMax: "写真は4枚までです", photoBad: "この画像は読めませんでした", photoGps: "撮影地点あり", walkDist: "{d}歩く", nthStop: "{n}駅目で降りる", fromPlace: "出発", toPlace: "到着", moveDist: "移動距離 {d}", yen: "{n}円", mapBtn: "地図", svTitle: "周辺を見る", svMode: "周辺を見る(地図をタップ)", svPhotos: "周辺の写真", svNone: "この近くに写真はありません", svNoLook: "この場所には Look Around がありません", svLoading: "読み込み中…", svOpen: "{s}で開く", svNoMly: "Mapillary は未設定", svAway: "{m}m", mic: "音声入力", micDenied: "マイクを使えません。ブラウザの設定で許可してください", micNothing: "声が聞き取れませんでした", micBusy: "文字起こし中…", micFail: "文字起こしできませんでした: {e}", ttsOn: "回答を読み上げる: オン", ttsOff: "回答を読み上げる: オフ", navStart: "ナビ開始", navTo: "ナビ", navEnd: "終了", navArrive: "目的地に到着しました", navBegin: "ナビを開始します。{t}", navIn: "{d}先、{t}", navSoon: "まもなく、{t}", navReroute: "ルートを再検索しました", navRerouting: "ルートを再検索しています", navNoGeo: "現在地が取れないのでナビを始められません", navDest: "目的地", navArrAt: "{t} 到着", navRem: "残り {m} · {d}", navWait: "現在地を待っています…", askTitle: "確認", askSend: "回答する", askBack: "通常の入力に戻す", askOther: "その他(自由に入力)", askHere: "現在地", askPin: "ピン{l}", askAnswered: "回答済み", askReopen: "回答する", dayN: "{n}日目", tabChat: "チャット", tabPlan: "旅程", nav: "ナビ", nextStop: "次", nowAt: "滞在中", selClear: "選択を外す", pcTitle: "プランの変更案", pcApply: "反映", pcDismiss: "やめる", pcApplied: "反映しました", pcDismissed: "見送りました", pcMove: "移動 {d}", pcEnd: "終わり {a} → {b}", pcReorder: "回る順番を変更", pcNone: "地点の変更なし", calAdd: "カレンダーに追加", calAddBtn: "追加", calAdded: "{c}に追加しました", calAddedShort: "追加済み", calUndo: "取り消す", calUndone: "カレンダーから取り消しました", calFail: "追加できませんでした: {e}", calWhich: "カレンダー", calEvents: "予定の候補", evTitle: "タイトル", evDate: "日付", evStart: "開始", evEnd: "終了", evAllDay: "終日", evLoc: "場所", evNotes: "メモ", cancel: "キャンセル", calNone: "カレンダーに接続できません", dHist: "移動履歴", rToday: "今日", rYest: "昨日", rWeek: "7日間", agoMin: "{n}分前", agoHour: "{n}時間前", dwHere: "現在地(位置記録)", stayAt: "滞在 {n}分", save: "保存", savedOk: "保存済み", share: "共有", copied: "リンクをコピーしました", openNow: "営業中", closedNow: "営業時間外", stayN: "{n}分滞在", savedPlaces: "保存した場所", noSaved: "まだ保存した場所はありません", dSaved: "保存済み", fastest: "最速", fewest: "乗換少", cheapest: "最安", plan: "プラン", unsave: "保存を外す", prevTrain: "前の電車", nextTrain: "次の電車", depTime: "出発時刻", retimeFail: "その時刻の電車が見つかりませんでした", searching: "検索中…", bikeRide: "自転車", passLabel: "定期", m1: "1か月", m3: "3か月", m6: "6か月", cash: "現金", ic: "IC", exitTo: "出口", ocAll: "すべて", ocFast: "早", ocEasy: "楽", ocCheap: "安", ocXfer: "乗換", ocXferN: "{n}回", ocDirect: "直通", bestCar: "乗り換えやすい号車", bestCarAt: "{s}で降りやすい号車", carBest: "おすすめ", carNum: "{n}号車", carStairs: "階段", carEsc: "エスカレーター", carElev: "エレベーター", carN: "{n}号車", crowd: "混雑予測", crowdL: ["座れる", "立つ人が少し", "やや混雑", "混雑"], source: "出典", close: "閉じる", imgFailed: "画像を読み込めませんでした",
   },
   en: {
     layersEmpty: "Nothing drawn yet", drawn: "On the map", basemap: "Base map", chat: "Chat", chats: "Chats",
@@ -851,7 +882,7 @@ const STR = {
     tip1: "Long-press the map (right-click on a computer) to drop pins A, B, C…", tip2: "\"Here\" means the last pin, or the map centre",
     tip3: "Attach a photo and the agent reads the place from it", tip4: "The buttons at the top right switch the base map, 3D and the list of drawn items",
     more: " and more", failed: " ({n} failed)", listSep: ", ", photoAlt: "Attached photo", running: " · running", confirmDelete: "Delete this chat?",
-    sendFailed: "Could not send: {e}", photoMax: "Up to 4 photos", photoBad: "Could not read this image", photoGps: "Has a location", walkDist: "Walk {d}", nthStop: "Get off at stop {n}", fromPlace: "From", toPlace: "To", moveDist: "Distance {d}", yen: "¥{n}", mapBtn: "Map", svTitle: "Look around", svMode: "Street view (tap the map)", svPhotos: "Street photos", svNone: "No photos near here", svNoLook: "No Look Around here", svLoading: "Loading…", svOpen: "Open in {s}", svNoMly: "Mapillary not set up", svAway: "{m} m", mic: "Voice input", micDenied: "The microphone is blocked. Allow it in the browser settings", micNothing: "Didn't catch that", micBusy: "Transcribing…", micFail: "Could not transcribe: {e}", ttsOn: "Read answers aloud: on", ttsOff: "Read answers aloud: off", navStart: "Start", navTo: "Go", navEnd: "End", navArrive: "You have arrived", navBegin: "Starting navigation. {t}", navIn: "In {d}, {t}", navSoon: "Now, {t}", navReroute: "Rerouted", navRerouting: "Rerouting", navNoGeo: "Navigation needs your location", navDest: "Destination", navArrAt: "Arrive {t}", navRem: "{m} · {d} left", navWait: "Waiting for your location…", askTitle: "Question", askSend: "Answer", askBack: "Type freely instead", askOther: "Other (type your own)", askHere: "Current location", askPin: "Pin {l}", askAnswered: "Answered", askReopen: "Answer", dayN: "Day {n}", tabChat: "Chat", tabPlan: "Itinerary", nav: "Go", nextStop: "Next", nowAt: "Now", selClear: "Clear selection", pcTitle: "Suggested change", pcApply: "Apply", pcDismiss: "Dismiss", pcApplied: "Applied", pcDismissed: "Dismissed", pcMove: "Travel {d}", pcEnd: "Ends {a} → {b}", pcReorder: "New order of stops", pcNone: "No stops changed", calAdd: "Add to calendar", calAddBtn: "Add", calAdded: "Added to {c}", calAddedShort: "Added", calUndo: "Undo", calUndone: "Removed from the calendar", calFail: "Could not add: {e}", calWhich: "Calendar", calEvents: "Suggested events", evTitle: "Title", evDate: "Date", evStart: "Start", evEnd: "End", evAllDay: "All day", evLoc: "Location", evNotes: "Notes", cancel: "Cancel", calNone: "Cannot reach the calendar", dHist: "History", rToday: "Today", rYest: "Yesterday", rWeek: "7 days", agoMin: "{n} min ago", agoHour: "{n} h ago", dwHere: "Location (tracker)", stayAt: "stayed {n} min", save: "Save", savedOk: "Saved", share: "Share", copied: "Link copied", openNow: "Open now", closedNow: "Closed", stayN: "stay {n} min", savedPlaces: "Saved places", noSaved: "No saved places yet", dSaved: "Saved", fastest: "Fastest", fewest: "Fewest transfers", cheapest: "Cheapest", plan: "Plan", unsave: "Remove from saved", prevTrain: "Earlier train", nextTrain: "Later train", depTime: "Departure", retimeFail: "No train found for that time", searching: "Searching…", bikeRide: "Bike", passLabel: "Commuter pass", m1: "1 mo", m3: "3 mo", m6: "6 mo", cash: "cash", ic: "IC", exitTo: "Exit", bestCar: "Best car", bestCarAt: "Best car for {s}", carBest: "Best", carNum: "car {n}", carStairs: "stairs", carEsc: "escalator", carElev: "elevator", carN: "car {n}", crowd: "Crowding", crowdL: ["seats free", "some standing", "busy", "crowded"], source: "Source", close: "Close", imgFailed: "Could not load the image",
+    sendFailed: "Could not send: {e}", photoMax: "Up to 4 photos", photoBad: "Could not read this image", photoGps: "Has a location", walkDist: "Walk {d}", nthStop: "Get off at stop {n}", fromPlace: "From", toPlace: "To", moveDist: "Distance {d}", yen: "¥{n}", mapBtn: "Map", svTitle: "Look around", svMode: "Street view (tap the map)", svPhotos: "Street photos", svNone: "No photos near here", svNoLook: "No Look Around here", svLoading: "Loading…", svOpen: "Open in {s}", svNoMly: "Mapillary not set up", svAway: "{m} m", mic: "Voice input", micDenied: "The microphone is blocked. Allow it in the browser settings", micNothing: "Didn't catch that", micBusy: "Transcribing…", micFail: "Could not transcribe: {e}", ttsOn: "Read answers aloud: on", ttsOff: "Read answers aloud: off", navStart: "Start", navTo: "Go", navEnd: "End", navArrive: "You have arrived", navBegin: "Starting navigation. {t}", navIn: "In {d}, {t}", navSoon: "Now, {t}", navReroute: "Rerouted", navRerouting: "Rerouting", navNoGeo: "Navigation needs your location", navDest: "Destination", navArrAt: "Arrive {t}", navRem: "{m} · {d} left", navWait: "Waiting for your location…", askTitle: "Question", askSend: "Answer", askBack: "Type freely instead", askOther: "Other (type your own)", askHere: "Current location", askPin: "Pin {l}", askAnswered: "Answered", askReopen: "Answer", dayN: "Day {n}", tabChat: "Chat", tabPlan: "Itinerary", nav: "Go", nextStop: "Next", nowAt: "Now", selClear: "Clear selection", pcTitle: "Suggested change", pcApply: "Apply", pcDismiss: "Dismiss", pcApplied: "Applied", pcDismissed: "Dismissed", pcMove: "Travel {d}", pcEnd: "Ends {a} → {b}", pcReorder: "New order of stops", pcNone: "No stops changed", calAdd: "Add to calendar", calAddBtn: "Add", calAdded: "Added to {c}", calAddedShort: "Added", calUndo: "Undo", calUndone: "Removed from the calendar", calFail: "Could not add: {e}", calWhich: "Calendar", calEvents: "Suggested events", evTitle: "Title", evDate: "Date", evStart: "Start", evEnd: "End", evAllDay: "All day", evLoc: "Location", evNotes: "Notes", cancel: "Cancel", calNone: "Cannot reach the calendar", dHist: "History", rToday: "Today", rYest: "Yesterday", rWeek: "7 days", agoMin: "{n} min ago", agoHour: "{n} h ago", dwHere: "Location (tracker)", stayAt: "stayed {n} min", save: "Save", savedOk: "Saved", share: "Share", copied: "Link copied", openNow: "Open now", closedNow: "Closed", stayN: "stay {n} min", savedPlaces: "Saved places", noSaved: "No saved places yet", dSaved: "Saved", fastest: "Fastest", fewest: "Fewest transfers", cheapest: "Cheapest", plan: "Plan", unsave: "Remove from saved", prevTrain: "Earlier train", nextTrain: "Later train", depTime: "Departure", retimeFail: "No train found for that time", searching: "Searching…", bikeRide: "Bike", passLabel: "Commuter pass", m1: "1 mo", m3: "3 mo", m6: "6 mo", cash: "cash", ic: "IC", exitTo: "Exit", ocAll: "All", ocFast: "Fast", ocEasy: "Easy", ocCheap: "Cheap", ocXfer: "Transfers", ocXferN: "{n}", ocDirect: "Direct", bestCar: "Best car", bestCarAt: "Best car for {s}", carBest: "Best", carNum: "car {n}", carStairs: "stairs", carEsc: "escalator", carElev: "elevator", carN: "car {n}", crowd: "Crowding", crowdL: ["seats free", "some standing", "busy", "crowded"], source: "Source", close: "Close", imgFailed: "Could not load the image",
   },
 };
 const t = (k, v = {}) => String(STR[LANG][k] ?? STR.ja[k] ?? k).replace(/\{(\w+)\}/g, (_, x) => v[x] ?? "");
@@ -1549,6 +1580,57 @@ function rcWalk(li, l) {
     `<div class="rc-body"><b class="rc-big">${esc(head)}</b>${l.minutes != null ? `<div class="meta">${esc(t("min", { n: l.minutes }))}</div>` : ""}${stepsHtml(l, li)}</div>` +
     `<button type="button" class="rc-mapbtn" data-legmap="${li}">${esc(t("mapBtn"))}${icon("nav")}</button></div>`;
 }
+// Transit alternatives side by side, like a transit app's route picker: one column per option with
+// its departure, the walks, stations and line badges in order, transfers, arrival and fare; a
+// scrollable row with All / Fast / Easy / Cheap orderings under it.
+const ocSort = {}; // layer id -> "all" | "fast" | "easy" | "cheap"
+function lineBadge(l, layer) {
+  const name = lineName(l) || MODE_LABEL[l.mode] || l.mode;
+  if (l.mode === "BUS") return `<span class="oc-badge bus" style="--lc:${legColor(l, layer)}">${icon("bus", 2.2)}</span>`;
+  const code = l.code || name.replace(/^(東京メトロ|都営地下鉄|都営|JR|ＪＲ|Toei|Tokyo Metro)\s*/i, "")[0] || "";
+  return `<span class="oc-badge${code.length > 1 ? " sq" : ""}" style="--lc:${legColor(l, layer)}" title="${esc(name)}">${esc(code)}</span>`;
+}
+const walkMin = (l) => l.minutes ?? (l.m ? Math.max(1, Math.round(l.m / 80)) : null);
+function optColumn(layer, o, i, sel, tags) {
+  const legs = o.legs || [], rides = legs.filter((l) => !isWalk(l.mode));
+  const parts = [];
+  let lastStation = "";
+  legs.forEach((l) => {
+    if (isWalk(l.mode)) { const m = walkMin(l); if (m) parts.push(`<div class="oc-walk">${icon("walk", 2.2)}<span>${m}</span></div>`); return; }
+    const from = nm(l.from);
+    if (from && from !== lastStation) parts.push(`<div class="oc-st">${esc(from)}</div>`);
+    parts.push(`<div class="oc-ride" style="--lc:${legColor(l, layer)}"><i></i>${lineBadge(l, layer)}<i></i></div>`);
+    lastStation = nm(l.to);
+    parts.push(`<div class="oc-st">${esc(lastStation)}</div>`);
+  });
+  const xf = o.transfers ?? Math.max(0, rides.length - 1);
+  return `<button type="button" class="oc${i === sel ? " on" : ""}" data-opt="${i}">` +
+    `<div class="oc-head"><span>${o.minutes != null ? esc(t("min", { n: o.minutes })) : ""}</span><b>${esc(hhmm(o.depart) || "")}</b></div>` +
+    `<div class="oc-pill">${parts.join("")}<div class="oc-xfer">${xf ? `<small>${esc(t("ocXfer"))}</small><b>${esc(t("ocXferN", { n: xf }))}</b>` : `<b>${esc(t("ocDirect"))}</b>`}</div></div>` +
+    `<div class="oc-arr">${esc(hhmm(o.arrive) || "")}</div>${o.fare ? `<div class="oc-fare">${esc(t("yen", { n: o.fare.toLocaleString() }))}</div>` : ""}` +
+    `<div class="oc-tag">${tags[i] ? esc(tags[i].join("・")) : ""}</div></button>`;
+}
+function optColumns(layer, opts, sel, tags) {
+  const mode = ocSort[layer.id] || "all";
+  const walkTotal = (o) => (o.legs || []).filter((l) => isWalk(l.mode)).reduce((a, l) => a + (walkMin(l) || 0), 0);
+  const arr = (o) => clockMs(o.arrive) || Infinity;
+  const order = opts.map((o, i) => i);
+  if (mode === "fast") order.sort((a, b) => arr(opts[a]) - arr(opts[b]) || (opts[a].minutes ?? 999) - (opts[b].minutes ?? 999));
+  if (mode === "easy") order.sort((a, b) => (opts[a].transfers ?? 9) - (opts[b].transfers ?? 9) || walkTotal(opts[a]) - walkTotal(opts[b]));
+  if (mode === "cheap") order.sort((a, b) => (opts[a].fare ?? Infinity) - (opts[b].fare ?? Infinity) || arr(opts[a]) - arr(opts[b]));
+  const hasFare = opts.some((o) => o.fare);
+  return `<div class="oc-wrap"><div class="oc-row" data-ocrow="${layer.id}">${order.map((i) => optColumn(layer, opts[i], i, sel, tags)).join("")}</div>` +
+    `<div class="oc-sort">${[["all", "ocAll"], ["fast", "ocFast"], ["easy", "ocEasy"], ["cheap", "ocCheap"]].filter(([k]) => k !== "cheap" || hasFare)
+      .map(([k, l]) => `<button type="button" data-ocsort="${k}" class="${mode === k ? "on" : ""}">${esc(t(l))}</button>`).join("")}</div></div>`;
+}
+document.addEventListener("click", (e) => {
+  const b = e.target.closest("[data-ocsort]"); if (!b) return;
+  const card = b.closest("[data-layer]"); if (!card) return;
+  e.stopPropagation();
+  ocSort[card.dataset.layer] = b.dataset.ocsort;
+  renderCards();
+  const row = document.querySelector(`.card[data-layer="${card.dataset.layer}"] .oc-row`); if (row) row.scrollLeft = 0;
+}, true);
 // Crowding forecast as a four-step meter, and the cars nearest the stairs / escalator / lift at
 // the station you get off at (both from the JR East app via jre_route).
 function rcInfo(l) {
@@ -1679,7 +1761,7 @@ function cardHtml(layer) {
   const best = (f) => { const v = opts.map(f).filter((x) => Number.isFinite(x)); if (v.length < 2 || Math.min(...v) === Math.max(...v)) return -1; return opts.findIndex((o) => f(o) === Math.min(...v)); };
   const tags = {};
   for (const [k, f] of [["fastest", (o) => o.minutes], ["fewest", (o) => (transit ? o.transfers : NaN)], ["cheapest", (o) => o.fare]]) { const i = best(f); if (i >= 0) (tags[i] ??= []).push(t(k)); }
-  const tabs = opts.length > 1 ? `<div class="tabs">${opts.map((x, i) =>
+  const tabs = opts.length > 1 && transit ? optColumns(layer, opts, sel, tags) : opts.length > 1 ? `<div class="tabs">${opts.map((x, i) =>
     `<button type="button" data-opt="${i}" class="${i === sel ? "on" : ""}">${tags[i] ? `<em class="tag">${esc(tags[i].join("・"))}</em>` : ""}<b>${x.minutes != null ? esc(t("min", { n: x.minutes })) : "?"}</b>` +
     `<span>${esc([x.depart ? t("depAt", { t: hhmm(x.depart) }) : x.label || "", x.transfers ? tTransfers(x.transfers) : transit ? t("noTransfer") : ""].filter(Boolean).join(" · "))}</span></button>`).join("")}</div>` : "";
   let rows = "";
