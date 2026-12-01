@@ -386,7 +386,8 @@ in
   # answers the homeserver's Caddy (Authelia in front) and loopback, and runs the bun that
   # hosts/macmini.nix already admits through the firewall. The env mirrors launchd.agents.t3code so
   # both agents find the same logins; the Apple Maps key (road geometry for routes) is the sops
-  # secret maps-mcp uses, placed at ~/.config/apple-maps/AuthKey.p8.
+  # secret maps-mcp uses, placed at ~/.config/apple-maps/AuthKey.p8; the calendar login (Radicale) is
+  # the sops pair under ~/.config/radicale.
   launchd.agents.map-chat = {
     enable = true;
     config = {
