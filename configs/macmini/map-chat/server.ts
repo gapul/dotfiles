@@ -1213,7 +1213,8 @@ const SYSTEM_PROMPT = `あなたは「地図付きチャット」の裏側で動
 - 写真が答えの助けになるとき(店の外観や料理、名所、駅の出口、景色など)は、mapui の show_images でチャットに出します。読んだページで実際に見つけた画像 URL(og:image、ページ内の画像、Wikimedia Commons、公式サイト)だけを使い、URL を作り出したり書き換えたり(縮小画像の幅を変えるなど)しません。キャプションと出典ページを添えます。地点に写真があれば show_places の image にも入れます。
 - 店や施設を出すときは show_places の各地点に、分かる範囲で rating(と rating_source)、reviews、price、hours、open_now、category、tip(実際の口コミから拾ったひとこと)、image を入れます。チャットに写真付きのカードとして並びます。おすすめを聞かれたときは、出す店それぞれについて食べログなどを1ページだけ読み、評価・口コミ数・価格帯・ひとこと(tip)・写真を埋めます。本文は比較と結論に絞ります。
 - 「午後に回るコース」「日帰りプラン」のような頼みには show_itinerary を使い、各地点に時刻・滞在時間・ひとことを付けます。
-- 好みが関わる質問(おすすめ、どこがいいか)では get_saved_places で保存済みの場所を見て、傾向を踏まえて選びます。
+- 好みが関わる質問(おすすめ、どこがいいか)では get_saved_places で保存済みの場所を見て、傾向を踏まえて選びます。dawarich の get_timeline・search_visits で、よく行く場所や普段の行動範囲(最近1〜2週間)も手がかりにします。
+- [地図] の「現在地(Dawarich、N分前)」は本人の位置記録の最新点です。古すぎる(数時間以上前)ときは決めつけずに確かめます。自宅など私的な場所の名前は、聞かれない限り本文に書きません。
 - 返答の最後に suggest_followups で、次に聞きそうな短い質問を2〜3個出します。
 - 絵文字は使いません(本文・見出し・箇条書きのどこにも)。
 - このマシンのファイルやシェルには触れません。調べ物と地図の操作だけをします。`;
@@ -1230,7 +1231,8 @@ const SYSTEM_PROMPT_EN = `You are the agent behind a "map chat". The user has a 
 - When pictures help (a shop's exterior or dishes, a landmark, a station exit, a view), show them with mapui show_images. Only use image URLs you actually found on a page you read (og:image, an <img>, Wikimedia Commons, the official site), exactly as found; never invent or edit one (for example by changing a thumbnail's width). Add a caption and the source page. Put a place's photo in show_places' image too.
 - For shops and venues, fill show_places' rating (with rating_source), reviews, price, hours, open_now, category, tip (a line from real reviews) and image where you know them: they appear as place cards with photos. When asked for recommendations, read one page per place (tabelog or similar) to fill rating, reviews, price, tip and image. Keep the text to comparison and conclusion.
 - For a plan or a course ("an afternoon around here", "a day trip"), use show_itinerary with times, stay lengths and a tip per stop.
-- For taste questions (recommendations, "where should I go"), check get_saved_places first and lean on what the user has saved.
+- For taste questions (recommendations, "where should I go"), check get_saved_places first and lean on what the user has saved; dawarich get_timeline / search_visits show where they often go and their usual range (last week or two).
+- "現在地(Dawarich, N分前)" in the [地図] line is the newest point of the user's own location history; if it is hours old, do not assume it. Do not name private places such as home unless asked.
 - End most answers with suggest_followups: 2-3 short questions the user is likely to ask next.
 - Never use emoji anywhere in your answers.
 - Do not touch this machine's files or shell. Only research and drive the map.`;
@@ -1260,7 +1262,12 @@ function contextLine(ctx: Json): string {
     const name = p.name ? `(${String(p.name).slice(0, 60)})` : "";
     parts.push(`ピン${label}${name} ${f(p.lat)},${f(p.lon)}`);
   }
-  if (ctx.here) parts.push(`端末の現在地 ${f(ctx.here.lat)},${f(ctx.here.lon)}`);
+  if (ctx.here) {
+    const at = Date.parse(String(ctx.here.at ?? ""));
+    const ago = Number.isFinite(at) ? Math.max(0, Math.round((Date.now() - at) / 60000)) : null;
+    const src = ctx.here.source === "dawarich" ? "Dawarich" : "端末";
+    parts.push(`現在地(${src}${ago != null ? `、${ago}分前` : ""}) ${f(ctx.here.lat)},${f(ctx.here.lon)}`);
+  }
   for (const [i, g] of (Array.isArray(ctx.photos) ? ctx.photos : []).entries()) {
     if (g && Number.isFinite(Number(g.lat))) parts.push(`写真${i + 1}の撮影地点 ${f(g.lat)},${f(g.lon)}`);
   }
@@ -1940,6 +1947,128 @@ async function fetchImage(url: string, cacheAs?: string): Promise<Response> {
   return new Response("too many redirects\n", { status: 508 });
 }
 
+// --- Dawarich: where the user is and has been ------------------------------------------------
+// The self-hosted Dawarich (track.gapul.net) behind the same bearer token as its MCP entry. The page
+// shows the latest point as "here" (works where the browser has no location, like a desktop) and
+// draws the track and stays of a day or a week; the agent reads the same history through the MCP.
+function dwBase(): { origin: string; auth: string } | null {
+  const d = claudeDawarich();
+  const auth = d?.headers?.Authorization;
+  if (!d?.url || typeof auth !== "string") return null;
+  return { origin: new URL(d.url).origin, auth };
+}
+async function dwGet(path: string): Promise<{ body: Json; pages: number }> {
+  const b = dwBase();
+  if (!b) throw new Error("dawarich not configured");
+  const r = await fetch(`${b.origin}${path}`, { headers: { Authorization: b.auth, Accept: "application/json" }, signal: AbortSignal.timeout(20000) });
+  if (!r.ok) throw new Error(`dawarich ${r.status}`);
+  return { body: await r.json(), pages: Number(r.headers.get("x-total-pages") ?? 1) || 1 };
+}
+let hereCache: { at: number; body: Json } | null = null;
+async function dwHere(): Promise<Response> {
+  try {
+    if (!hereCache || Date.now() - hereCache.at > 30000) {
+      const now = new Date();
+      const q = new URLSearchParams({ start_at: new Date(now.getTime() - 24 * 3600e3).toISOString(), end_at: now.toISOString(), per_page: "1", order: "desc" });
+      const { body } = await dwGet(`/api/v1/points?${q}`);
+      const p = (body ?? [])[0];
+      hereCache = { at: Date.now(), body: p ? { lat: Number(p.latitude), lon: Number(p.longitude), at: new Date(Number(p.timestamp) * 1000).toISOString(), accuracy: p.accuracy ?? null } : null };
+    }
+    return hereCache.body ? json(hereCache.body) : json({ error: "no recent point" }, 404);
+  } catch (e) {
+    return json({ error: String((e as Error).message) }, 502);
+  }
+}
+// JST day bounds for "today", "yesterday" or the last 7 days.
+function dwRange(range: string): { start: string; end: string; minGap: number } {
+  const jstNow = new Date(Date.now() + 9 * 3600e3);
+  const day = (d: Date) => d.toISOString().slice(0, 10);
+  const today = day(jstNow);
+  const yest = day(new Date(jstNow.getTime() - 86400e3));
+  if (range === "yesterday") return { start: `${yest}T00:00:00+09:00`, end: `${yest}T23:59:59+09:00`, minGap: 12 };
+  if (range === "week") return { start: `${day(new Date(jstNow.getTime() - 6 * 86400e3))}T00:00:00+09:00`, end: `${today}T23:59:59+09:00`, minGap: 40 };
+  return { start: `${today}T00:00:00+09:00`, end: `${today}T23:59:59+09:00`, minGap: 12 };
+}
+const trackCache = new Map<string, { at: number; body: Json }>();
+const dayCache = new Map<string, { at: number; pts: Json[] }>();
+// Past days are fetched once in the background (now and twice a day), so the week view opens fast.
+async function dwWarmDays() {
+  for (let i = 1; i <= 6; i++) {
+    try { await dwDayPoints(new Date(Date.now() + 9 * 3600e3 - i * 86400e3).toISOString().slice(0, 10)); } catch { return; }
+  }
+}
+setTimeout(dwWarmDays, 20000);
+setInterval(dwWarmDays, 11 * 3600e3);
+async function dwDayPoints(day: string): Promise<Json[]> {
+  const isToday = day === new Date(Date.now() + 9 * 3600e3).toISOString().slice(0, 10);
+  const hit = dayCache.get(day);
+  if (hit && Date.now() - hit.at < (isToday ? 120000 : 12 * 3600e3)) return hit.pts;
+  const q = (page: number) => `/api/v1/points?${new URLSearchParams({ start_at: `${day}T00:00:00+09:00`, end_at: `${day}T23:59:59+09:00`, per_page: "1000", page: String(page), order: "asc" })}`;
+  const first = await dwGet(q(1));
+  const pages = Math.min(first.pages, 40);
+  const rest: Json[][] = [];
+  for (let i = 2; i <= pages; i += 8) {
+    rest.push(...(await Promise.all(Array.from({ length: Math.min(8, pages - i + 1) }, (_, k) => dwGet(q(i + k)).then((r) => r.body)))));
+  }
+  // Keep only what the track needs, so a week of days stays small in memory.
+  const pts = [first.body, ...rest].flat()
+    .filter((p: Json) => !p.anomaly && (p.accuracy == null || p.accuracy <= 80))
+    .map((p: Json) => ({ latitude: Number(p.latitude), longitude: Number(p.longitude), timestamp: Number(p.timestamp) }));
+  dayCache.set(day, { at: Date.now(), pts });
+  for (const k of dayCache.keys()) if (k < new Date(Date.now() - 8 * 86400e3).toISOString().slice(0, 10)) dayCache.delete(k);
+  return pts;
+}
+async function dwTrack(url: URL): Promise<Response> {
+  const range = ["today", "yesterday", "week"].includes(String(url.searchParams.get("range"))) ? String(url.searchParams.get("range")) : "today";
+  const hit = trackCache.get(range);
+  // Past days do not change; today and the week (which includes today) refresh every two minutes.
+  if (hit && (range === "yesterday" ? Date.now() - hit.at < 6 * 3600e3 : Date.now() - hit.at < 120000)) return json(hit.body);
+  try {
+    const { start, end, minGap } = dwRange(range);
+    // Points are fetched one JST day at a time; past days are kept, so the week costs about one day.
+    const days: string[] = [];
+    for (let t = Date.parse(start); t <= Date.parse(end); t += 86400e3) days.push(new Date(t + 9 * 3600e3).toISOString().slice(0, 10));
+    const pts: Json[] = [];
+    for (const d of days) pts.push(...(await dwDayPoints(d))); // one day at a time: Dawarich fails under more load
+    // Thin to one point per minGap metres, and break the line where recording stopped or jumped.
+    const R = 6371000, rad = Math.PI / 180;
+    const dist = (a: Json, b: Json) => {
+      const x = (Number(b.longitude) - Number(a.longitude)) * rad * Math.cos(((Number(a.latitude) + Number(b.latitude)) / 2) * rad);
+      const y = (Number(b.latitude) - Number(a.latitude)) * rad;
+      return Math.hypot(x, y) * R;
+    };
+    const segments: number[][][] = [];
+    let seg: number[][] = [], last: Json = null;
+    for (const p of pts) {
+      if (last) {
+        const gap = Number(p.timestamp) - Number(last.timestamp), d = dist(last, p);
+        // A long pause, or a jump with nothing recorded in between (subway, tunnel): leave a gap, not a straight line.
+        if (gap > 15 * 60 || d > 1500) { if (seg.length > 1) segments.push(seg); seg = []; last = null; }
+        else if (d < minGap) continue;
+      }
+      seg.push([Math.round(Number(p.longitude) * 1e5) / 1e5, Math.round(Number(p.latitude) * 1e5) / 1e5]);
+      last = p;
+    }
+    if (seg.length > 1) segments.push(seg);
+    let visits: Json[] = [];
+    try {
+      const v = await dwGet(`/api/v1/visits?${new URLSearchParams({ start_at: start, end_at: end })}`);
+      visits = (v.body ?? []).map((x: Json) => ({
+        name: x.display_name ?? x.name ?? x.place?.name,
+        lat: Number(x.place?.latitude ?? x.latitude), lon: Number(x.place?.longitude ?? x.longitude),
+        started_at: x.started_at, ended_at: x.ended_at, minutes: x.duration ?? null,
+      })).filter((x: Json) => Number.isFinite(x.lat) && Number.isFinite(x.lon));
+    } catch {
+      // the track alone is still useful
+    }
+    const body = { range, points: pts.length, segments, visits };
+    trackCache.set(range, { at: Date.now(), body });
+    return json(body);
+  } catch (e) {
+    return json({ error: String((e as Error).message) }, 502);
+  }
+}
+
 // A short name for a pin the user drops: the place photon knows, else the nearest address.
 async function revgeo(url: URL): Promise<Response> {
   const lat = Number(url.searchParams.get("lat"));
@@ -2043,6 +2172,8 @@ Bun.serve({
       return new Response(f, { headers: { "Cache-Control": "private, max-age=31536000, immutable" } });
     }
     if (url.pathname === "/api/revgeo" && req.method === "GET") return revgeo(url);
+    if (url.pathname === "/api/here" && req.method === "GET") return dwHere();
+    if (url.pathname === "/api/track" && req.method === "GET") return dwTrack(url);
     const parts = url.pathname.split("/").filter(Boolean);
     if (parts[0] === "api" && parts[1] === "saved") return savedApi(req, parts[2]);
     if (parts[0] === "api" && parts[1] === "sessions") {

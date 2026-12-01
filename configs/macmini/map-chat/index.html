@@ -296,6 +296,13 @@
   .suggest { display: flex; flex-wrap: wrap; gap: 6px; margin: -4px 0 14px; }
   .suggest button { padding: 7px 12px; border-radius: 999px; background: var(--card); box-shadow: 0 0 0 1px var(--line); font-size: 13px; color: var(--accent); font-weight: 600; text-align: left; }
   .card .tabs button .tag { font-style: normal; font-size: 10.5px; font-weight: 700; color: var(--accent); }
+  .hist-range { display: flex; gap: 6px; margin-top: 10px; }
+  .hist-range button { flex: 1; padding: 7px 0; border-radius: 999px; background: var(--field); font-size: 12.5px; font-weight: 600; color: var(--fg); }
+  .hist-range button.on { background: #7c4dff; color: #fff; }
+  .dw-here { width: 22px; height: 22px; display: grid; place-items: center; pointer-events: none; }
+  .dw-here i { width: 14px; height: 14px; border-radius: 50%; background: #1a73e8; border: 3px solid #fff; box-shadow: 0 0 0 0 rgba(26,115,232,.5); animation: dwpulse 2s infinite; box-sizing: content-box; }
+  .dw-here.stale i { background: #9aa0a6; animation: none; }
+  @keyframes dwpulse { 0% { box-shadow: 0 0 0 0 rgba(26,115,232,.45); } 70% { box-shadow: 0 0 0 14px rgba(26,115,232,0); } 100% { box-shadow: 0 0 0 0 rgba(26,115,232,0); } }
   .sv-root { width: 22px; height: 22px; display: grid; place-items: center; cursor: pointer; }
   .sv { width: 20px; height: 20px; border-radius: 50%; background: #f5b400; color: #fff; display: grid; place-items: center; box-shadow: 0 0 0 2px #fff, 0 1px 4px rgba(0,0,0,.3); }
   .sv svg { width: 12px; height: 12px; }
@@ -467,6 +474,7 @@
   <hr class="mt-hr">
   <div class="mt-head"><span data-i18n="mapDetails"></span></div>
   <div id="details" class="mt-grid four"></div>
+  <div id="hist-range" class="hist-range" hidden></div>
 </div>
 <button id="open-chat" class="desk-only" type="button"><svg class="i" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M21 15a2 2 0 0 1-2 2H7l-4 4V5a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2z"/></svg><span data-i18n="chat"></span></button>
 <button id="panel-tab" class="desk-only" type="button" data-i18n-title="panelToggle"></button>
@@ -585,7 +593,7 @@ const STR = {
     tip1: "地図を長押し(PC は右クリック)でピン A, B, C… を立てる", tip2: "「ここ」は最後に立てたピン、なければ地図の中心",
     tip3: "写真を添付すると、写っている場所も読み取ります", tip4: "右上のボタンで背景地図・3D・描いたものの一覧",
     more: " ほか", failed: "(失敗 {n})", listSep: "、", photoAlt: "添付写真", running: " ・実行中", confirmDelete: "このチャットを削除しますか？",
-    sendFailed: "送れませんでした: {e}", photoMax: "写真は4枚までです", photoBad: "この画像は読めませんでした", photoGps: "撮影地点あり", walkDist: "{d}歩く", nthStop: "{n}駅目で降りる", fromPlace: "出発", toPlace: "到着", moveDist: "移動距離 {d}", yen: "{n}円", mapBtn: "地図", save: "保存", savedOk: "保存済み", share: "共有", copied: "リンクをコピーしました", openNow: "営業中", closedNow: "営業時間外", stayN: "{n}分滞在", savedPlaces: "保存した場所", noSaved: "まだ保存した場所はありません", dSaved: "保存済み", fastest: "最速", fewest: "乗換少", cheapest: "最安", plan: "プラン", unsave: "保存を外す", prevTrain: "前の電車", nextTrain: "次の電車", depTime: "出発時刻", retimeFail: "その時刻の電車が見つかりませんでした", searching: "検索中…", bikeRide: "自転車", passLabel: "定期", m1: "1か月", m3: "3か月", m6: "6か月", cash: "現金", ic: "IC", exitTo: "出口", bestCar: "乗り換えやすい号車", carStairs: "階段", carEsc: "エスカレーター", carElev: "エレベーター", carN: "{n}号車", crowd: "混雑予測", crowdL: ["座れる", "立つ人が少し", "やや混雑", "混雑"], source: "出典", close: "閉じる", imgFailed: "画像を読み込めませんでした",
+    sendFailed: "送れませんでした: {e}", photoMax: "写真は4枚までです", photoBad: "この画像は読めませんでした", photoGps: "撮影地点あり", walkDist: "{d}歩く", nthStop: "{n}駅目で降りる", fromPlace: "出発", toPlace: "到着", moveDist: "移動距離 {d}", yen: "{n}円", mapBtn: "地図", dHist: "移動履歴", rToday: "今日", rYest: "昨日", rWeek: "7日間", agoMin: "{n}分前", agoHour: "{n}時間前", dwHere: "現在地(位置記録)", stayAt: "滞在 {n}分", save: "保存", savedOk: "保存済み", share: "共有", copied: "リンクをコピーしました", openNow: "営業中", closedNow: "営業時間外", stayN: "{n}分滞在", savedPlaces: "保存した場所", noSaved: "まだ保存した場所はありません", dSaved: "保存済み", fastest: "最速", fewest: "乗換少", cheapest: "最安", plan: "プラン", unsave: "保存を外す", prevTrain: "前の電車", nextTrain: "次の電車", depTime: "出発時刻", retimeFail: "その時刻の電車が見つかりませんでした", searching: "検索中…", bikeRide: "自転車", passLabel: "定期", m1: "1か月", m3: "3か月", m6: "6か月", cash: "現金", ic: "IC", exitTo: "出口", bestCar: "乗り換えやすい号車", carStairs: "階段", carEsc: "エスカレーター", carElev: "エレベーター", carN: "{n}号車", crowd: "混雑予測", crowdL: ["座れる", "立つ人が少し", "やや混雑", "混雑"], source: "出典", close: "閉じる", imgFailed: "画像を読み込めませんでした",
   },
   en: {
     layersEmpty: "Nothing drawn yet", drawn: "On the map", basemap: "Base map", chat: "Chat", chats: "Chats",
@@ -605,7 +613,7 @@ const STR = {
     tip1: "Long-press the map (right-click on a computer) to drop pins A, B, C…", tip2: "\"Here\" means the last pin, or the map centre",
     tip3: "Attach a photo and the agent reads the place from it", tip4: "The buttons at the top right switch the base map, 3D and the list of drawn items",
     more: " and more", failed: " ({n} failed)", listSep: ", ", photoAlt: "Attached photo", running: " · running", confirmDelete: "Delete this chat?",
-    sendFailed: "Could not send: {e}", photoMax: "Up to 4 photos", photoBad: "Could not read this image", photoGps: "Has a location", walkDist: "Walk {d}", nthStop: "Get off at stop {n}", fromPlace: "From", toPlace: "To", moveDist: "Distance {d}", yen: "¥{n}", mapBtn: "Map", save: "Save", savedOk: "Saved", share: "Share", copied: "Link copied", openNow: "Open now", closedNow: "Closed", stayN: "stay {n} min", savedPlaces: "Saved places", noSaved: "No saved places yet", dSaved: "Saved", fastest: "Fastest", fewest: "Fewest transfers", cheapest: "Cheapest", plan: "Plan", unsave: "Remove from saved", prevTrain: "Earlier train", nextTrain: "Later train", depTime: "Departure", retimeFail: "No train found for that time", searching: "Searching…", bikeRide: "Bike", passLabel: "Commuter pass", m1: "1 mo", m3: "3 mo", m6: "6 mo", cash: "cash", ic: "IC", exitTo: "Exit", bestCar: "Best car", carStairs: "stairs", carEsc: "escalator", carElev: "elevator", carN: "car {n}", crowd: "Crowding", crowdL: ["seats free", "some standing", "busy", "crowded"], source: "Source", close: "Close", imgFailed: "Could not load the image",
+    sendFailed: "Could not send: {e}", photoMax: "Up to 4 photos", photoBad: "Could not read this image", photoGps: "Has a location", walkDist: "Walk {d}", nthStop: "Get off at stop {n}", fromPlace: "From", toPlace: "To", moveDist: "Distance {d}", yen: "¥{n}", mapBtn: "Map", dHist: "History", rToday: "Today", rYest: "Yesterday", rWeek: "7 days", agoMin: "{n} min ago", agoHour: "{n} h ago", dwHere: "Location (tracker)", stayAt: "stayed {n} min", save: "Save", savedOk: "Saved", share: "Share", copied: "Link copied", openNow: "Open now", closedNow: "Closed", stayN: "stay {n} min", savedPlaces: "Saved places", noSaved: "No saved places yet", dSaved: "Saved", fastest: "Fastest", fewest: "Fewest transfers", cheapest: "Cheapest", plan: "Plan", unsave: "Remove from saved", prevTrain: "Earlier train", nextTrain: "Later train", depTime: "Departure", retimeFail: "No train found for that time", searching: "Searching…", bikeRide: "Bike", passLabel: "Commuter pass", m1: "1 mo", m3: "3 mo", m6: "6 mo", cash: "cash", ic: "IC", exitTo: "Exit", bestCar: "Best car", carStairs: "stairs", carEsc: "escalator", carElev: "elevator", carN: "car {n}", crowd: "Crowding", crowdL: ["seats free", "some standing", "busy", "crowded"], source: "Source", close: "Close", imgFailed: "Could not load the image",
   },
 };
 const t = (k, v = {}) => String(STR[LANG][k] ?? STR.ja[k] ?? k).replace(/\{(\w+)\}/g, (_, x) => v[x] ?? "");
@@ -666,7 +674,7 @@ map.addControl(new maplibregl.NavigationControl({ showCompass: true, visualizePi
 const geo = new maplibregl.GeolocateControl({ positionOptions: { enableHighAccuracy: true }, trackUserLocation: false, showUserLocation: true });
 map.addControl(geo, "top-right");
 let here = null;
-geo.on("geolocate", (p) => { here = { lat: p.coords.latitude, lon: p.coords.longitude }; renderCtx(); });
+geo.on("geolocate", (p) => { here = { lat: p.coords.latitude, lon: p.coords.longitude, at: new Date().toISOString(), source: "device" }; renderCtx(); });
 
 // Two map buttons in the same style as the built-in controls: 3D terrain, and the pin tool.
 let pinMode = false;
@@ -781,15 +789,18 @@ const DTHUMB = {
   rain: svgTile('<rect width="64" height="64" fill="#e6eef9"/><path d="M18 34a10 10 0 0 1 2-20 13 13 0 0 1 25 3 9 9 0 0 1 1 17z" fill="#fff"/><path d="M22 42l-3 8M32 42l-3 8M42 42l-3 8" stroke="#2f6fdf" stroke-width="3.5" stroke-linecap="round"/>'),
   shade: svgTile('<rect width="64" height="64" fill="#ecebe6"/><path d="M0 52L20 22l10 12 10-16 24 34z" fill="#b9b6ad"/><path d="M20 22l10 12-6 18H0z" fill="#8f8b81"/><path d="M40 18l24 34H44z" fill="#a19d93"/>'),
   build: svgTile('<rect width="64" height="64" fill="#f1f1ee"/><path d="M10 40l14-7 14 7-14 7z" fill="#dedcd6"/><path d="M10 40v-16l14 7v16z" fill="#bdb9b1"/><path d="M24 31v16l14-7V24z" fill="#cfccc5"/><path d="M10 24l14-7 14 7-14 7z" fill="#e8e6e1"/><path d="M34 48l10-5 10 5-10 5z" fill="#dedcd6"/><path d="M34 48V36l10 5v12z" fill="#bdb9b1"/><path d="M44 41v12l10-5V36z" fill="#cfccc5"/><path d="M34 36l10-5 10 5-10 5z" fill="#e8e6e1"/>'),
+  hist: svgTile('<rect width="64" height="64" fill="#eeeef2"/><path d="M8 52C16 40 14 30 26 28s18 10 26-2 4-16 6-18" stroke="#7c4dff" stroke-width="4" fill="none" stroke-linecap="round"/><circle cx="8" cy="52" r="4" fill="#7c4dff"/><circle cx="26" cy="28" r="5" fill="#fff" stroke="#7c4dff" stroke-width="3"/><circle cx="58" cy="8" r="5" fill="#1a73e8" stroke="#fff" stroke-width="2"/>'),
   saved: svgTile('<rect width="64" height="64" fill="#f3efe4"/><path d="M-2 40L66 22" stroke="#fff" stroke-width="6"/><circle cx="24" cy="26" r="11" fill="#f5b400" stroke="#fff" stroke-width="3"/><path d="M24 19.5l2 4.2 4.6.6-3.3 3.2.8 4.5-4.1-2.2-4.1 2.2.8-4.5-3.3-3.2 4.6-.6z" fill="#fff"/><circle cx="44" cy="44" r="8" fill="#f5b400" stroke="#fff" stroke-width="2.5"/>'),
   labels: svgTile('<rect width="64" height="64" fill="#6b7a5c"/><path d="M0 44l24-6 10 26H0z" fill="#5b6a4d"/><text x="32" y="30" text-anchor="middle" font-family="system-ui" font-weight="700" font-size="17" fill="#fff" stroke="rgba(0,0,0,.35)" stroke-width="2" paint-order="stroke">Aa</text>'),
 };
 const MAP_TYPES = [["simple", "bmSimple"], ["ofm", "bmOfm"], ["photo", "bmPhoto"], ["terrain", "bmTerrain"], ["gsi", "bmGsi"], ["pale", "bmPale"]];
-const DETAIL_KEYS = [["saved", "dSaved"], ["rail", "dRail"], ["rain", "dRain"], ["shade", "dShade"], ["build", "dBuild"], ["labels", "dLabels"]];
+const DETAIL_KEYS = [["hist", "dHist"], ["saved", "dSaved"], ["rail", "dRail"], ["rain", "dRain"], ["shade", "dShade"], ["build", "dBuild"], ["labels", "dLabels"]];
 let details = (() => { try { return { labels: true, build: true, saved: true, ...JSON.parse(store.get("mapchat.details") || "{}") }; } catch { return { labels: true, build: true, saved: true }; } })();
 function renderBasemaps() {
   $("basemaps").innerHTML = MAP_TYPES.map(([k, label]) =>
     `<button type="button" class="mt-tile${k === basemap ? " on" : ""}" data-bm="${k}"><span class="mt-img">${THUMB[k]}</span><span class="mt-name">${esc(t(label))}</span></button>`).join("");
+  $("hist-range").hidden = !details.hist;
+  $("hist-range").innerHTML = [["today", "rToday"], ["yesterday", "rYest"], ["week", "rWeek"]].map(([k, l]) => `<button type="button" data-hrange="${k}" class="${(details.histRange || "today") === k ? "on" : ""}">${esc(t(l))}</button>`).join("");
   $("details").innerHTML = DETAIL_KEYS.map(([k, label]) =>
     `<button type="button" class="mt-tile small${details[k] ? " on" : ""}" data-detail="${k}"><span class="mt-img">${DTHUMB[k]}</span><span class="mt-name">${esc(t(label))}</span></button>`).join("");
 }
@@ -802,6 +813,11 @@ $("details").addEventListener("click", (e) => {
   details[b.dataset.detail] = !details[b.dataset.detail];
   store.set("mapchat.details", JSON.stringify(details));
   renderBasemaps(); applyDetails(); renderSaved();
+});
+$("hist-range").addEventListener("click", (e) => {
+  const b = e.target.closest("[data-hrange]"); if (!b) return;
+  details.histRange = b.dataset.hrange; store.set("mapchat.details", JSON.stringify(details));
+  renderBasemaps(); applyDetails();
 });
 $("mt-close").innerHTML = icon("x", 2.4);
 $("mt-close").onclick = () => togglePop(null);
@@ -821,6 +837,59 @@ async function rainSource() {
   return { type: "raster", tiles: [rainTiles], tileSize: 256, maxzoom: 7, attribution: '<a href="https://www.rainviewer.com/" target="_blank">RainViewer</a>' };
 }
 function firstOf(pred) { return map.getStyle().layers.find(pred)?.id; }
+// ---- Dawarich: the user's own track and stays ------------------------------------------------
+const histCache = {};
+async function drawHistory(before) {
+  const drop = () => { for (const id of ["dt-hist", "dt-hist-case", "dt-hist-visit"]) if (map.getLayer(id)) map.removeLayer(id); };
+  if (!details.hist) return drop();
+  const range = details.histRange || "today";
+  if (!histCache[range] || Date.now() - histCache[range].at > 120000) {
+    const r = await fetch(`api/track?range=${range}`);
+    if (!r.ok) return;
+    histCache[range] = { at: Date.now(), data: await r.json() };
+  }
+  // The answer may come back after the user switched range or turned history off.
+  if (!details.hist || (details.histRange || "today") !== range) return;
+  drop();
+  const d = histCache[range].data;
+  const fc = { type: "FeatureCollection", features: [
+    ...d.segments.map((c) => ({ type: "Feature", geometry: { type: "LineString", coordinates: c }, properties: { kind: "track" } })),
+    ...d.visits.map((v) => ({ type: "Feature", geometry: { type: "Point", coordinates: [v.lon, v.lat] }, properties: { kind: "visit", name: v.name || "", minutes: v.minutes ?? 0, at: v.started_at || "" } })),
+  ] };
+  if (map.getSource("hist")) map.getSource("hist").setData(fc); else map.addSource("hist", { type: "geojson", data: fc });
+  const w = (a, b) => ["interpolate", ["linear"], ["zoom"], 9, a, 16, b];
+  map.addLayer({ id: "dt-hist-case", type: "line", source: "hist", filter: ["==", ["get", "kind"], "track"], layout: { "line-join": "round", "line-cap": "round" }, paint: { "line-color": "#fff", "line-width": w(3, 7), "line-opacity": 0.7 } }, before);
+  map.addLayer({ id: "dt-hist", type: "line", source: "hist", filter: ["==", ["get", "kind"], "track"], layout: { "line-join": "round", "line-cap": "round" }, paint: { "line-color": "#7c4dff", "line-width": w(1.6, 4.5), "line-opacity": 0.85 } }, before);
+  map.addLayer({ id: "dt-hist-visit", type: "circle", source: "hist", filter: ["==", ["get", "kind"], "visit"], paint: { "circle-radius": ["interpolate", ["linear"], ["zoom"], 10, 4, 16, 8], "circle-color": "#fff", "circle-stroke-color": "#7c4dff", "circle-stroke-width": 3 } }, before);
+}
+map.on("click", "dt-hist-visit", (e) => {
+  const f = e.features?.[0]; if (!f) return;
+  const p = f.properties, at = p.at ? new Date(p.at) : null;
+  const html = `<b>${esc(p.name)}</b><div>${at && !isNaN(at) ? esc(at.toLocaleString(LANG === "en" ? "en-GB" : "ja-JP", { timeZone: "Asia/Tokyo", month: "numeric", day: "numeric", hour: "2-digit", minute: "2-digit" })) : ""}${p.minutes ? "　" + esc(t("stayAt", { n: Math.round(p.minutes) })) : ""}</div>` +
+    `<div class="acts"><button data-ask="${esc(t("askAbout", { n: p.name }))}">${t("askBtn")}</button><button data-route-to="${esc(p.name)}">${t("routeHere")}</button></div>`;
+  if (isPhone()) openDetail(html); else new maplibregl.Popup({ offset: 8, maxWidth: "280px" }).setLngLat(f.geometry.coordinates).setHTML(html).addTo(map);
+});
+map.on("mouseenter", "dt-hist-visit", () => (map.getCanvas().style.cursor = "pointer"));
+map.on("mouseleave", "dt-hist-visit", () => (map.getCanvas().style.cursor = pinMode ? "crosshair" : ""));
+
+// The newest point from Dawarich: a blue dot on the map, and "here" for the agent when the browser
+// gives no location of its own (or an older one). Refreshed every minute.
+let dwMarker = null, dwHereAt = null;
+async function refreshDwHere() {
+  try {
+    const r = await fetch("api/here"); if (!r.ok) return;
+    const p = await r.json();
+    dwHereAt = p.at;
+    if (!here || here.source === "dawarich") here = { lat: p.lat, lon: p.lon, at: p.at, source: "dawarich" };
+    if (!dwMarker) {
+      const el = document.createElement("div"); el.className = "dw-here"; el.innerHTML = "<i></i>";
+      dwMarker = new maplibregl.Marker({ element: el, anchor: "center" }).setLngLat([p.lon, p.lat]).addTo(map);
+    } else dwMarker.setLngLat([p.lon, p.lat]);
+    dwMarker.getElement().classList.toggle("stale", Date.now() - Date.parse(p.at) > 30 * 60e3);
+    renderCtx();
+  } catch {}
+}
+const agoText = (iso) => { const m = Math.max(0, Math.round((Date.now() - Date.parse(iso)) / 60000)); return m >= 90 ? t("agoHour", { n: Math.round(m / 60) }) : t("agoMin", { n: m }); };
 async function applyDetails() {
   if (!styleReady) return;
   const st = map.getStyle();
@@ -857,6 +926,7 @@ async function applyDetails() {
       map.addLayer({ id: "dt-place", type: "symbol", source: "ofm-vt", "source-layer": "place", layout: { "text-field": name, "text-font": ["Noto Sans Regular"], "text-size": ["interpolate", ["linear"], ["zoom"], 8, 11, 15, 14] }, paint: halo }, overlays);
     }
   } catch (e) { console.warn("details:", e); }
+  try { await drawHistory(overlays); } catch (e) { console.warn("history:", e); }
   // Labels and buildings that belong to the vector basemaps themselves.
   for (const l of map.getStyle().layers) {
     if (l.type === "symbol" && !l.id.startsWith("dt-") && !l.id.startsWith("ov-")) map.setLayoutProperty(l.id, "visibility", details.labels ? "visible" : "none");
@@ -1735,7 +1805,7 @@ function renderCtx() {
   const chips = [];
   for (const p of pins) chips.push(`<span class="chip pinchip"><b data-pin-go="${p.id}">${p.label}</b><span data-pin-go="${p.id}">${esc(p.name || `${p.lat.toFixed(4)}, ${p.lon.toFixed(4)}`)}</span><button data-unpin="${p.id}" title="${t("remove")}">${icon("x", 2.4).replace('class="i"', 'class="i" style="width:12px;height:12px"')}</button></span>`);
   if (pins.length > 1) chips.push(`<button class="linkish" data-unpin-all>${t("unpinAll")}</button>`);
-  if (here) chips.push(`<span class="chip" style="padding-right:9px">${icon("locate")}${t("here")}</span>`);
+  if (here) chips.push(`<span class="chip" data-here-go style="padding-right:9px;cursor:pointer">${icon("locate")}${t("here")}${here.source === "dawarich" && here.at ? `<small style="color:var(--muted);margin-left:5px">${esc(agoText(here.at))}</small>` : ""}</span>`);
   $("ctx").innerHTML = chips.join("");
 }
 function autosize() { const t = $("input"); t.style.height = "auto"; t.style.height = Math.min(t.scrollHeight, 160) + "px"; }
@@ -1947,9 +2017,12 @@ vv?.addEventListener("scroll", followKeyboard);
 $("input").addEventListener("focus", () => { if (isPhone() && sheet === "peek") setSheet("half"); setTimeout(followKeyboard, 300); });
 $("input").addEventListener("blur", () => setTimeout(followKeyboard, 100));
 
+document.addEventListener("click", (e) => { if (e.target.closest("[data-here-go]") && here) map.flyTo({ center: [here.lon, here.lat], zoom: Math.max(map.getZoom(), 15) }); });
 (async () => {
   renderPins();
   loadSaved();
+  refreshDwHere();
+  setInterval(refreshDwHere, 60000);
   renderCtx();
   const list = await refreshSessions();
   const want = location.hash.slice(1) || store.get("mapchat.session");
