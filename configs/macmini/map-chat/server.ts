@@ -69,6 +69,8 @@ type LogItem =
   | { kind: "suggest"; items: string[]; at: number } // follow-up questions offered as chips
   // Calendar events the agent proposed. Nothing is written until the user adds one on the page.
   | { kind: "events"; id: string; items: CalEvent[]; at: number }
+  // A question for the user: the page turns its input box into choices / fields until it is answered.
+  | { kind: "ask"; id: string; question: string; options?: { label: string; description?: string }[]; multi?: boolean; fields?: AskField[]; other?: boolean; at: number }
   // A change to a plan already on the map, shown with what it does (stops swapped, minutes moved,
   // arrival times) and applied only when the user accepts it.
   | { kind: "planchange"; id: string; plan: string; title: string; summary?: string; next: Json; diff: Json; status: "pending" | "applied" | "dismissed"; at: number }
@@ -78,6 +80,7 @@ type LogItem =
   | { kind: "error"; text: string; at: number }
   | { kind: "done"; at: number; info?: string };
 
+type AskField = { name: string; label: string; type: "text" | "number" | "date" | "time" | "place"; placeholder?: string; value?: string };
 type CalEvent = { title: string; start: string; end?: string; all_day?: boolean; location?: string; lat?: number; lon?: number; notes?: string; url?: string; calendar?: string };
 
 type Layer = {
@@ -1090,6 +1093,41 @@ const UI_TOOLS = [
     },
   },
   {
+    name: "ask_user",
+    description:
+      "Ask the user something you need before you can answer well: a choice between a few options (which of two " +
+      "plans, which area, budget band) and/or missing details (where they start from, the date, how many people). " +
+      "The page turns its input box into the choices and fields, and the answer comes back as the user's next " +
+      "message. After calling it, end your turn (at most one short sentence); do not guess the answer and go on. " +
+      "Ask only what changes the answer, one question per call, and offer options whenever the likely answers are known.",
+    inputSchema: {
+      type: "object",
+      properties: {
+        question: { type: "string", description: "the question, short, in the user's language" },
+        options: {
+          type: "array", maxItems: 6,
+          items: { type: "object", properties: { label: { type: "string", description: "1-5 words" }, description: { type: "string", description: "what choosing it means, one line" } }, required: ["label"] },
+        },
+        multi: { type: "boolean", description: "the user may pick several options" },
+        fields: {
+          type: "array", maxItems: 4,
+          description: "details to type in; type place gets buttons for the current location and the map's pins",
+          items: {
+            type: "object",
+            properties: {
+              name: { type: "string" }, label: { type: "string" },
+              type: { type: "string", enum: ["text", "number", "date", "time", "place"] },
+              placeholder: { type: "string" }, value: { type: "string", description: "a prefilled guess the user can keep" },
+            },
+            required: ["label"],
+          },
+        },
+        other: { type: "boolean", description: "also offer a free answer besides the options (default true)" },
+      },
+      required: ["question"],
+    },
+  },
+  {
     name: "suggest_followups",
     description:
       "Offer 2-4 short follow-up questions the user is likely to ask next, shown as tappable chips under " +
@@ -1605,6 +1643,19 @@ async function uiTool(s: Session, name: string, a: Json): Promise<string> {
     push(s, { kind: "planchange", id, plan: old.id, title: String(a.title ?? old.title), summary: a.summary ? String(a.summary).slice(0, 200) : undefined, next: plan, diff, status: "pending", at: Date.now() });
     return `change ${id} shown for plan ${old.id}: ${JSON.stringify(diff)}. The user applies it with a tap; do not say it is applied.`;
   }
+  if (name === "ask_user") {
+    const str = (v: Json, n: number) => (v == null || v === "" ? undefined : String(v).slice(0, n));
+    const options = (Array.isArray(a.options) ? a.options : []).slice(0, 6).map((o: Json) => (typeof o === "string" ? { label: o.slice(0, 60) } : { label: String(o?.label ?? "").slice(0, 60), description: str(o?.description, 140) })).filter((o: Json) => o.label);
+    const types = ["text", "number", "date", "time", "place"];
+    const fields: AskField[] = (Array.isArray(a.fields) ? a.fields : []).slice(0, 4).map((f: Json, i: number) => ({
+      name: String(f?.name ?? `f${i + 1}`).slice(0, 30), label: String(f?.label ?? f?.name ?? "").slice(0, 60),
+      type: (types.includes(f?.type) ? f.type : "text") as AskField["type"], placeholder: str(f?.placeholder, 80), value: str(f?.value, 120),
+    })).filter((f: AskField) => f.label);
+    const question = String(a.question ?? "").trim().slice(0, 300);
+    if (!question) throw new Error("question is empty");
+    push(s, { kind: "ask", id: randomUUID().slice(0, 8), question, options: options.length ? options : undefined, multi: !!a.multi && options.length > 1, fields: fields.length ? fields : undefined, other: a.other !== false, at: Date.now() });
+    return "the question is on the page; end your turn now, the answer arrives as the next message";
+  }
   if (name === "suggest_followups") {
     const items = (Array.isArray(a.questions) ? a.questions : []).map((q: Json) => String(q).trim().slice(0, 40)).filter(Boolean).slice(0, 4);
     if (!items.length) throw new Error("questions is empty");
@@ -1689,6 +1740,7 @@ const SYSTEM_PROMPT = `あなたは「地図付きチャット」の裏側で動
 - 好みが関わる質問(おすすめ、どこがいいか)では get_saved_places で保存済みの場所を見て、傾向を踏まえて選びます。dawarich の get_timeline・search_visits で、よく行く場所や普段の行動範囲(最近1〜2週間)も手がかりにします。
 - [地図] の「現在地(Dawarich、N分前)」は本人の位置記録の最新点です。古すぎる(数時間以上前)ときは決めつけずに確かめます。自宅など私的な場所の名前は、聞かれない限り本文に書きません。
 - 予定に関わる頼み(「土曜の午後空いてる?」「15時の授業の前に」)では get_calendar_events で本人のカレンダーを見て、空き時間に合わせて提案します。日時の決まった予定(プラン、予約、乗る電車)は propose_events で候補として出します。書き込みは本人が「追加」を押したときだけなので、「追加しました」とは言わず「追加ボタンから入れられます」と伝えます。日付が分かるプランは show_itinerary に date を付けます。
+- 答えを大きく左右するのに分からないこと(出発地、日付、人数、予算、二つの案のどちらか)は、文章で尋ねずに ask_user で聞きます。ありそうな答えが分かるなら options を、入力してほしいなら fields(場所は type: place)を付けます。呼んだら、ひとこと添える程度でそのターンを終えます。答えを推測して先へ進めたり、一度に何問も聞いたりはしません。聞かなくても妥当に決められることは、決めてから「〜としました」と書きます。
 - 返答の最後に suggest_followups で、次に聞きそうな短い質問を2〜3個出します。
 - 絵文字は使いません(本文・見出し・箇条書きのどこにも)。
 - このマシンのファイルやシェルには触れません。調べ物と地図の操作だけをします。`;
@@ -1711,6 +1763,7 @@ const SYSTEM_PROMPT_EN = `You are the agent behind a "map chat". The user has a 
 - For taste questions (recommendations, "where should I go"), check get_saved_places first and lean on what the user has saved; dawarich get_timeline / search_visits show where they often go and their usual range (last week or two).
 - "現在地(Dawarich, N分前)" in the [地図] line is the newest point of the user's own location history; if it is hours old, do not assume it. Do not name private places such as home unless asked.
 - For anything about the user's time ("am I free Saturday afternoon", "before my 3pm class"), read their calendar with get_calendar_events and fit suggestions into the free time. Offer dated things (a plan, a booking, the train to catch) with propose_events. Only the user's tap on Add writes to the calendar, so never say you added it; say they can add it from the card. Give show_itinerary a date when the plan is for a known day.
+- When something that changes the answer is unknown (where they start, the date, how many people, budget, which of two plans), ask with ask_user instead of asking in prose: add options when the likely answers are known, fields when they need to type (type place for a location). Then end the turn with at most one short sentence; do not guess and carry on, and ask one thing at a time. What you can reasonably decide yourself, decide and say so.
 - End most answers with suggest_followups: 2-3 short questions the user is likely to ask next.
 - Never use emoji anywhere in your answers.
 - Do not touch this machine's files or shell. Only research and drive the map.`;
