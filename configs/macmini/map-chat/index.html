@@ -275,7 +275,10 @@
   .pc-open .ok { color: var(--ok); } .pc-open .ng { color: var(--err); }
   .pc-tip { font-size: 12.5px; line-height: 1.45; padding-left: 8px; border-left: 3px solid var(--line); margin-top: 3px; }
   .pc-note { font-size: 12.5px; color: var(--muted); line-height: 1.45; }
-  .pc-acts { display: flex; gap: 6px; padding: 8px 10px 10px; }
+  .pc-acts { display: flex; flex-wrap: wrap; gap: 6px; padding: 8px 10px 10px; }
+  .pc-acts button.ic { flex: 0 0 32px; height: 32px; padding: 0; border-radius: 50%; }
+  .pc-acts button.go { flex: 1 1 auto; background: var(--accent); color: #fff; min-width: 64px; }
+  .pl-body .pc-acts { padding: 6px 0 2px; }
   .pc-acts button { flex: 1; display: inline-flex; align-items: center; justify-content: center; gap: 4px; padding: 7px 4px; border-radius: 999px; background: var(--field); font-size: 12px; font-weight: 600; color: var(--fg); white-space: nowrap; }
   .pc-acts button svg { width: 14px; height: 14px; }
   .pc-acts button.on { background: #fff4cc; color: #8a6400; }
@@ -332,7 +335,6 @@
   #mic.busy, .ask-mic.busy, #nav-mic.busy { animation: pulse 1s infinite; color: var(--accent); }
   .ask-mic { width: 34px; height: 34px; border-radius: 50%; display: grid; place-items: center; color: var(--muted); }
   .ask-mic .i { width: 18px; height: 18px; }
-  .nav-go { margin-left: 14px; }
   body.navigating #chat, body.navigating #open-chat, body.navigating #panel-tab, body.navigating #next-bar, body.navigating .maplibregl-ctrl-top-right { display: none !important; }
   #nav { position: fixed; inset: 0; z-index: 20; pointer-events: none; display: flex; flex-direction: column; justify-content: space-between; padding: calc(10px + env(safe-area-inset-top)) 10px calc(10px + env(safe-area-inset-bottom)); }
   #nav[hidden] { display: none !important; }
@@ -464,7 +466,7 @@
   #next-bar .nb-time { font-size: 13px; color: var(--muted); font-variant-numeric: tabular-nums; }
   #next-bar .nb-nav { display: inline-flex; align-items: center; gap: 4px; padding: 7px 12px; border-radius: 999px; background: var(--accent); color: #fff; font-weight: 600; font-size: 13px; text-decoration: none; flex: none; }
   #next-bar .nb-nav .i { width: 14px; height: 14px; }
-  .cal-btn { display: inline-flex; align-items: center; gap: 5px; color: var(--accent); font-weight: 600; font-size: 12.5px; float: right; }
+  .cal-btn { display: inline-flex; align-items: center; gap: 5px; color: var(--accent); font-weight: 600; font-size: 12.5px; }
   .cal-btn .i { width: 15px; height: 15px; }
   .ev-card .ev-head { display: flex; align-items: center; gap: 8px; }
   .ev-card .ev-head .card-title { flex: 1; margin: 0; }
@@ -609,13 +611,15 @@
   .rc-meter i.on { background: var(--accent); }
   .rc-meter[data-n="2"] i.on { background: #e08a1e; } .rc-meter[data-n="3"] i.on { background: #d6453d; }
   .rc-exit { display: inline-flex; align-items: stretch; border-radius: 6px; overflow: hidden; font-size: 12.5px; line-height: 1; box-shadow: 0 0 0 1.5px #e9b400; }
-  .rc-exit span { background: #e9b400; color: #1b1b1b; font-weight: 800; padding: 4px 6px; }
+  .rc-exit span { background: #e9b400; color: #1b1b1b; font-weight: 800; padding: 4px 6px; white-space: nowrap; display: flex; align-items: center; }
   .rc-exit b { padding: 4px 7px; background: var(--card); }
   .rc-stops { margin-top: 8px; padding-top: 6px; border-top: 1px solid var(--line); }
   .rc-stops summary { color: var(--fg) !important; font-weight: 700; font-size: 13px !important; }
   .rc-mapbtn { align-self: center; display: inline-flex; align-items: center; gap: 6px; padding: 8px 12px; border-radius: 10px; background: var(--field); font-weight: 700; font-size: 13.5px; color: var(--fg); }
   .rc-mapbtn svg { width: 15px; height: 15px; }
-  .card-foot { margin-top: 8px; padding-top: 8px; border-top: 1px solid var(--line); font-size: 12.5px; }
+  .card-foot { margin-top: 8px; padding-top: 8px; border-top: 1px solid var(--line); font-size: 12.5px; display: flex; flex-wrap: wrap; align-items: center; gap: 6px 14px; }
+  .card-foot > a { margin-right: auto; }
+  .card-foot > button:first-child { margin-left: auto; }
   .card-foot a { color: var(--accent); text-decoration: none; font-weight: 600; }
   .stop-dot.big { width: 16px; height: 16px; }
   .empty { padding: 18px 2px 6px; }
@@ -1858,9 +1862,11 @@ function placeMeta(p) {
   return bits.join("");
 }
 function placeActs(layerId, p) {
-  return `<div class="pc-acts"><button type="button" data-nav-to="${p.lat},${p.lon}" data-name="${esc(p.name)}">${icon("nav")}${esc(t("navTo"))}</button><button type="button" data-street="${p.lat},${p.lon}" data-name="${esc(p.name)}">${icon("eye")}${esc(t("svTitle"))}</button><button type="button" data-route-to="${esc(p.name)}">${icon("route")}${esc(t("routeHere"))}</button>` +
-    `<button type="button" class="${isSaved(p) ? "on" : ""}" data-save="${layerId}:${p.n}">${icon("star", 2.2)}${esc(isSaved(p) ? t("savedOk") : t("save"))}</button>` +
-    `<button type="button" data-share="${layerId}:${p.n}">${icon("share")}${esc(t("share"))}</button></div>`;
+  // One labelled button (go there) and round icon buttons for the rest, so the row fits a card.
+  const ib = (attrs, ic, label, cls = "") => `<button type="button" class="ic${cls}" ${attrs} title="${esc(label)}" aria-label="${esc(label)}">${icon(ic, 2.2)}</button>`;
+  return `<div class="pc-acts"><button type="button" class="go" data-nav-to="${p.lat},${p.lon}" data-name="${esc(p.name)}">${icon("nav")}${esc(t("navTo"))}</button>` +
+    ib(`data-route-to="${esc(p.name)}"`, "route", t("routeHere")) + ib(`data-street="${p.lat},${p.lon}" data-name="${esc(p.name)}"`, "eye", t("svTitle")) +
+    ib(`data-save="${layerId}:${p.n}"`, "star", isSaved(p) ? t("savedOk") : t("save"), isSaved(p) ? " on" : "") + ib(`data-share="${layerId}:${p.n}"`, "share", t("share")) + `</div>`;
 }
 function placesCardHtml(layer) {
   const idx = layers.indexOf(layer), color = layerColor(Math.max(0, idx));
@@ -1885,11 +1891,10 @@ function planCardHtml(layer, color) {
   let rows = "";
   idx.forEach((i, k) => {
     const p = all[i], sel = selected && selected.layer === layer.id && selected.n === p.n;
-    const nav = navUrl(it.mode, k > 0 ? all[idx[k - 1]] : null, p);
     rows += `<div class="pl-stop${sel ? " sel" : ""}" data-place="${p.n}"><div class="pl-time">${esc(p.time || "")}</div><div class="pl-rail"><span class="pl-n" style="--c:${color}">${p.label ?? p.n}</span></div>` +
       `<div class="pl-body"><b>${esc(p.name)}</b>${p.stay_min ? `<span class="pl-stay">${icon("clock")}${esc(t("stayN", { n: p.stay_min }))}</span>` : ""}` +
       `${p.note ? `<div class="pc-note">${esc(p.note)}</div>` : ""}${p.tip ? `<div class="pc-tip">${esc(p.tip)}</div>` : ""}` +
-      `${placeActs(layer.id, p).replace('<div class="pc-acts">', `<div class="pc-acts"><a class="pl-nav" href="${nav}" target="_blank" rel="noopener">${icon("nav")}${esc(t("nav"))}</a>`)}</div></div>`;
+      `${placeActs(layer.id, p)}</div></div>`;
     const g = k < idx.length - 1 ? it.legs[i] : null;
     if (g) rows += `<div class="pl-leg"><div class="pl-time"></div><div class="pl-rail"><i style="--c:${color}"></i></div><div class="pl-body">${icon(it.mode === "cycling" ? "bike" : it.mode === "driving" ? "route" : it.mode === "transit" ? "list" : "walk")}<span>${esc([g.via?.length ? g.via.join(" → ") : MODE_LABEL[it.mode] || "", g.minutes != null ? t("min", { n: g.minutes }) : "", fmtM(g.m)].filter(Boolean).join(" · "))}</span></div></div>`;
   });
@@ -2268,7 +2273,7 @@ const TOOL_JA = {
   WebSearch: "ウェブを検索", WebFetch: "ページを読む", hotpepper: "お店の情報を確認", weather: "天気を確認",
   show_places: "地図に地点を表示", show_route: "地図に経路を表示", show_transit: "地図に経路を表示", show_area: "地図に範囲を表示",
   focus_map: "地図を移動", clear_map: "地図を消去", get_map_view: "地図の状態を確認",
-  show_itinerary: "プランを作成", ask_user: "確認したいことを表示", propose_plan_change: "プランの変更案を作成", get_saved_places: "保存した場所を確認", get_calendar_events: "カレンダーを確認", propose_events: "予定の候補を作成", show_images: "写真を表示", navi_route: "経路を検索", bike_share: "シェアサイクルを確認",
+  show_itinerary: "プランを作成", look_street: "街路写真を確認", ask_user: "確認したいことを表示", propose_plan_change: "プランの変更案を作成", get_saved_places: "保存した場所を確認", get_calendar_events: "カレンダーを確認", propose_events: "予定の候補を作成", show_images: "写真を表示", navi_route: "経路を検索", bike_share: "シェアサイクルを確認",
   get_timeline: "行動履歴を確認", get_latest_location: "最新の位置を確認", search_visits: "訪問履歴を検索",
 };
 const TOOL_EN = {
@@ -2279,7 +2284,7 @@ const TOOL_EN = {
   WebSearch: "Searching the web", WebFetch: "Reading a page", hotpepper: "Checking shop details", weather: "Checking the weather",
   show_places: "Showing places on the map", show_route: "Drawing the route", show_transit: "Drawing the route", show_area: "Drawing an area",
   focus_map: "Moving the map", clear_map: "Clearing the map", get_map_view: "Reading the map view",
-  show_itinerary: "Making a plan", ask_user: "Asking you", propose_plan_change: "Suggesting a plan change", get_saved_places: "Checking saved places", get_calendar_events: "Checking the calendar", propose_events: "Suggesting events", show_images: "Showing photos", navi_route: "Searching routes", bike_share: "Checking bike share",
+  show_itinerary: "Making a plan", look_street: "Looking at street photos", ask_user: "Asking you", propose_plan_change: "Suggesting a plan change", get_saved_places: "Checking saved places", get_calendar_events: "Checking the calendar", propose_events: "Suggesting events", show_images: "Showing photos", navi_route: "Searching routes", bike_share: "Checking bike share",
   get_timeline: "Checking location history", get_latest_location: "Checking the latest location", search_visits: "Searching past visits",
 };
 const toolLabel = (name) => { const k = String(name).split("__").pop(); return (LANG === "en" ? TOOL_EN : TOOL_JA)[k] || k; };
