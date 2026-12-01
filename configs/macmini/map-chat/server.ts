@@ -44,6 +44,11 @@ const SESSIONS_DIR = join(STATE, "sessions");
 const IMAGES_DIR = join(STATE, "images");
 const PROXY_DIR = join(STATE, "imgcache"); // remote pictures fetched for the page, by URL hash
 const SAVED_FILE = join(STATE, "saved.json"); // places the user starred, shared by every chat
+const CAL_ADDED_FILE = join(STATE, "calendar-added.json"); // events this page wrote to the calendar
+// The home CalDAV server (Radicale). Its login is the sops pair radicale/username and radicale/password,
+// placed under ~/.config/radicale by hosts/macmini.nix.
+const DAV_URL = (process.env.MAP_CHAT_DAV_URL ?? "https://dav.gapul.net").replace(/\/$/, "");
+const DAV_CRED_DIR = process.env.MAP_CHAT_DAV_CREDS ?? join(homedir(), ".config/radicale");
 const PROXY_MAX_BYTES = 8 * 1024 * 1024;
 const TRANSITOUS = "https://api.transitous.org/api/v5/plan";
 const MAX_IMAGES = 4;
@@ -62,11 +67,15 @@ type LogItem =
   | { kind: "card"; layer: string; at: number }
   // Pictures in the chat: remote ones by URL (shown through /api/img), tool output saved under images/.
   | { kind: "suggest"; items: string[]; at: number } // follow-up questions offered as chips
+  // Calendar events the agent proposed. Nothing is written until the user adds one on the page.
+  | { kind: "events"; id: string; items: CalEvent[]; at: number }
   | { kind: "media"; title?: string; items: { url?: string; id?: string; caption?: string; source?: string }[]; at: number }
   | { kind: "assistant"; text: string; at: number }
   | { kind: "tool"; id: string; name: string; input: Json; status: "running" | "done" | "error"; summary?: string; at: number }
   | { kind: "error"; text: string; at: number }
   | { kind: "done"; at: number; info?: string };
+
+type CalEvent = { title: string; start: string; end?: string; all_day?: boolean; location?: string; lat?: number; lon?: number; notes?: string; url?: string; calendar?: string };
 
 type Layer = {
   id: string;
@@ -909,6 +918,7 @@ const UI_TOOLS = [
       type: "object",
       properties: {
         title: { type: "string" },
+        date: { type: "string", description: "YYYY-MM-DD when the plan is for a known day (lets the user add it to the calendar)" },
         mode: { type: "string", enum: ["walking", "cycling", "driving", "transit"], description: "how the user moves between stops" },
         stops: {
           type: "array",
@@ -941,6 +951,55 @@ const UI_TOOLS = [
       type: "object",
       properties: { questions: { type: "array", items: { type: "string" }, minItems: 1, maxItems: 4 } },
       required: ["questions"],
+    },
+  },
+  {
+    name: "get_calendar_events",
+    description:
+      "The user's own calendar (every calendar on their CalDAV server) between two dates: title, start, end, " +
+      "location and which calendar. Use it to plan around what they already have (\"when am I free on Saturday\", " +
+      "\"before my 15:00 class\") or when they ask about their schedule. At most 31 days per call.",
+    inputSchema: {
+      type: "object",
+      properties: {
+        from: { type: "string", description: "YYYY-MM-DD (JST), inclusive" },
+        to: { type: "string", description: "YYYY-MM-DD (JST), inclusive" },
+      },
+      required: ["from", "to"],
+    },
+  },
+  {
+    name: "propose_events",
+    description:
+      "Offer calendar events the user can add with one tap: a card in the chat with each event, a calendar " +
+      "picker and an Add button. Nothing is written until the user taps Add, so call it whenever adding to the " +
+      "calendar would help (a plan with a date, a reservation, a departure time, or when the user asks to put " +
+      "something in the calendar). Times are JST.",
+    inputSchema: {
+      type: "object",
+      properties: {
+        events: {
+          type: "array",
+          minItems: 1,
+          maxItems: 8,
+          items: {
+            type: "object",
+            properties: {
+              title: { type: "string" },
+              start: { type: "string", description: "YYYY-MM-DDTHH:MM (JST), or YYYY-MM-DD with all_day" },
+              end: { type: "string", description: "same format; defaults to one hour after start" },
+              all_day: { type: "boolean" },
+              location: { type: "string", description: "place name and/or address" },
+              lat: num, lon: num,
+              notes: { type: "string", description: "details worth having in the event: how to get there, what to bring" },
+              url: { type: "string" },
+              calendar: { type: "string", description: "calendar id from get_calendar_events, if one clearly fits; the user can change it" },
+            },
+            required: ["title", "start"],
+          },
+        },
+      },
+      required: ["events"],
     },
   },
   {
@@ -1014,6 +1073,169 @@ let saved: Saved[] = (() => { try { return JSON.parse(readFileSync(SAVED_FILE, "
 function saveSaved(): void {
   writeFileSync(`${SAVED_FILE}.tmp`, JSON.stringify(saved), { mode: 0o600 });
   renameSync(`${SAVED_FILE}.tmp`, SAVED_FILE);
+}
+
+// ---- calendar (Radicale over CalDAV) ------------------------------------------------------
+// The agent reads the calendar and proposes events; only the page writes, when the user taps Add.
+function davAuth(): string {
+  const r = (f: string) => readFileSync(join(DAV_CRED_DIR, f), "utf8").trim();
+  return `Basic ${Buffer.from(`${r("username")}:${r("password")}`).toString("base64")}`;
+}
+const davUser = () => readFileSync(join(DAV_CRED_DIR, "username"), "utf8").trim();
+async function dav(method: string, path: string, body?: string, headers: Record<string, string> = {}): Promise<Response> {
+  return fetch(`${DAV_URL}${path}`, {
+    method,
+    body,
+    headers: { Authorization: davAuth(), ...(body ? { "Content-Type": method === "PUT" ? "text/calendar; charset=utf-8" : "application/xml; charset=utf-8" } : {}), ...headers },
+    signal: AbortSignal.timeout(15000),
+  });
+}
+const xmlText = (s: string) => s.replace(/&lt;/g, "<").replace(/&gt;/g, ">").replace(/&quot;/g, '"').replace(/&#39;/g, "'").replace(/&amp;/g, "&");
+let calCache: { at: number; list: { id: string; name: string; color?: string }[] } | null = null;
+async function calList(): Promise<{ id: string; name: string; color?: string }[]> {
+  if (calCache && Date.now() - calCache.at < 600000) return calCache.list;
+  const r = await dav("PROPFIND", `/${davUser()}/`, `<?xml version="1.0"?><d:propfind xmlns:d="DAV:" xmlns:c="urn:ietf:params:xml:ns:caldav" xmlns:a="http://apple.com/ns/ical/"><d:prop><d:displayname/><c:supported-calendar-component-set/><a:calendar-color/></d:prop></d:propfind>`, { Depth: "1" });
+  if (r.status !== 207) throw new Error(`calendar list: HTTP ${r.status}`);
+  const x = await r.text();
+  const list = [];
+  for (const m of x.matchAll(/<(?:\w+:)?response\b[^>]*>([\s\S]*?)<\/(?:\w+:)?response>/g)) {
+    const b = m[1];
+    if (!/comp name="VEVENT"/.test(b)) continue;
+    const href = b.match(/<(?:\w+:)?href>([^<]*)</)?.[1] ?? "";
+    const id = decodeURIComponent(href.replace(/\/$/, "").split("/").pop() ?? "");
+    if (!/^[\w.-]+$/.test(id)) continue;
+    list.push({ id, name: xmlText(b.match(/displayname>([^<]*)</)?.[1] ?? id), color: b.match(/calendar-color[^>]*>(#[0-9A-Fa-f]{6})/)?.[1] });
+  }
+  calCache = { at: Date.now(), list };
+  return list;
+}
+// iCalendar time -> ISO. Floating and TZID times are taken as JST (every calendar here lives in Tokyo).
+function icsTime(prop: string): { iso: string; allDay: boolean } | null {
+  const m = prop.match(/(?:;([^:]*))?:(\d{8})(?:T(\d{6})(Z)?)?$/);
+  if (!m) return null;
+  const [, , d, t, z] = m;
+  const date = `${d.slice(0, 4)}-${d.slice(4, 6)}-${d.slice(6, 8)}`;
+  if (!t) return { iso: date, allDay: true };
+  const dt = new Date(`${date}T${t.slice(0, 2)}:${t.slice(2, 4)}:${t.slice(4, 6)}${z ? "Z" : "+09:00"}`);
+  return { iso: new Date(dt.getTime() + 9 * 3600e3).toISOString().slice(0, 16) + "+09:00", allDay: false };
+}
+const icsUnescape = (v: string) => v.replace(/\\n/gi, "\n").replace(/\\([,;\\])/g, "$1");
+async function calEvents(start: Date, end: Date): Promise<Json[]> {
+  const cals = await calList();
+  const stamp = (d: Date) => d.toISOString().replace(/[-:]/g, "").replace(/\.\d{3}/, "");
+  const out: Json[] = [];
+  await Promise.all(cals.map(async (c) => {
+    // expand turns recurring events into their instances inside the range.
+    const r = await dav("REPORT", `/${davUser()}/${c.id}/`, `<?xml version="1.0"?><c:calendar-query xmlns:d="DAV:" xmlns:c="urn:ietf:params:xml:ns:caldav"><d:prop><c:calendar-data><c:expand start="${stamp(start)}" end="${stamp(end)}"/></c:calendar-data></d:prop><c:filter><c:comp-filter name="VCALENDAR"><c:comp-filter name="VEVENT"><c:time-range start="${stamp(start)}" end="${stamp(end)}"/></c:comp-filter></c:comp-filter></c:filter></c:calendar-query>`, { Depth: "1" });
+    if (r.status !== 207) return;
+    const x = xmlText(await r.text());
+    for (const ev of x.matchAll(/BEGIN:VEVENT([\s\S]*?)END:VEVENT/g)) {
+      const lines = ev[1].replace(/\r?\n[ \t]/g, "").split(/\r?\n/);
+      const get = (k: string) => lines.find((l) => l.startsWith(`${k}:`) || l.startsWith(`${k};`));
+      const val = (k: string) => { const l = get(k); return l ? icsUnescape(l.slice(l.indexOf(":") + 1)) : undefined; };
+      const s0 = get("DTSTART") ? icsTime(get("DTSTART")!) : null;
+      if (!s0) continue;
+      const e0 = get("DTEND") ? icsTime(get("DTEND")!) : null;
+      out.push({ calendar: c.name, title: val("SUMMARY") ?? "", start: s0.iso, end: e0?.iso, all_day: s0.allDay || undefined, location: val("LOCATION") });
+    }
+  }));
+  return out.sort((a, b) => String(a.start).localeCompare(String(b.start))).slice(0, 200);
+}
+// "YYYY-MM-DDTHH:MM" (JST unless it carries an offset) or "YYYY-MM-DD".
+function parseWhen(v: Json): Date | null {
+  const s = String(v ?? "").trim();
+  if (!/^\d{4}-\d{2}-\d{2}/.test(s)) return null;
+  const d = new Date(/T\d{2}:\d{2}/.test(s) ? (/(Z|[+-]\d{2}:?\d{2})$/.test(s) ? s : `${s.slice(0, 16)}:00+09:00`) : `${s.slice(0, 10)}T00:00:00+09:00`);
+  return isNaN(d.getTime()) ? null : d;
+}
+function calEventOf(e: Json): CalEvent {
+  const str = (v: Json, n: number) => (v == null || v === "" ? undefined : String(v).slice(0, n));
+  const allDay = !!e.all_day || !/T\d{2}:\d{2}/.test(String(e.start ?? ""));
+  if (!parseWhen(e.start)) throw new Error(`bad start: ${e.start}`);
+  return {
+    title: String(e.title ?? "").slice(0, 120) || "(untitled)",
+    start: String(e.start).slice(0, 25), end: parseWhen(e.end) ? String(e.end).slice(0, 25) : undefined, all_day: allDay || undefined,
+    location: str(e.location, 200), notes: str(e.notes, 2000), url: httpUrl(e.url), calendar: str(e.calendar, 60),
+    ...(okPoint(e) ? { lat: Number(e.lat), lon: Number(e.lon) } : {}),
+  };
+}
+function icsEscape(v: string): string {
+  return v.replace(/\\/g, "\\\\").replace(/;/g, "\\;").replace(/,/g, "\\,").replace(/\r?\n/g, "\\n");
+}
+// Lines longer than 75 octets are folded (RFC 5545 3.1), without splitting a UTF-8 character.
+function icsFold(line: string): string {
+  const out: string[] = []; let cur = "", n = 0;
+  for (const ch of line) {
+    const b = Buffer.byteLength(ch);
+    if (n + b > (out.length ? 74 : 75)) { out.push(cur); cur = ""; n = 0; }
+    cur += ch; n += b;
+  }
+  out.push(cur);
+  return out.join("\r\n ");
+}
+function buildIcs(uid: string, e: CalEvent): string {
+  const utc = (d: Date) => d.toISOString().replace(/[-:]/g, "").replace(/\.\d{3}/, "");
+  const day = (d: Date) => new Date(d.getTime() + 9 * 3600e3).toISOString().slice(0, 10).replace(/-/g, "");
+  const start = parseWhen(e.start)!;
+  let end = parseWhen(e.end);
+  const lines = ["BEGIN:VCALENDAR", "VERSION:2.0", "PRODID:-//gapul//map-chat//EN", "BEGIN:VEVENT", `UID:${uid}`, `DTSTAMP:${utc(new Date())}`];
+  if (e.all_day) {
+    if (!end || end <= start) end = new Date(start.getTime() + 86400e3);
+    else if (!/T\d{2}:\d{2}/.test(String(e.end))) end = new Date(end.getTime() + 86400e3); // DTEND is exclusive
+    lines.push(`DTSTART;VALUE=DATE:${day(start)}`, `DTEND;VALUE=DATE:${day(end)}`);
+  } else {
+    if (!end || end <= start) end = new Date(start.getTime() + 3600e3);
+    lines.push(`DTSTART:${utc(start)}`, `DTEND:${utc(end)}`);
+  }
+  lines.push(`SUMMARY:${icsEscape(e.title)}`);
+  if (e.location) lines.push(`LOCATION:${icsEscape(e.location)}`);
+  if (e.lat != null && e.lon != null) lines.push(`GEO:${e.lat};${e.lon}`);
+  const notes = [e.notes, e.url].filter(Boolean).join("\n\n");
+  if (notes) lines.push(`DESCRIPTION:${icsEscape(notes)}`);
+  if (e.url) lines.push(`URL:${e.url}`);
+  lines.push("END:VEVENT", "END:VCALENDAR");
+  return lines.map(icsFold).join("\r\n") + "\r\n";
+}
+// Events written from this page, keyed by the page's own key for the proposal, so a card shows
+// "added" on every device and can undo it. Only these can be deleted from here.
+let calAdded: Record<string, { calendar: string; uid: string; title: string; at: number }> = (() => { try { return JSON.parse(readFileSync(CAL_ADDED_FILE, "utf8")); } catch { return {}; } })();
+function saveCalAdded(): void {
+  writeFileSync(`${CAL_ADDED_FILE}.tmp`, JSON.stringify(calAdded), { mode: 0o600 });
+  renameSync(`${CAL_ADDED_FILE}.tmp`, CAL_ADDED_FILE);
+}
+async function calendarApi(req: Request, rest: string[]): Promise<Response> {
+  try {
+    if (rest[0] === "list" && req.method === "GET") return json(await calList());
+    if (rest[0] === "added" && req.method === "GET") return json(calAdded);
+    if (rest[0] === "events" && req.method === "POST") {
+      const b = await req.json().catch(() => null);
+      const key = String(b?.key ?? "").slice(0, 80);
+      if (!/^[\w:.-]{4,80}$/.test(key)) return json({ error: "bad key" }, 400);
+      if (calAdded[key]) return json(calAdded[key]);
+      let ev: CalEvent;
+      try { ev = calEventOf(b?.event ?? {}); } catch (e) { return json({ error: String((e as Error).message) }, 400); }
+      const cal = (await calList()).find((c) => c.id === String(b?.calendar ?? ""));
+      if (!cal) return json({ error: "unknown calendar" }, 400);
+      const uid = `map-chat-${randomUUID()}`;
+      const r = await dav("PUT", `/${davUser()}/${cal.id}/${uid}.ics`, buildIcs(uid, ev), { "If-None-Match": "*" });
+      if (r.status !== 201 && r.status !== 204) return json({ error: `calendar refused the event: HTTP ${r.status}` }, 502);
+      calAdded[key] = { calendar: cal.id, uid, title: ev.title, at: Date.now() };
+      saveCalAdded();
+      return json(calAdded[key]);
+    }
+    if (rest[0] === "events" && rest[1] && req.method === "DELETE") {
+      const key = decodeURIComponent(rest[1]), hit = calAdded[key];
+      if (!hit) return json({ error: "not added from here" }, 404);
+      const r = await dav("DELETE", `/${davUser()}/${hit.calendar}/${hit.uid}.ics`);
+      if (r.status >= 300 && r.status !== 404) return json({ error: `calendar refused: HTTP ${r.status}` }, 502);
+      delete calAdded[key];
+      saveCalAdded();
+      return json({ ok: true });
+    }
+    return json({ error: "not found" }, 404);
+  } catch (e) {
+    return json({ error: String((e as Error).message) }, 502);
+  }
 }
 
 async function uiTool(s: Session, name: string, a: Json): Promise<string> {
@@ -1141,7 +1363,7 @@ async function uiTool(s: Session, name: string, a: Json): Promise<string> {
         return { coords: [[from.lon, from.lat], [b.lon, b.lat]] };
       }),
     );
-    const l = addLayer(s, "places", a.title, { places: stops, itinerary: { mode, legs } }, a.fit !== false);
+    const l = addLayer(s, "places", a.title, { places: stops, itinerary: { mode, legs, date: /^\d{4}-\d{2}-\d{2}$/.test(String(a.date ?? "")) ? String(a.date) : undefined } }, a.fit !== false);
     addLayer(s, "route", `${l.title}`, {
       mode: mode === "transit" ? "line" : mode,
       options: [{ legs: legs.map((g, i) => ({ mode: mode === "transit" ? "line" : mode, from: stops[i], to: stops[i + 1], minutes: g.minutes, m: g.m, coords: g.coords })) }],
@@ -1157,6 +1379,20 @@ async function uiTool(s: Session, name: string, a: Json): Promise<string> {
     if (!items.length) throw new Error("questions is empty");
     push(s, { kind: "suggest", items, at: Date.now() });
     return "shown as chips";
+  }
+  if (name === "get_calendar_events") {
+    const from = String(a.from ?? "").slice(0, 10), to = String(a.to ?? a.from ?? "").slice(0, 10);
+    if (!/^\d{4}-\d{2}-\d{2}$/.test(from) || !/^\d{4}-\d{2}-\d{2}$/.test(to)) throw new Error("from and to must be YYYY-MM-DD");
+    const start = new Date(`${from}T00:00:00+09:00`), end = new Date(`${to}T23:59:59+09:00`);
+    if (!(end > start) || end.getTime() - start.getTime() > 32 * 86400e3) throw new Error("range must be 1 to 31 days");
+    const cals = await calList();
+    return JSON.stringify({ calendars: cals.map(({ id, name }) => ({ id, name })), events: await calEvents(start, end) });
+  }
+  if (name === "propose_events") {
+    const items = (Array.isArray(a.events) ? a.events : []).slice(0, 8).map(calEventOf);
+    if (!items.length) throw new Error("events is empty");
+    push(s, { kind: "events", id: randomUUID().slice(0, 8), items, at: Date.now() });
+    return `${items.length} event(s) shown with an Add button; nothing is in the calendar until the user taps it`;
   }
   if (name === "get_saved_places") {
     return JSON.stringify(saved.slice(-50).map(({ name, lat, lon, category, note }) => ({ name, lat, lon, category, note })));
@@ -1213,7 +1449,9 @@ const SYSTEM_PROMPT = `あなたは「地図付きチャット」の裏側で動
 - 写真が答えの助けになるとき(店の外観や料理、名所、駅の出口、景色など)は、mapui の show_images でチャットに出します。読んだページで実際に見つけた画像 URL(og:image、ページ内の画像、Wikimedia Commons、公式サイト)だけを使い、URL を作り出したり書き換えたり(縮小画像の幅を変えるなど)しません。キャプションと出典ページを添えます。地点に写真があれば show_places の image にも入れます。
 - 店や施設を出すときは show_places の各地点に、分かる範囲で rating(と rating_source)、reviews、price、hours、open_now、category、tip(実際の口コミから拾ったひとこと)、image を入れます。チャットに写真付きのカードとして並びます。おすすめを聞かれたときは、出す店それぞれについて食べログなどを1ページだけ読み、評価・口コミ数・価格帯・ひとこと(tip)・写真を埋めます。本文は比較と結論に絞ります。
 - 「午後に回るコース」「日帰りプラン」のような頼みには show_itinerary を使い、各地点に時刻・滞在時間・ひとことを付けます。
-- 好みが関わる質問(おすすめ、どこがいいか)では get_saved_places で保存済みの場所を見て、傾向を踏まえて選びます。
+- 好みが関わる質問(おすすめ、どこがいいか)では get_saved_places で保存済みの場所を見て、傾向を踏まえて選びます。dawarich の get_timeline・search_visits で、よく行く場所や普段の行動範囲(最近1〜2週間)も手がかりにします。
+- [地図] の「現在地(Dawarich、N分前)」は本人の位置記録の最新点です。古すぎる(数時間以上前)ときは決めつけずに確かめます。自宅など私的な場所の名前は、聞かれない限り本文に書きません。
+- 予定に関わる頼み(「土曜の午後空いてる?」「15時の授業の前に」)では get_calendar_events で本人のカレンダーを見て、空き時間に合わせて提案します。日時の決まった予定(プラン、予約、乗る電車)は propose_events で候補として出します。書き込みは本人が「追加」を押したときだけなので、「追加しました」とは言わず「追加ボタンから入れられます」と伝えます。日付が分かるプランは show_itinerary に date を付けます。
 - 返答の最後に suggest_followups で、次に聞きそうな短い質問を2〜3個出します。
 - 絵文字は使いません(本文・見出し・箇条書きのどこにも)。
 - このマシンのファイルやシェルには触れません。調べ物と地図の操作だけをします。`;
@@ -1230,7 +1468,9 @@ const SYSTEM_PROMPT_EN = `You are the agent behind a "map chat". The user has a 
 - When pictures help (a shop's exterior or dishes, a landmark, a station exit, a view), show them with mapui show_images. Only use image URLs you actually found on a page you read (og:image, an <img>, Wikimedia Commons, the official site), exactly as found; never invent or edit one (for example by changing a thumbnail's width). Add a caption and the source page. Put a place's photo in show_places' image too.
 - For shops and venues, fill show_places' rating (with rating_source), reviews, price, hours, open_now, category, tip (a line from real reviews) and image where you know them: they appear as place cards with photos. When asked for recommendations, read one page per place (tabelog or similar) to fill rating, reviews, price, tip and image. Keep the text to comparison and conclusion.
 - For a plan or a course ("an afternoon around here", "a day trip"), use show_itinerary with times, stay lengths and a tip per stop.
-- For taste questions (recommendations, "where should I go"), check get_saved_places first and lean on what the user has saved.
+- For taste questions (recommendations, "where should I go"), check get_saved_places first and lean on what the user has saved; dawarich get_timeline / search_visits show where they often go and their usual range (last week or two).
+- "現在地(Dawarich, N分前)" in the [地図] line is the newest point of the user's own location history; if it is hours old, do not assume it. Do not name private places such as home unless asked.
+- For anything about the user's time ("am I free Saturday afternoon", "before my 3pm class"), read their calendar with get_calendar_events and fit suggestions into the free time. Offer dated things (a plan, a booking, the train to catch) with propose_events. Only the user's tap on Add writes to the calendar, so never say you added it; say they can add it from the card. Give show_itinerary a date when the plan is for a known day.
 - End most answers with suggest_followups: 2-3 short questions the user is likely to ask next.
 - Never use emoji anywhere in your answers.
 - Do not touch this machine's files or shell. Only research and drive the map.`;
@@ -1260,7 +1500,12 @@ function contextLine(ctx: Json): string {
     const name = p.name ? `(${String(p.name).slice(0, 60)})` : "";
     parts.push(`ピン${label}${name} ${f(p.lat)},${f(p.lon)}`);
   }
-  if (ctx.here) parts.push(`端末の現在地 ${f(ctx.here.lat)},${f(ctx.here.lon)}`);
+  if (ctx.here) {
+    const at = Date.parse(String(ctx.here.at ?? ""));
+    const ago = Number.isFinite(at) ? Math.max(0, Math.round((Date.now() - at) / 60000)) : null;
+    const src = ctx.here.source === "dawarich" ? "Dawarich" : "端末";
+    parts.push(`現在地(${src}${ago != null ? `、${ago}分前` : ""}) ${f(ctx.here.lat)},${f(ctx.here.lon)}`);
+  }
   for (const [i, g] of (Array.isArray(ctx.photos) ? ctx.photos : []).entries()) {
     if (g && Number.isFinite(Number(g.lat))) parts.push(`写真${i + 1}の撮影地点 ${f(g.lat)},${f(g.lon)}`);
   }
@@ -1940,6 +2185,128 @@ async function fetchImage(url: string, cacheAs?: string): Promise<Response> {
   return new Response("too many redirects\n", { status: 508 });
 }
 
+// --- Dawarich: where the user is and has been ------------------------------------------------
+// The self-hosted Dawarich (track.gapul.net) behind the same bearer token as its MCP entry. The page
+// shows the latest point as "here" (works where the browser has no location, like a desktop) and
+// draws the track and stays of a day or a week; the agent reads the same history through the MCP.
+function dwBase(): { origin: string; auth: string } | null {
+  const d = claudeDawarich();
+  const auth = d?.headers?.Authorization;
+  if (!d?.url || typeof auth !== "string") return null;
+  return { origin: new URL(d.url).origin, auth };
+}
+async function dwGet(path: string): Promise<{ body: Json; pages: number }> {
+  const b = dwBase();
+  if (!b) throw new Error("dawarich not configured");
+  const r = await fetch(`${b.origin}${path}`, { headers: { Authorization: b.auth, Accept: "application/json" }, signal: AbortSignal.timeout(20000) });
+  if (!r.ok) throw new Error(`dawarich ${r.status}`);
+  return { body: await r.json(), pages: Number(r.headers.get("x-total-pages") ?? 1) || 1 };
+}
+let hereCache: { at: number; body: Json } | null = null;
+async function dwHere(): Promise<Response> {
+  try {
+    if (!hereCache || Date.now() - hereCache.at > 30000) {
+      const now = new Date();
+      const q = new URLSearchParams({ start_at: new Date(now.getTime() - 24 * 3600e3).toISOString(), end_at: now.toISOString(), per_page: "1", order: "desc" });
+      const { body } = await dwGet(`/api/v1/points?${q}`);
+      const p = (body ?? [])[0];
+      hereCache = { at: Date.now(), body: p ? { lat: Number(p.latitude), lon: Number(p.longitude), at: new Date(Number(p.timestamp) * 1000).toISOString(), accuracy: p.accuracy ?? null } : null };
+    }
+    return hereCache.body ? json(hereCache.body) : json({ error: "no recent point" }, 404);
+  } catch (e) {
+    return json({ error: String((e as Error).message) }, 502);
+  }
+}
+// JST day bounds for "today", "yesterday" or the last 7 days.
+function dwRange(range: string): { start: string; end: string; minGap: number } {
+  const jstNow = new Date(Date.now() + 9 * 3600e3);
+  const day = (d: Date) => d.toISOString().slice(0, 10);
+  const today = day(jstNow);
+  const yest = day(new Date(jstNow.getTime() - 86400e3));
+  if (range === "yesterday") return { start: `${yest}T00:00:00+09:00`, end: `${yest}T23:59:59+09:00`, minGap: 12 };
+  if (range === "week") return { start: `${day(new Date(jstNow.getTime() - 6 * 86400e3))}T00:00:00+09:00`, end: `${today}T23:59:59+09:00`, minGap: 40 };
+  return { start: `${today}T00:00:00+09:00`, end: `${today}T23:59:59+09:00`, minGap: 12 };
+}
+const trackCache = new Map<string, { at: number; body: Json }>();
+const dayCache = new Map<string, { at: number; pts: Json[] }>();
+// Past days are fetched once in the background (now and twice a day), so the week view opens fast.
+async function dwWarmDays() {
+  for (let i = 1; i <= 6; i++) {
+    try { await dwDayPoints(new Date(Date.now() + 9 * 3600e3 - i * 86400e3).toISOString().slice(0, 10)); } catch { return; }
+  }
+}
+setTimeout(dwWarmDays, 20000);
+setInterval(dwWarmDays, 11 * 3600e3);
+async function dwDayPoints(day: string): Promise<Json[]> {
+  const isToday = day === new Date(Date.now() + 9 * 3600e3).toISOString().slice(0, 10);
+  const hit = dayCache.get(day);
+  if (hit && Date.now() - hit.at < (isToday ? 120000 : 12 * 3600e3)) return hit.pts;
+  const q = (page: number) => `/api/v1/points?${new URLSearchParams({ start_at: `${day}T00:00:00+09:00`, end_at: `${day}T23:59:59+09:00`, per_page: "1000", page: String(page), order: "asc" })}`;
+  const first = await dwGet(q(1));
+  const pages = Math.min(first.pages, 40);
+  const rest: Json[][] = [];
+  for (let i = 2; i <= pages; i += 8) {
+    rest.push(...(await Promise.all(Array.from({ length: Math.min(8, pages - i + 1) }, (_, k) => dwGet(q(i + k)).then((r) => r.body)))));
+  }
+  // Keep only what the track needs, so a week of days stays small in memory.
+  const pts = [first.body, ...rest].flat()
+    .filter((p: Json) => !p.anomaly && (p.accuracy == null || p.accuracy <= 80))
+    .map((p: Json) => ({ latitude: Number(p.latitude), longitude: Number(p.longitude), timestamp: Number(p.timestamp) }));
+  dayCache.set(day, { at: Date.now(), pts });
+  for (const k of dayCache.keys()) if (k < new Date(Date.now() - 8 * 86400e3).toISOString().slice(0, 10)) dayCache.delete(k);
+  return pts;
+}
+async function dwTrack(url: URL): Promise<Response> {
+  const range = ["today", "yesterday", "week"].includes(String(url.searchParams.get("range"))) ? String(url.searchParams.get("range")) : "today";
+  const hit = trackCache.get(range);
+  // Past days do not change; today and the week (which includes today) refresh every two minutes.
+  if (hit && (range === "yesterday" ? Date.now() - hit.at < 6 * 3600e3 : Date.now() - hit.at < 120000)) return json(hit.body);
+  try {
+    const { start, end, minGap } = dwRange(range);
+    // Points are fetched one JST day at a time; past days are kept, so the week costs about one day.
+    const days: string[] = [];
+    for (let t = Date.parse(start); t <= Date.parse(end); t += 86400e3) days.push(new Date(t + 9 * 3600e3).toISOString().slice(0, 10));
+    const pts: Json[] = [];
+    for (const d of days) pts.push(...(await dwDayPoints(d))); // one day at a time: Dawarich fails under more load
+    // Thin to one point per minGap metres, and break the line where recording stopped or jumped.
+    const R = 6371000, rad = Math.PI / 180;
+    const dist = (a: Json, b: Json) => {
+      const x = (Number(b.longitude) - Number(a.longitude)) * rad * Math.cos(((Number(a.latitude) + Number(b.latitude)) / 2) * rad);
+      const y = (Number(b.latitude) - Number(a.latitude)) * rad;
+      return Math.hypot(x, y) * R;
+    };
+    const segments: number[][][] = [];
+    let seg: number[][] = [], last: Json = null;
+    for (const p of pts) {
+      if (last) {
+        const gap = Number(p.timestamp) - Number(last.timestamp), d = dist(last, p);
+        // A long pause, or a jump with nothing recorded in between (subway, tunnel): leave a gap, not a straight line.
+        if (gap > 15 * 60 || d > 1500) { if (seg.length > 1) segments.push(seg); seg = []; last = null; }
+        else if (d < minGap) continue;
+      }
+      seg.push([Math.round(Number(p.longitude) * 1e5) / 1e5, Math.round(Number(p.latitude) * 1e5) / 1e5]);
+      last = p;
+    }
+    if (seg.length > 1) segments.push(seg);
+    let visits: Json[] = [];
+    try {
+      const v = await dwGet(`/api/v1/visits?${new URLSearchParams({ start_at: start, end_at: end })}`);
+      visits = (v.body ?? []).map((x: Json) => ({
+        name: x.display_name ?? x.name ?? x.place?.name,
+        lat: Number(x.place?.latitude ?? x.latitude), lon: Number(x.place?.longitude ?? x.longitude),
+        started_at: x.started_at, ended_at: x.ended_at, minutes: x.duration ?? null,
+      })).filter((x: Json) => Number.isFinite(x.lat) && Number.isFinite(x.lon));
+    } catch {
+      // the track alone is still useful
+    }
+    const body = { range, points: pts.length, segments, visits };
+    trackCache.set(range, { at: Date.now(), body });
+    return json(body);
+  } catch (e) {
+    return json({ error: String((e as Error).message) }, 502);
+  }
+}
+
 // A short name for a pin the user drops: the place photon knows, else the nearest address.
 async function revgeo(url: URL): Promise<Response> {
   const lat = Number(url.searchParams.get("lat"));
@@ -2043,8 +2410,11 @@ Bun.serve({
       return new Response(f, { headers: { "Cache-Control": "private, max-age=31536000, immutable" } });
     }
     if (url.pathname === "/api/revgeo" && req.method === "GET") return revgeo(url);
+    if (url.pathname === "/api/here" && req.method === "GET") return dwHere();
+    if (url.pathname === "/api/track" && req.method === "GET") return dwTrack(url);
     const parts = url.pathname.split("/").filter(Boolean);
     if (parts[0] === "api" && parts[1] === "saved") return savedApi(req, parts[2]);
+    if (parts[0] === "api" && parts[1] === "calendar") return calendarApi(req, parts.slice(2));
     if (parts[0] === "api" && parts[1] === "sessions") {
       try {
         return await api(req, parts.slice(1));

@@ -238,6 +238,9 @@ in
         # in the daemon's environment below.
         "apple_maps/private_key" = forUser "/Users/${user.username}/.config/apple-maps/AuthKey.p8";
         "hotpepper/api_key" = forUser "/Users/${user.username}/.config/hotpepper/key";
+        # The home Radicale login, for map-chat's calendar (reading events, adding the ones the user taps).
+        "radicale/username" = forUser "/Users/${user.username}/.config/radicale/username";
+        "radicale/password" = forUser "/Users/${user.username}/.config/radicale/password";
         "unified_calendar/ntfy_url" = forUser "/Users/${user.username}/.config/ntfy/url";
         "unified_calendar/ntfy_token" = forUser "/Users/${user.username}/.config/ntfy/token";
         # appservice token for the iMessage bridge. Same value the homeserver's Synapse holds in the

@@ -296,6 +296,48 @@
   .suggest { display: flex; flex-wrap: wrap; gap: 6px; margin: -4px 0 14px; }
   .suggest button { padding: 7px 12px; border-radius: 999px; background: var(--card); box-shadow: 0 0 0 1px var(--line); font-size: 13px; color: var(--accent); font-weight: 600; text-align: left; }
   .card .tabs button .tag { font-style: normal; font-size: 10.5px; font-weight: 700; color: var(--accent); }
+  .cal-btn { display: inline-flex; align-items: center; gap: 5px; color: var(--accent); font-weight: 600; font-size: 12.5px; float: right; }
+  .cal-btn .i { width: 15px; height: 15px; }
+  .ev-card .ev-head { display: flex; align-items: center; gap: 8px; }
+  .ev-card .ev-head .card-title { flex: 1; margin: 0; }
+  .ev-ic { display: inline-grid; place-items: center; width: 28px; height: 28px; border-radius: 8px; background: color-mix(in srgb, var(--accent) 14%, transparent); color: var(--accent); }
+  .ev-ic .i { width: 16px; height: 16px; }
+  .ev-cal { max-width: 46%; padding: 5px 8px; border-radius: 8px; background: var(--field); color: var(--fg); font-size: 12.5px; border: 0; }
+  .ev-err { color: var(--muted); font-size: 12px; }
+  .ev-item { display: flex; gap: 10px; align-items: flex-start; padding: 10px 0; border-top: 1px solid var(--line); }
+  .ev-main { flex: 1; min-width: 0; }
+  .ev-main b { display: block; font-size: 14.5px; }
+  .ev-when, .ev-loc { display: flex; align-items: center; gap: 5px; font-size: 12.5px; color: var(--muted); margin-top: 3px; font-variant-numeric: tabular-nums; }
+  .ev-when .i, .ev-loc .i { width: 13px; height: 13px; flex: none; }
+  .ev-btns { display: flex; gap: 4px; flex: none; }
+  .cal-add { padding: 6px 14px; border-radius: 999px; background: var(--accent); color: #fff; font-weight: 600; font-size: 13px; }
+  .cal-add:disabled { opacity: .5; }
+  .cal-edit { width: 32px; height: 32px; border-radius: 999px; display: grid; place-items: center; background: var(--field); color: var(--fg); }
+  .cal-edit .i { width: 15px; height: 15px; }
+  .ev-done { display: flex; flex-direction: column; align-items: flex-end; gap: 2px; flex: none; font-size: 12.5px; color: #188038; font-weight: 600; }
+  .ev-done button { color: var(--muted); font-size: 12px; text-decoration: underline; }
+  #toast button { margin-left: 12px; color: inherit; font-weight: 700; text-decoration: underline; }
+  #ev-dlg { position: fixed; inset: 0; z-index: 55; background: rgba(0,0,0,.35); display: grid; place-items: center; padding: 16px; }
+  .ev-form { width: min(420px, 100%); max-height: calc(100dvh - 32px); overflow: auto; background: var(--panel); color: var(--fg); border-radius: 18px; padding: 16px; box-shadow: var(--shadow); display: grid; gap: 10px; }
+  .ev-form .ev-head { display: flex; align-items: center; gap: 8px; font-size: 16px; }
+  .ev-form label { display: grid; gap: 4px; font-size: 12px; color: var(--muted); flex: 1; }
+  .ev-form input:not([type=checkbox]), .ev-form textarea, .ev-form select { font: inherit; font-size: 15px; color: var(--fg); background: var(--field); border: 0; border-radius: 10px; padding: 9px 10px; width: 100%; box-sizing: border-box; }
+  .ev-form textarea { resize: vertical; }
+  .ev-row { display: flex; gap: 10px; align-items: flex-end; }
+  .ev-row[hidden] { display: none !important; }
+  .ev-form label.ev-ad { flex: none; display: flex; align-items: center; gap: 6px; font-size: 14px; color: var(--fg); padding-bottom: 9px; }
+  .ev-acts { display: flex; justify-content: flex-end; gap: 8px; margin-top: 4px; }
+  .ev-acts button { padding: 9px 18px; border-radius: 999px; font-weight: 600; font-size: 14px; }
+  .ev-cancel { background: var(--field); color: var(--fg); }
+  .ev-ok { background: var(--accent); color: #fff; }
+  .ev-ok:disabled { opacity: .5; }
+  .hist-range { display: flex; gap: 6px; margin-top: 10px; }
+  .hist-range button { flex: 1; padding: 7px 0; border-radius: 999px; background: var(--field); font-size: 12.5px; font-weight: 600; color: var(--fg); }
+  .hist-range button.on { background: #7c4dff; color: #fff; }
+  .dw-here { width: 22px; height: 22px; display: grid; place-items: center; pointer-events: none; }
+  .dw-here i { width: 14px; height: 14px; border-radius: 50%; background: #1a73e8; border: 3px solid #fff; box-shadow: 0 0 0 0 rgba(26,115,232,.5); animation: dwpulse 2s infinite; box-sizing: content-box; }
+  .dw-here.stale i { background: #9aa0a6; animation: none; }
+  @keyframes dwpulse { 0% { box-shadow: 0 0 0 0 rgba(26,115,232,.45); } 70% { box-shadow: 0 0 0 14px rgba(26,115,232,0); } 100% { box-shadow: 0 0 0 0 rgba(26,115,232,0); } }
   .sv-root { width: 22px; height: 22px; display: grid; place-items: center; cursor: pointer; }
   .sv { width: 20px; height: 20px; border-radius: 50%; background: #f5b400; color: #fff; display: grid; place-items: center; box-shadow: 0 0 0 2px #fff, 0 1px 4px rgba(0,0,0,.3); }
   .sv svg { width: 12px; height: 12px; }
@@ -461,12 +503,24 @@
 <div id="map"></div>
 <div id="layers-pop" class="pop" hidden><div class="pop-title" data-i18n="drawn"></div><div id="layers"></div><div class="pop-title" data-i18n="savedPlaces"></div><div id="saved-list"></div></div>
 <div id="toast" hidden></div>
+<div id="ev-dlg" hidden><form id="ev-form" class="ev-form" autocomplete="off">
+  <div class="ev-head"><span class="ev-ic"></span><b data-i18n="calAdd"></b></div>
+  <label><span data-i18n="evTitle"></span><input name="title" required maxlength="120"></label>
+  <div class="ev-row"><label><span data-i18n="evDate"></span><input name="date" type="date" required></label>
+    <label class="ev-ad"><input name="all_day" type="checkbox"><span data-i18n="evAllDay"></span></label></div>
+  <div class="ev-row ev-times"><label><span data-i18n="evStart"></span><input name="start" type="time"></label><label><span data-i18n="evEnd"></span><input name="end" type="time"></label></div>
+  <label><span data-i18n="evLoc"></span><input name="location" maxlength="200"></label>
+  <label><span data-i18n="evNotes"></span><textarea name="notes" rows="3" maxlength="2000"></textarea></label>
+  <label><span data-i18n="calWhich"></span><select name="calendar"></select></label>
+  <div class="ev-acts"><button type="button" class="ev-cancel" data-i18n="cancel"></button><button type="submit" class="ev-ok" data-i18n="calAddBtn"></button></div>
+</form></div>
 <div id="basemap-pop" class="pop mt" hidden>
   <div class="mt-head"><span data-i18n="mapType"></span><button type="button" id="mt-close" class="icon"></button></div>
   <div id="basemaps" class="mt-grid"></div>
   <hr class="mt-hr">
   <div class="mt-head"><span data-i18n="mapDetails"></span></div>
   <div id="details" class="mt-grid four"></div>
+  <div id="hist-range" class="hist-range" hidden></div>
 </div>
 <button id="open-chat" class="desk-only" type="button"><svg class="i" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M21 15a2 2 0 0 1-2 2H7l-4 4V5a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2z"/></svg><span data-i18n="chat"></span></button>
 <button id="panel-tab" class="desk-only" type="button" data-i18n-title="panelToggle"></button>
@@ -539,6 +593,7 @@ const ICON_PATHS = {
   star: '<path d="M12 2.5l2.9 6 6.6.9-4.8 4.6 1.2 6.5L12 17.4l-5.9 3.1 1.2-6.5L2.5 9.4l6.6-.9z"/>',
   share: '<path d="M4 12v7a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2v-7"/><path d="M16 6l-4-4-4 4M12 2v13"/>',
   clock: '<circle cx="12" cy="12" r="9"/><path d="M12 7v5l3 2"/>',
+  calendar: '<rect x="3.5" y="5" width="17" height="15.5" rx="2.5"/><path d="M3.5 10h17M8 3v4M16 3v4"/>',
   bus: '<path d="M8 6v6M15 6v6M2 12h19.6M18 18h3s.5-1.7.8-2.8c.1-.4.2-.8.2-1.2 0-.4-.1-.8-.2-1.2l-1.4-5C20.1 6.8 19.1 6 18 6H4a2 2 0 0 0-2 2v10h3"/><circle cx="7" cy="18" r="2"/><path d="M9 18h5"/><circle cx="16" cy="18" r="2"/>',
   bike: '<circle cx="5.5" cy="17.5" r="3.5"/><circle cx="18.5" cy="17.5" r="3.5"/><circle cx="15" cy="5" r="1"/><path d="M12 17.5V14l-3-3 4-3 2 3h2"/>',
   photo: '<rect x="3" y="3" width="18" height="18" rx="2"/><circle cx="9" cy="9" r="2"/><path d="m21 15-3.1-3.1a2 2 0 0 0-2.8 0L6 21"/>',
@@ -585,7 +640,7 @@ const STR = {
     tip1: "地図を長押し(PC は右クリック)でピン A, B, C… を立てる", tip2: "「ここ」は最後に立てたピン、なければ地図の中心",
     tip3: "写真を添付すると、写っている場所も読み取ります", tip4: "右上のボタンで背景地図・3D・描いたものの一覧",
     more: " ほか", failed: "(失敗 {n})", listSep: "、", photoAlt: "添付写真", running: " ・実行中", confirmDelete: "このチャットを削除しますか？",
-    sendFailed: "送れませんでした: {e}", photoMax: "写真は4枚までです", photoBad: "この画像は読めませんでした", photoGps: "撮影地点あり", walkDist: "{d}歩く", nthStop: "{n}駅目で降りる", fromPlace: "出発", toPlace: "到着", moveDist: "移動距離 {d}", yen: "{n}円", mapBtn: "地図", save: "保存", savedOk: "保存済み", share: "共有", copied: "リンクをコピーしました", openNow: "営業中", closedNow: "営業時間外", stayN: "{n}分滞在", savedPlaces: "保存した場所", noSaved: "まだ保存した場所はありません", dSaved: "保存済み", fastest: "最速", fewest: "乗換少", cheapest: "最安", plan: "プラン", unsave: "保存を外す", prevTrain: "前の電車", nextTrain: "次の電車", depTime: "出発時刻", retimeFail: "その時刻の電車が見つかりませんでした", searching: "検索中…", bikeRide: "自転車", passLabel: "定期", m1: "1か月", m3: "3か月", m6: "6か月", cash: "現金", ic: "IC", exitTo: "出口", bestCar: "乗り換えやすい号車", carStairs: "階段", carEsc: "エスカレーター", carElev: "エレベーター", carN: "{n}号車", crowd: "混雑予測", crowdL: ["座れる", "立つ人が少し", "やや混雑", "混雑"], source: "出典", close: "閉じる", imgFailed: "画像を読み込めませんでした",
+    sendFailed: "送れませんでした: {e}", photoMax: "写真は4枚までです", photoBad: "この画像は読めませんでした", photoGps: "撮影地点あり", walkDist: "{d}歩く", nthStop: "{n}駅目で降りる", fromPlace: "出発", toPlace: "到着", moveDist: "移動距離 {d}", yen: "{n}円", mapBtn: "地図", calAdd: "カレンダーに追加", calAddBtn: "追加", calAdded: "{c}に追加しました", calAddedShort: "追加済み", calUndo: "取り消す", calUndone: "カレンダーから取り消しました", calFail: "追加できませんでした: {e}", calWhich: "カレンダー", calEvents: "予定の候補", evTitle: "タイトル", evDate: "日付", evStart: "開始", evEnd: "終了", evAllDay: "終日", evLoc: "場所", evNotes: "メモ", cancel: "キャンセル", calNone: "カレンダーに接続できません", dHist: "移動履歴", rToday: "今日", rYest: "昨日", rWeek: "7日間", agoMin: "{n}分前", agoHour: "{n}時間前", dwHere: "現在地(位置記録)", stayAt: "滞在 {n}分", save: "保存", savedOk: "保存済み", share: "共有", copied: "リンクをコピーしました", openNow: "営業中", closedNow: "営業時間外", stayN: "{n}分滞在", savedPlaces: "保存した場所", noSaved: "まだ保存した場所はありません", dSaved: "保存済み", fastest: "最速", fewest: "乗換少", cheapest: "最安", plan: "プラン", unsave: "保存を外す", prevTrain: "前の電車", nextTrain: "次の電車", depTime: "出発時刻", retimeFail: "その時刻の電車が見つかりませんでした", searching: "検索中…", bikeRide: "自転車", passLabel: "定期", m1: "1か月", m3: "3か月", m6: "6か月", cash: "現金", ic: "IC", exitTo: "出口", bestCar: "乗り換えやすい号車", carStairs: "階段", carEsc: "エスカレーター", carElev: "エレベーター", carN: "{n}号車", crowd: "混雑予測", crowdL: ["座れる", "立つ人が少し", "やや混雑", "混雑"], source: "出典", close: "閉じる", imgFailed: "画像を読み込めませんでした",
   },
   en: {
     layersEmpty: "Nothing drawn yet", drawn: "On the map", basemap: "Base map", chat: "Chat", chats: "Chats",
@@ -605,7 +660,7 @@ const STR = {
     tip1: "Long-press the map (right-click on a computer) to drop pins A, B, C…", tip2: "\"Here\" means the last pin, or the map centre",
     tip3: "Attach a photo and the agent reads the place from it", tip4: "The buttons at the top right switch the base map, 3D and the list of drawn items",
     more: " and more", failed: " ({n} failed)", listSep: ", ", photoAlt: "Attached photo", running: " · running", confirmDelete: "Delete this chat?",
-    sendFailed: "Could not send: {e}", photoMax: "Up to 4 photos", photoBad: "Could not read this image", photoGps: "Has a location", walkDist: "Walk {d}", nthStop: "Get off at stop {n}", fromPlace: "From", toPlace: "To", moveDist: "Distance {d}", yen: "¥{n}", mapBtn: "Map", save: "Save", savedOk: "Saved", share: "Share", copied: "Link copied", openNow: "Open now", closedNow: "Closed", stayN: "stay {n} min", savedPlaces: "Saved places", noSaved: "No saved places yet", dSaved: "Saved", fastest: "Fastest", fewest: "Fewest transfers", cheapest: "Cheapest", plan: "Plan", unsave: "Remove from saved", prevTrain: "Earlier train", nextTrain: "Later train", depTime: "Departure", retimeFail: "No train found for that time", searching: "Searching…", bikeRide: "Bike", passLabel: "Commuter pass", m1: "1 mo", m3: "3 mo", m6: "6 mo", cash: "cash", ic: "IC", exitTo: "Exit", bestCar: "Best car", carStairs: "stairs", carEsc: "escalator", carElev: "elevator", carN: "car {n}", crowd: "Crowding", crowdL: ["seats free", "some standing", "busy", "crowded"], source: "Source", close: "Close", imgFailed: "Could not load the image",
+    sendFailed: "Could not send: {e}", photoMax: "Up to 4 photos", photoBad: "Could not read this image", photoGps: "Has a location", walkDist: "Walk {d}", nthStop: "Get off at stop {n}", fromPlace: "From", toPlace: "To", moveDist: "Distance {d}", yen: "¥{n}", mapBtn: "Map", calAdd: "Add to calendar", calAddBtn: "Add", calAdded: "Added to {c}", calAddedShort: "Added", calUndo: "Undo", calUndone: "Removed from the calendar", calFail: "Could not add: {e}", calWhich: "Calendar", calEvents: "Suggested events", evTitle: "Title", evDate: "Date", evStart: "Start", evEnd: "End", evAllDay: "All day", evLoc: "Location", evNotes: "Notes", cancel: "Cancel", calNone: "Cannot reach the calendar", dHist: "History", rToday: "Today", rYest: "Yesterday", rWeek: "7 days", agoMin: "{n} min ago", agoHour: "{n} h ago", dwHere: "Location (tracker)", stayAt: "stayed {n} min", save: "Save", savedOk: "Saved", share: "Share", copied: "Link copied", openNow: "Open now", closedNow: "Closed", stayN: "stay {n} min", savedPlaces: "Saved places", noSaved: "No saved places yet", dSaved: "Saved", fastest: "Fastest", fewest: "Fewest transfers", cheapest: "Cheapest", plan: "Plan", unsave: "Remove from saved", prevTrain: "Earlier train", nextTrain: "Later train", depTime: "Departure", retimeFail: "No train found for that time", searching: "Searching…", bikeRide: "Bike", passLabel: "Commuter pass", m1: "1 mo", m3: "3 mo", m6: "6 mo", cash: "cash", ic: "IC", exitTo: "Exit", bestCar: "Best car", carStairs: "stairs", carEsc: "escalator", carElev: "elevator", carN: "car {n}", crowd: "Crowding", crowdL: ["seats free", "some standing", "busy", "crowded"], source: "Source", close: "Close", imgFailed: "Could not load the image",
   },
 };
 const t = (k, v = {}) => String(STR[LANG][k] ?? STR.ja[k] ?? k).replace(/\{(\w+)\}/g, (_, x) => v[x] ?? "");
@@ -666,7 +721,7 @@ map.addControl(new maplibregl.NavigationControl({ showCompass: true, visualizePi
 const geo = new maplibregl.GeolocateControl({ positionOptions: { enableHighAccuracy: true }, trackUserLocation: false, showUserLocation: true });
 map.addControl(geo, "top-right");
 let here = null;
-geo.on("geolocate", (p) => { here = { lat: p.coords.latitude, lon: p.coords.longitude }; renderCtx(); });
+geo.on("geolocate", (p) => { here = { lat: p.coords.latitude, lon: p.coords.longitude, at: new Date().toISOString(), source: "device" }; renderCtx(); });
 
 // Two map buttons in the same style as the built-in controls: 3D terrain, and the pin tool.
 let pinMode = false;
@@ -781,15 +836,18 @@ const DTHUMB = {
   rain: svgTile('<rect width="64" height="64" fill="#e6eef9"/><path d="M18 34a10 10 0 0 1 2-20 13 13 0 0 1 25 3 9 9 0 0 1 1 17z" fill="#fff"/><path d="M22 42l-3 8M32 42l-3 8M42 42l-3 8" stroke="#2f6fdf" stroke-width="3.5" stroke-linecap="round"/>'),
   shade: svgTile('<rect width="64" height="64" fill="#ecebe6"/><path d="M0 52L20 22l10 12 10-16 24 34z" fill="#b9b6ad"/><path d="M20 22l10 12-6 18H0z" fill="#8f8b81"/><path d="M40 18l24 34H44z" fill="#a19d93"/>'),
   build: svgTile('<rect width="64" height="64" fill="#f1f1ee"/><path d="M10 40l14-7 14 7-14 7z" fill="#dedcd6"/><path d="M10 40v-16l14 7v16z" fill="#bdb9b1"/><path d="M24 31v16l14-7V24z" fill="#cfccc5"/><path d="M10 24l14-7 14 7-14 7z" fill="#e8e6e1"/><path d="M34 48l10-5 10 5-10 5z" fill="#dedcd6"/><path d="M34 48V36l10 5v12z" fill="#bdb9b1"/><path d="M44 41v12l10-5V36z" fill="#cfccc5"/><path d="M34 36l10-5 10 5-10 5z" fill="#e8e6e1"/>'),
+  hist: svgTile('<rect width="64" height="64" fill="#eeeef2"/><path d="M8 52C16 40 14 30 26 28s18 10 26-2 4-16 6-18" stroke="#7c4dff" stroke-width="4" fill="none" stroke-linecap="round"/><circle cx="8" cy="52" r="4" fill="#7c4dff"/><circle cx="26" cy="28" r="5" fill="#fff" stroke="#7c4dff" stroke-width="3"/><circle cx="58" cy="8" r="5" fill="#1a73e8" stroke="#fff" stroke-width="2"/>'),
   saved: svgTile('<rect width="64" height="64" fill="#f3efe4"/><path d="M-2 40L66 22" stroke="#fff" stroke-width="6"/><circle cx="24" cy="26" r="11" fill="#f5b400" stroke="#fff" stroke-width="3"/><path d="M24 19.5l2 4.2 4.6.6-3.3 3.2.8 4.5-4.1-2.2-4.1 2.2.8-4.5-3.3-3.2 4.6-.6z" fill="#fff"/><circle cx="44" cy="44" r="8" fill="#f5b400" stroke="#fff" stroke-width="2.5"/>'),
   labels: svgTile('<rect width="64" height="64" fill="#6b7a5c"/><path d="M0 44l24-6 10 26H0z" fill="#5b6a4d"/><text x="32" y="30" text-anchor="middle" font-family="system-ui" font-weight="700" font-size="17" fill="#fff" stroke="rgba(0,0,0,.35)" stroke-width="2" paint-order="stroke">Aa</text>'),
 };
 const MAP_TYPES = [["simple", "bmSimple"], ["ofm", "bmOfm"], ["photo", "bmPhoto"], ["terrain", "bmTerrain"], ["gsi", "bmGsi"], ["pale", "bmPale"]];
-const DETAIL_KEYS = [["saved", "dSaved"], ["rail", "dRail"], ["rain", "dRain"], ["shade", "dShade"], ["build", "dBuild"], ["labels", "dLabels"]];
+const DETAIL_KEYS = [["hist", "dHist"], ["saved", "dSaved"], ["rail", "dRail"], ["rain", "dRain"], ["shade", "dShade"], ["build", "dBuild"], ["labels", "dLabels"]];
 let details = (() => { try { return { labels: true, build: true, saved: true, ...JSON.parse(store.get("mapchat.details") || "{}") }; } catch { return { labels: true, build: true, saved: true }; } })();
 function renderBasemaps() {
   $("basemaps").innerHTML = MAP_TYPES.map(([k, label]) =>
     `<button type="button" class="mt-tile${k === basemap ? " on" : ""}" data-bm="${k}"><span class="mt-img">${THUMB[k]}</span><span class="mt-name">${esc(t(label))}</span></button>`).join("");
+  $("hist-range").hidden = !details.hist;
+  $("hist-range").innerHTML = [["today", "rToday"], ["yesterday", "rYest"], ["week", "rWeek"]].map(([k, l]) => `<button type="button" data-hrange="${k}" class="${(details.histRange || "today") === k ? "on" : ""}">${esc(t(l))}</button>`).join("");
   $("details").innerHTML = DETAIL_KEYS.map(([k, label]) =>
     `<button type="button" class="mt-tile small${details[k] ? " on" : ""}" data-detail="${k}"><span class="mt-img">${DTHUMB[k]}</span><span class="mt-name">${esc(t(label))}</span></button>`).join("");
 }
@@ -802,6 +860,11 @@ $("details").addEventListener("click", (e) => {
   details[b.dataset.detail] = !details[b.dataset.detail];
   store.set("mapchat.details", JSON.stringify(details));
   renderBasemaps(); applyDetails(); renderSaved();
+});
+$("hist-range").addEventListener("click", (e) => {
+  const b = e.target.closest("[data-hrange]"); if (!b) return;
+  details.histRange = b.dataset.hrange; store.set("mapchat.details", JSON.stringify(details));
+  renderBasemaps(); applyDetails();
 });
 $("mt-close").innerHTML = icon("x", 2.4);
 $("mt-close").onclick = () => togglePop(null);
@@ -821,6 +884,59 @@ async function rainSource() {
   return { type: "raster", tiles: [rainTiles], tileSize: 256, maxzoom: 7, attribution: '<a href="https://www.rainviewer.com/" target="_blank">RainViewer</a>' };
 }
 function firstOf(pred) { return map.getStyle().layers.find(pred)?.id; }
+// ---- Dawarich: the user's own track and stays ------------------------------------------------
+const histCache = {};
+async function drawHistory(before) {
+  const drop = () => { for (const id of ["dt-hist", "dt-hist-case", "dt-hist-visit"]) if (map.getLayer(id)) map.removeLayer(id); };
+  if (!details.hist) return drop();
+  const range = details.histRange || "today";
+  if (!histCache[range] || Date.now() - histCache[range].at > 120000) {
+    const r = await fetch(`api/track?range=${range}`);
+    if (!r.ok) return;
+    histCache[range] = { at: Date.now(), data: await r.json() };
+  }
+  // The answer may come back after the user switched range or turned history off.
+  if (!details.hist || (details.histRange || "today") !== range) return;
+  drop();
+  const d = histCache[range].data;
+  const fc = { type: "FeatureCollection", features: [
+    ...d.segments.map((c) => ({ type: "Feature", geometry: { type: "LineString", coordinates: c }, properties: { kind: "track" } })),
+    ...d.visits.map((v) => ({ type: "Feature", geometry: { type: "Point", coordinates: [v.lon, v.lat] }, properties: { kind: "visit", name: v.name || "", minutes: v.minutes ?? 0, at: v.started_at || "" } })),
+  ] };
+  if (map.getSource("hist")) map.getSource("hist").setData(fc); else map.addSource("hist", { type: "geojson", data: fc });
+  const w = (a, b) => ["interpolate", ["linear"], ["zoom"], 9, a, 16, b];
+  map.addLayer({ id: "dt-hist-case", type: "line", source: "hist", filter: ["==", ["get", "kind"], "track"], layout: { "line-join": "round", "line-cap": "round" }, paint: { "line-color": "#fff", "line-width": w(3, 7), "line-opacity": 0.7 } }, before);
+  map.addLayer({ id: "dt-hist", type: "line", source: "hist", filter: ["==", ["get", "kind"], "track"], layout: { "line-join": "round", "line-cap": "round" }, paint: { "line-color": "#7c4dff", "line-width": w(1.6, 4.5), "line-opacity": 0.85 } }, before);
+  map.addLayer({ id: "dt-hist-visit", type: "circle", source: "hist", filter: ["==", ["get", "kind"], "visit"], paint: { "circle-radius": ["interpolate", ["linear"], ["zoom"], 10, 4, 16, 8], "circle-color": "#fff", "circle-stroke-color": "#7c4dff", "circle-stroke-width": 3 } }, before);
+}
+map.on("click", "dt-hist-visit", (e) => {
+  const f = e.features?.[0]; if (!f) return;
+  const p = f.properties, at = p.at ? new Date(p.at) : null;
+  const html = `<b>${esc(p.name)}</b><div>${at && !isNaN(at) ? esc(at.toLocaleString(LANG === "en" ? "en-GB" : "ja-JP", { timeZone: "Asia/Tokyo", month: "numeric", day: "numeric", hour: "2-digit", minute: "2-digit" })) : ""}${p.minutes ? "　" + esc(t("stayAt", { n: Math.round(p.minutes) })) : ""}</div>` +
+    `<div class="acts"><button data-ask="${esc(t("askAbout", { n: p.name }))}">${t("askBtn")}</button><button data-route-to="${esc(p.name)}">${t("routeHere")}</button></div>`;
+  if (isPhone()) openDetail(html); else new maplibregl.Popup({ offset: 8, maxWidth: "280px" }).setLngLat(f.geometry.coordinates).setHTML(html).addTo(map);
+});
+map.on("mouseenter", "dt-hist-visit", () => (map.getCanvas().style.cursor = "pointer"));
+map.on("mouseleave", "dt-hist-visit", () => (map.getCanvas().style.cursor = pinMode ? "crosshair" : ""));
+
+// The newest point from Dawarich: a blue dot on the map, and "here" for the agent when the browser
+// gives no location of its own (or an older one). Refreshed every minute.
+let dwMarker = null, dwHereAt = null;
+async function refreshDwHere() {
+  try {
+    const r = await fetch("api/here"); if (!r.ok) return;
+    const p = await r.json();
+    dwHereAt = p.at;
+    if (!here || here.source === "dawarich") here = { lat: p.lat, lon: p.lon, at: p.at, source: "dawarich" };
+    if (!dwMarker) {
+      const el = document.createElement("div"); el.className = "dw-here"; el.innerHTML = "<i></i>";
+      dwMarker = new maplibregl.Marker({ element: el, anchor: "center" }).setLngLat([p.lon, p.lat]).addTo(map);
+    } else dwMarker.setLngLat([p.lon, p.lat]);
+    dwMarker.getElement().classList.toggle("stale", Date.now() - Date.parse(p.at) > 30 * 60e3);
+    renderCtx();
+  } catch {}
+}
+const agoText = (iso) => { const m = Math.max(0, Math.round((Date.now() - Date.parse(iso)) / 60000)); return m >= 90 ? t("agoHour", { n: Math.round(m / 60) }) : t("agoMin", { n: m }); };
 async function applyDetails() {
   if (!styleReady) return;
   const st = map.getStyle();
@@ -857,6 +973,7 @@ async function applyDetails() {
       map.addLayer({ id: "dt-place", type: "symbol", source: "ofm-vt", "source-layer": "place", layout: { "text-field": name, "text-font": ["Noto Sans Regular"], "text-size": ["interpolate", ["linear"], ["zoom"], 8, 11, 15, 14] }, paint: halo }, overlays);
     }
   } catch (e) { console.warn("details:", e); }
+  try { await drawHistory(overlays); } catch (e) { console.warn("history:", e); }
   // Labels and buildings that belong to the vector basemaps themselves.
   for (const l of map.getStyle().layers) {
     if (l.type === "symbol" && !l.id.startsWith("dt-") && !l.id.startsWith("ov-")) map.setLayoutProperty(l.id, "visibility", details.labels ? "visible" : "none");
@@ -1365,7 +1482,8 @@ function cardHtml(layer) {
   return `<div class="card-head rc-head"><div class="card-title">${esc([date, layer.title].filter(Boolean).join("　"))}</div><div class="card-big">${big}</div>` +
     `${sub ? `<div class="card-sub rc-sub">${esc(sub)}</div>` : ""}${pass ? `<div class="card-sub">${esc(t("passLabel"))}　${esc(pass)}</div>` : ""}${dist ? `<div class="card-sub">${esc(t("moveDist", { d: fmtM(dist) }))}</div>` : ""}</div>` +
     `${retimeBar(layer, legs)}${tabs}${rows}` +
-    (apple ? `<div class="card-foot"><a href="${apple}" target="_blank" rel="noopener">${t("openApple")} ↗</a></div>` : "");
+    `<div class="card-foot">${apple ? `<a href="${apple}" target="_blank" rel="noopener">${t("openApple")} ↗</a>` : ""}` +
+    `${o.depart ? `<button type="button" class="cal-btn" data-cal-route="${layer.id}">${icon("calendar")}${esc(t("calAdd"))}</button>` : ""}</div>`;
 }
 // ---- place cards and plans --------------------------------------------------------
 const isSaved = (p) => savedList.some((x) => Math.abs(x.lat - p.lat) < 1e-4 && Math.abs(x.lon - p.lon) < 1e-4);
@@ -1406,10 +1524,133 @@ function planCardHtml(layer, color) {
     if (g) rows += `<div class="pl-leg"><div class="pl-time"></div><div class="pl-rail"><i style="--c:${color}"></i></div><div class="pl-body">${icon(it.mode === "cycling" ? "bike" : it.mode === "driving" ? "route" : it.mode === "transit" ? "list" : "walk")}<span>${esc([MODE_LABEL[it.mode] || "", g.minutes != null ? t("min", { n: g.minutes }) : "", fmtM(g.m)].filter(Boolean).join(" · "))}</span></div></div>`;
   });
   return `<div class="card-head rc-head"><div class="card-title">${esc(t("plan"))}　${esc(layer.title)}</div>${span ? `<div class="card-big">${esc(span).replace("→", '<span class="arrow">→</span>')}</div>` : ""}` +
-    `<div class="card-sub">${esc([fmtDur(move + stay), MODE_LABEL[it.mode] || ""].filter(Boolean).join("　"))}</div></div><div class="pl">${rows}</div>`;
+    `<div class="card-sub">${esc([fmtDur(move + stay), MODE_LABEL[it.mode] || ""].filter(Boolean).join("　"))}</div></div><div class="pl">${rows}</div>` +
+    (stops[0].time ? `<div class="card-foot"><button type="button" class="cal-btn" data-cal-plan="${layer.id}">${icon("calendar")}${esc(t("calAdd"))}</button></div>` : "");
 }
 const fmtDur = (m) => m >= 60 ? (LANG === "en" ? `${Math.floor(m / 60)} h ${m % 60} min` : `${Math.floor(m / 60)}時間${m % 60 ? `${m % 60}分` : ""}`) : t("min", { n: m });
 const anyCardHtml = (layer) => layer.type === "places" ? placesCardHtml(layer) : cardHtml(layer);
+
+// ---- calendar: the home CalDAV server --------------------------------------------------
+// The agent proposes events (a card with Add buttons); routes and plans can be added too. Only
+// the user's tap writes, through api/calendar; what was added is kept on the server so the card
+// shows it on every device and can be undone.
+let calendars = null, calAddedMap = {};
+const evItems = {};
+async function loadCalendars() {
+  try { calendars = await (await fetch("api/calendar/list")).json(); if (!Array.isArray(calendars)) calendars = []; } catch { calendars = []; }
+  try { calAddedMap = await (await fetch("api/calendar/added")).json(); } catch { calAddedMap = {}; }
+  document.querySelectorAll(".ev-card").forEach((el) => { el.innerHTML = evCardHtml({ id: el.dataset.events, items: evItems[el.dataset.events] || [] }); });
+}
+const calDefault = (hint) => { const ids = (calendars || []).map((c) => c.id); const last = store.get("mapchat.cal"); return ids.includes(hint) ? hint : ids.includes(last) ? last : ids.includes("calendar") ? "calendar" : ids[0] || ""; };
+const calName = (id) => (calendars || []).find((c) => c.id === id)?.name || id;
+const calOptions = (sel) => (calendars || []).map((c) => `<option value="${esc(c.id)}"${c.id === sel ? " selected" : ""}>${esc(c.name)}</option>`).join("");
+function fmtWhen(e) {
+  const loc = LANG === "en" ? "en-GB" : "ja-JP", tz = { timeZone: "Asia/Tokyo" };
+  const d = (v) => new Date(/T\d\d:\d\d/.test(v) ? (/[Z+-]\d\d:?\d\d$|Z$/.test(v) ? v : v.slice(0, 16) + ":00+09:00") : v.slice(0, 10) + "T00:00:00+09:00");
+  const s0 = d(e.start); if (isNaN(s0)) return e.start;
+  const day = s0.toLocaleDateString(loc, { ...tz, month: LANG === "en" ? "short" : "numeric", day: "numeric", weekday: "short" });
+  if (e.all_day) return `${day} ${t("evAllDay")}`;
+  const tm = (x) => x.toLocaleTimeString("ja-JP", { ...tz, hour: "2-digit", minute: "2-digit" });
+  const e0 = e.end ? d(e.end) : null;
+  return `${day} ${tm(s0)}${e0 && !isNaN(e0) ? `–${tm(e0)}` : ""}`;
+}
+function evCardHtml(it) {
+  const hint = it.items.find((e) => e.calendar)?.calendar;
+  const rows = it.items.map((e, i) => {
+    const key = `ev:${it.id}:${i}`, done = calAddedMap[key];
+    return `<div class="ev-item"><div class="ev-main"><b>${esc(e.title)}</b><div class="ev-when">${icon("clock")}${esc(fmtWhen(e))}</div>` +
+      `${e.location ? `<div class="ev-loc">${icon("pin")}${esc(e.location)}</div>` : ""}${e.notes ? `<div class="pc-note">${esc(e.notes)}</div>` : ""}</div>` +
+      (done ? `<div class="ev-done"><span>${esc(t("calAddedShort"))}</span><button type="button" data-cal-undo="${key}">${esc(t("calUndo"))}</button></div>`
+        : `<div class="ev-btns"><button type="button" class="cal-add" data-cal-ev="${it.id}" data-i="${i}"${calendars && !calendars.length ? " disabled" : ""}>${esc(t("calAddBtn"))}</button><button type="button" class="cal-edit" data-cal-edit="${it.id}" data-i="${i}" title="${esc(t("calAdd"))}">${icon("calendar")}</button></div>`) + "</div>";
+  }).join("");
+  const pick = calendars === null ? "" : calendars.length ? `<select class="ev-cal" data-ev-cal="${it.id}">${calOptions(calDefault(hint))}</select>` : `<span class="ev-err">${esc(t("calNone"))}</span>`;
+  return `<div class="card-head ev-head"><span class="ev-ic">${icon("calendar")}</span><div class="card-title">${esc(t("calEvents"))}</div>${pick}</div>${rows}`;
+}
+async function calAdd(key, event, calendar) {
+  if (!calendar) return toast(t("calNone"));
+  try {
+    const r = await fetch("api/calendar/events", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ key, event, calendar }) });
+    const j = await r.json();
+    if (!r.ok) throw new Error(j.error || r.status);
+    store.set("mapchat.cal", calendar);
+    calAddedMap[key] = j;
+    loadCalendars();
+    toast(t("calAdded", { c: calName(calendar) }), { label: t("calUndo"), run: () => calUndo(key) });
+    return true;
+  } catch (e) { toast(t("calFail", { e: e.message })); return false; }
+}
+async function calUndo(key) {
+  try {
+    const r = await fetch(`api/calendar/events/${encodeURIComponent(key)}`, { method: "DELETE" });
+    if (!r.ok) throw new Error((await r.json()).error || r.status);
+    delete calAddedMap[key]; loadCalendars(); toast(t("calUndone"));
+  } catch (e) { toast(t("calFail", { e: e.message })); }
+}
+// The dialog: check or edit an event before adding (routes, plans, and the pencil on proposals).
+let evDlgKey = null;
+function openEvDialog(key, e) {
+  if (calendars === null) loadCalendars();
+  const f = $("ev-form"), jst = (v) => { const x = new Date(/T\d\d:\d\d/.test(v) && !/[Z+]|-\d\d:\d\d$/.test(v.slice(10)) ? v.slice(0, 16) + ":00+09:00" : v); return isNaN(x) ? null : new Date(x.getTime() + 9 * 3600e3).toISOString(); };
+  const s0 = jst(e.start), e0 = e.end ? jst(e.end) : null;
+  f.title.value = e.title || ""; f.location.value = e.location || ""; f.notes.value = e.notes || "";
+  f.date.value = s0 ? s0.slice(0, 10) : String(e.start).slice(0, 10);
+  f.all_day.checked = !!e.all_day; f.start.value = s0 && !e.all_day ? s0.slice(11, 16) : ""; f.end.value = e0 && !e.all_day ? e0.slice(11, 16) : "";
+  f.calendar.innerHTML = calOptions(calDefault(e.calendar));
+  f.querySelector(".ev-times").hidden = f.all_day.checked;
+  evDlgKey = { key, base: e };
+  $("ev-dlg").hidden = false; setTimeout(() => f.title.focus(), 50);
+}
+$("ev-form").querySelector(".ev-ic").innerHTML = icon("calendar");
+$("ev-form").all_day.addEventListener("change", (e) => ($("ev-form").querySelector(".ev-times").hidden = e.target.checked));
+$("ev-form").querySelector(".ev-cancel").onclick = () => ($("ev-dlg").hidden = true);
+$("ev-dlg").addEventListener("click", (e) => { if (e.target.id === "ev-dlg") $("ev-dlg").hidden = true; });
+$("ev-form").addEventListener("submit", async (e) => {
+  e.preventDefault();
+  const f = e.target, d = f.date.value, allDay = f.all_day.checked || !f.start.value;
+  let end = !allDay && f.end.value ? `${d}T${f.end.value}` : undefined;
+  if (end && f.end.value < f.start.value) end = `${new Date(Date.parse(d) + 86400e3).toISOString().slice(0, 10)}T${f.end.value}`; // past midnight
+  const ev = { ...evDlgKey.base, title: f.title.value.trim(), start: allDay ? d : `${d}T${f.start.value}`, end, all_day: allDay, location: f.location.value.trim() || undefined, notes: f.notes.value.trim() || undefined };
+  // An edited event is a new event: its key follows the content, so the same route can be added twice on purpose.
+  const key = `${evDlgKey.key}:${(ev.start + ev.title).length}${Math.abs([...JSON.stringify([ev.title, ev.start, ev.end])].reduce((h, c) => (h * 31 + c.charCodeAt(0)) | 0, 7)).toString(36)}`;
+  f.querySelector(".ev-ok").disabled = true;
+  if (await calAdd(key.slice(0, 80), ev, f.calendar.value)) $("ev-dlg").hidden = true;
+  f.querySelector(".ev-ok").disabled = false;
+});
+function routeEvent(layer) {
+  const o = routeOptions(layer)[selectedOf(layer)], legs = o.legs || [];
+  const first = legs[0], last = legs[legs.length - 1];
+  const from = nm(first?.from) || t("start"), to = nm(last?.to) || t("end");
+  const lines = legs.filter((l) => !isRoad(l.mode) && l.mode !== "WALK" && (l.depart || l.line)).map((l) => `${hhmm(l.depart)} ${nm(l.from)} → ${[lineName(l), headsign(l) ? t("bound", { h: headsign(l) }) : ""].filter(Boolean).join(" ")} → ${hhmm(l.arrive)} ${nm(l.to)}`);
+  const notes = [...lines, o.fare ? t("yen", { n: o.fare.toLocaleString() }) : ""].filter(Boolean).join("\n");
+  // Some sources give only "HH:MM": take today (JST), and the next day for an arrival past midnight.
+  const today = new Date(Date.now() + 9 * 3600e3).toISOString().slice(0, 10);
+  const full = (v) => /^\d{1,2}:\d{2}$/.test(String(v || "")) ? `${today}T${String(v).padStart(5, "0")}` : v;
+  let start = full(o.depart), end = full(o.arrive);
+  if (start && end && /^\d{4}-\d\d-\d\dT\d\d:\d\d$/.test(end) && end < start) end = `${new Date(Date.parse(today) + 86400e3).toISOString().slice(0, 10)}${end.slice(10)}`;
+  return { title: `${from} → ${to}`, start, end, location: to, lat: last?.to?.lat, lon: last?.to?.lon, notes };
+}
+function planEvent(layer) {
+  const stops = layer.data.places, it = layer.data.itinerary;
+  const date = it.date || new Date(Date.now() + 9 * 3600e3).toISOString().slice(0, 10);
+  const lastStop = stops[stops.length - 1];
+  const endMin = lastStop.time ? (+lastStop.time.slice(0, 2)) * 60 + (+lastStop.time.slice(3, 5)) + (lastStop.stay_min || 60) : null;
+  const end = endMin != null && endMin < 24 * 60 ? `${date}T${String(Math.floor(endMin / 60)).padStart(2, "0")}:${String(endMin % 60).padStart(2, "0")}` : undefined;
+  return { title: layer.title, start: `${date}T${stops[0].time.slice(0, 5)}`, end, location: stops[0].name, lat: stops[0].lat, lon: stops[0].lon,
+    notes: stops.map((p) => `${p.time || ""} ${p.name}${p.stay_min ? ` (${t("stayN", { n: p.stay_min })})` : ""}${p.note ? ` - ${p.note}` : ""}`.trim()).join("\n") };
+}
+document.addEventListener("click", (e) => {
+  const b = e.target.closest("[data-cal-ev], [data-cal-edit], [data-cal-undo], [data-cal-route], [data-cal-plan]");
+  if (!b) return;
+  e.stopPropagation();
+  if (b.dataset.calUndo) return calUndo(b.dataset.calUndo);
+  if (b.dataset.calRoute) { const l = layers.find((x) => x.id === b.dataset.calRoute); if (l) openEvDialog(`route:${l.id}`, routeEvent(l)); return; }
+  if (b.dataset.calPlan) { const l = layers.find((x) => x.id === b.dataset.calPlan); if (l) openEvDialog(`plan:${l.id}`, planEvent(l)); return; }
+  const id = b.dataset.calEv || b.dataset.calEdit, ev = evItems[id]?.[+b.dataset.i];
+  if (!ev) return;
+  const cal = document.querySelector(`[data-ev-cal="${id}"]`)?.value || calDefault(ev.calendar);
+  if (b.dataset.calEdit) return openEvDialog(`ev:${id}:${b.dataset.i}`, { ...ev, calendar: cal });
+  b.disabled = true; calAdd(`ev:${id}:${b.dataset.i}`, ev, cal).finally(() => (b.disabled = false));
+}, true);
 
 // ---- saved places -----------------------------------------------------------------
 let savedList = [];
@@ -1432,7 +1673,11 @@ async function toggleSave(p) {
   else await fetch("api/saved", { method: "POST", body: JSON.stringify({ name: p.name, lat: p.lat, lon: p.lon, note: p.tip || p.note, url: p.url, category: p.category }) });
   await loadSaved();
 }
-function toast(msg) { const el = $("toast"); el.textContent = msg; el.hidden = false; clearTimeout(toast.t); toast.t = setTimeout(() => (el.hidden = true), 1800); }
+function toast(msg, action) {
+  const el = $("toast"); el.textContent = msg; el.hidden = false; clearTimeout(toast.t);
+  if (action) { const b = document.createElement("button"); b.type = "button"; b.textContent = action.label; b.onclick = () => { el.hidden = true; action.run(); }; el.append(b); }
+  toast.t = setTimeout(() => (el.hidden = true), action ? 6000 : 1800);
+}
 async function sharePlace(p) {
   const url = `https://maps.apple.com/?ll=${p.lat},${p.lon}&q=${encodeURIComponent(p.name)}`;
   const text = [p.name, p.tip || p.note].filter(Boolean).join(" — ");
@@ -1533,7 +1778,7 @@ const TOOL_JA = {
   WebSearch: "ウェブを検索", WebFetch: "ページを読む", hotpepper: "お店の情報を確認", weather: "天気を確認",
   show_places: "地図に地点を表示", show_route: "地図に経路を表示", show_transit: "地図に経路を表示", show_area: "地図に範囲を表示",
   focus_map: "地図を移動", clear_map: "地図を消去", get_map_view: "地図の状態を確認",
-  show_itinerary: "プランを作成", get_saved_places: "保存した場所を確認", show_images: "写真を表示", navi_route: "経路を検索", bike_share: "シェアサイクルを確認",
+  show_itinerary: "プランを作成", get_saved_places: "保存した場所を確認", get_calendar_events: "カレンダーを確認", propose_events: "予定の候補を作成", show_images: "写真を表示", navi_route: "経路を検索", bike_share: "シェアサイクルを確認",
   get_timeline: "行動履歴を確認", get_latest_location: "最新の位置を確認", search_visits: "訪問履歴を検索",
 };
 const TOOL_EN = {
@@ -1544,7 +1789,7 @@ const TOOL_EN = {
   WebSearch: "Searching the web", WebFetch: "Reading a page", hotpepper: "Checking shop details", weather: "Checking the weather",
   show_places: "Showing places on the map", show_route: "Drawing the route", show_transit: "Drawing the route", show_area: "Drawing an area",
   focus_map: "Moving the map", clear_map: "Clearing the map", get_map_view: "Reading the map view",
-  show_itinerary: "Making a plan", get_saved_places: "Checking saved places", show_images: "Showing photos", navi_route: "Searching routes", bike_share: "Checking bike share",
+  show_itinerary: "Making a plan", get_saved_places: "Checking saved places", get_calendar_events: "Checking the calendar", propose_events: "Suggesting events", show_images: "Showing photos", navi_route: "Searching routes", bike_share: "Checking bike share",
   get_timeline: "Checking location history", get_latest_location: "Checking the latest location", search_visits: "Searching past visits",
 };
 const toolLabel = (name) => { const k = String(name).split("__").pop(); return (LANG === "en" ? TOOL_EN : TOOL_JA)[k] || k; };
@@ -1603,6 +1848,10 @@ function addItem(it) {
     const layer = layers.find((l) => l.id === it.layer);
     el.innerHTML = layer ? anyCardHtml(layer) : `<div class="card-head"><span>${t("removedRoute")}</span></div>`;
     if (layer?.type === "places") el.classList.add(layer.data.itinerary ? "plan" : "places");
+  } else if (it.kind === "events") {
+    el = document.createElement("div"); el.className = "card ev-card"; el.dataset.events = it.id;
+    evItems[it.id] = it.items;
+    el.innerHTML = evCardHtml(it);
   } else if (it.kind === "suggest") {
     el = document.createElement("div"); el.className = "suggest";
     el.innerHTML = it.items.map((q) => `<button type="button" data-send="${esc(q)}">${esc(q)}</button>`).join("");
@@ -1735,7 +1984,7 @@ function renderCtx() {
   const chips = [];
   for (const p of pins) chips.push(`<span class="chip pinchip"><b data-pin-go="${p.id}">${p.label}</b><span data-pin-go="${p.id}">${esc(p.name || `${p.lat.toFixed(4)}, ${p.lon.toFixed(4)}`)}</span><button data-unpin="${p.id}" title="${t("remove")}">${icon("x", 2.4).replace('class="i"', 'class="i" style="width:12px;height:12px"')}</button></span>`);
   if (pins.length > 1) chips.push(`<button class="linkish" data-unpin-all>${t("unpinAll")}</button>`);
-  if (here) chips.push(`<span class="chip" style="padding-right:9px">${icon("locate")}${t("here")}</span>`);
+  if (here) chips.push(`<span class="chip" data-here-go style="padding-right:9px;cursor:pointer">${icon("locate")}${t("here")}${here.source === "dawarich" && here.at ? `<small style="color:var(--muted);margin-left:5px">${esc(agoText(here.at))}</small>` : ""}</span>`);
   $("ctx").innerHTML = chips.join("");
 }
 function autosize() { const t = $("input"); t.style.height = "auto"; t.style.height = Math.min(t.scrollHeight, 160) + "px"; }
@@ -1947,9 +2196,13 @@ vv?.addEventListener("scroll", followKeyboard);
 $("input").addEventListener("focus", () => { if (isPhone() && sheet === "peek") setSheet("half"); setTimeout(followKeyboard, 300); });
 $("input").addEventListener("blur", () => setTimeout(followKeyboard, 100));
 
+document.addEventListener("click", (e) => { if (e.target.closest("[data-here-go]") && here) map.flyTo({ center: [here.lon, here.lat], zoom: Math.max(map.getZoom(), 15) }); });
 (async () => {
   renderPins();
   loadSaved();
+  refreshDwHere();
+  setInterval(refreshDwHere, 60000);
+  loadCalendars();
   renderCtx();
   const list = await refreshSessions();
   const want = location.hash.slice(1) || store.get("mapchat.session");
