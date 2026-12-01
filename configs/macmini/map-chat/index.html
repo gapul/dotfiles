@@ -328,6 +328,24 @@
          background: var(--panel); border-radius: 16px; box-shadow: var(--shadow); padding: 6px; font-size: 13px; }
   .pop-title { font-size: 11.5px; color: var(--muted); padding: 6px 10px 4px; }
   #layers:empty::after { content: attr(data-empty); display: block; padding: 6px 10px 10px; color: var(--muted); }
+  .pop.mt { width: min(380px, calc(100vw - 80px)); padding: 6px 14px 14px; max-height: calc(100dvh - 24px); }
+  .mt-head { display: flex; align-items: center; justify-content: space-between; font-size: 16px; font-weight: 600; padding: 8px 2px 10px; }
+  .mt-head .icon { width: 32px; height: 32px; }
+  .mt-hr { border: 0; border-top: 1px solid var(--line); margin: 10px -14px 4px; }
+  .mt-grid { display: grid; grid-template-columns: repeat(3, 1fr); gap: 12px 10px; }
+  .mt-grid.four { grid-template-columns: repeat(5, 1fr); gap: 12px 8px; }
+  .mt-grid.four .mt-name { font-size: 12px; }
+  .mt-tile { display: flex; flex-direction: column; align-items: center; gap: 6px; padding: 0; background: none; border: 0; color: var(--fg); font-size: 13px; text-align: center; line-height: 1.25; }
+  .mt-img { width: 100%; aspect-ratio: 1; max-width: 92px; border-radius: 16px; overflow: hidden; display: block; box-shadow: 0 0 0 1px var(--line); transition: box-shadow .12s; }
+  .mt-tile.small .mt-img { max-width: 64px; border-radius: 14px; }
+  .mt-img svg { width: 100%; height: 100%; display: block; }
+  .mt-tile.on .mt-img { box-shadow: 0 0 0 3px var(--accent); }
+  .mt-tile.on .mt-name { color: var(--accent); font-weight: 600; }
+  @media (max-width: 820px) and (orientation: portrait) {
+    .pop.mt { top: auto; right: 8px; left: 8px; bottom: calc(8px + env(safe-area-inset-bottom)); width: auto; max-height: 80dvh; border-radius: 22px; padding: 6px 18px 18px; }
+    .mt-grid { gap: 14px 14px; }
+    body.mt-open #chat { transform: translateY(105%); transition: transform .22s; }
+  }
   .bm { display: flex; width: 100%; gap: 10px; align-items: center; padding: 8px 10px; border-radius: 10px; font-size: 14px; text-align: left; }
   .bm span { flex: 1; min-width: 0; line-height: 1.35; }
   .bm:hover { background: var(--hover); }
@@ -396,7 +414,13 @@
 <body>
 <div id="map"></div>
 <div id="layers-pop" class="pop" hidden><div class="pop-title" data-i18n="drawn"></div><div id="layers"></div></div>
-<div id="basemap-pop" class="pop" hidden><div class="pop-title" data-i18n="basemap"></div><div id="basemaps"></div></div>
+<div id="basemap-pop" class="pop mt" hidden>
+  <div class="mt-head"><span data-i18n="mapType"></span><button type="button" id="mt-close" class="icon"></button></div>
+  <div id="basemaps" class="mt-grid"></div>
+  <hr class="mt-hr">
+  <div class="mt-head"><span data-i18n="mapDetails"></span></div>
+  <div id="details" class="mt-grid four"></div>
+</div>
 <button id="open-chat" class="desk-only" type="button"><svg class="i" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M21 15a2 2 0 0 1-2 2H7l-4 4V5a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2z"/></svg><span data-i18n="chat"></span></button>
 <button id="panel-tab" class="desk-only" type="button" data-i18n-title="panelToggle"></button>
 <div id="detail" hidden><button type="button" id="detail-close"></button><div id="detail-body"></div></div>
@@ -499,7 +523,8 @@ const STR = {
     newChat: "新しいチャット", menu: "メニュー", agentStd: "標準", agentFast: "速い", deleteChat: "このチャットを削除", langSwitch: "English",
     thinking: "考えています…", attach: "写真を添付", placeholder: "地図で調べたいことを入力", send: "送信", stop: "止める",
     gsi: "国土地理院", t3d: "3D(地形と傾き)", tpin: "ピンを立てる(長押しでも立てられます)",
-    bmSimple: "シンプル", bmSimpleSub: "昼は淡色、夜は暗色", bmOfm: "詳細", bmGsi: "地理院 標準", bmPale: "地理院 淡色", bmPhoto: "航空写真",
+    bmSimple: "シンプル", bmSimpleSub: "昼は淡色、夜は暗色", bmOfm: "詳細", bmGsi: "地理院", bmPale: "淡色", bmPhoto: "航空写真", bmTerrain: "地形",
+    mapType: "地図の種類", mapDetails: "地図の詳細", dRail: "鉄道", dRain: "雨雲", dShade: "陰影", dBuild: "3D建物", dLabels: "地名",
     pin: "ピン{l}", pinMax: "ピンは26本までです", pinNamePh: "名前", askAround: "{p}の周りに何がある？", aroundBtn: "周辺を聞く",
     routeHere: "ここへの経路", remove: "外す", here: "現在地", mapCenter: "地図の中心", routeAsk: "{from}から「{to}」までの経路を出して",
     unpinAllQ: "ピンを全部外しますか？", unpinAll: "全部外す", link: "リンク", askAbout: "「{n}」について詳しく教えて", askBtn: "これについて聞く",
@@ -518,7 +543,8 @@ const STR = {
     newChat: "New chat", menu: "Menu", agentStd: "Default", agentFast: "Faster", deleteChat: "Delete this chat", langSwitch: "日本語",
     thinking: "Thinking…", attach: "Attach photos", placeholder: "Ask about places, routes, the map…", send: "Send", stop: "Stop",
     gsi: "GSI Japan", t3d: "3D (terrain and tilt)", tpin: "Drop a pin (or long-press the map)",
-    bmSimple: "Simple", bmSimpleSub: "Light by day, dark at night", bmOfm: "Detailed", bmGsi: "GSI Standard", bmPale: "GSI Pale", bmPhoto: "Aerial photo",
+    bmSimple: "Simple", bmSimpleSub: "Light by day, dark at night", bmOfm: "Detailed", bmGsi: "GSI", bmPale: "Pale", bmPhoto: "Satellite", bmTerrain: "Terrain",
+    mapType: "Map type", mapDetails: "Map details", dRail: "Railways", dRain: "Rain radar", dShade: "Hillshade", dBuild: "3D buildings", dLabels: "Labels",
     pin: "Pin {l}", pinMax: "Up to 26 pins", pinNamePh: "Name", askAround: "What is around {p}?", aroundBtn: "Ask about the area",
     routeHere: "Route here", remove: "Remove", here: "my location", mapCenter: "the map centre", routeAsk: "Show the route from {from} to {to}",
     unpinAllQ: "Remove all pins?", unpinAll: "Remove all", link: "Link", askAbout: "Tell me more about {n}", askBtn: "Ask about this",
@@ -566,7 +592,10 @@ const BASEMAPS = {
   gsi: raster("https://cyberjapandata.gsi.go.jp/xyz/std/{z}/{x}/{y}.png", GSI_ATTR),
   pale: raster("https://cyberjapandata.gsi.go.jp/xyz/pale/{z}/{x}/{y}.png", GSI_ATTR),
   photo: raster("https://cyberjapandata.gsi.go.jp/xyz/seamlessphoto/{z}/{x}/{y}.jpg", GSI_ATTR),
+  terrain: raster("https://cyberjapandata.gsi.go.jp/xyz/relief/{z}/{x}/{y}.png", GSI_ATTR, 15), // 色別標高図, shaded below
 };
+// Vector tiles for the details drawn over raster basemaps (railways, labels).
+const OFM_VT = { type: "vector", url: "https://tiles.openfreemap.org/planet" };
 // Elevation for the 3D terrain: the AWS / Mapzen terrain tiles (public, no key).
 const DEM = {
   type: "raster-dem", encoding: "terrarium", tileSize: 256, maxzoom: 15,
@@ -608,6 +637,7 @@ class ToolControl {
 }
 function togglePop(id) {
   for (const p of ["basemap-pop", "layers-pop"]) $(p).hidden = p === id ? !$(p).hidden : true;
+  document.body.classList.toggle("mt-open", !$("basemap-pop").hidden);
   $("tbm")?.classList.toggle("on", !$("basemap-pop").hidden);
   $("tlayers")?.classList.toggle("on", !$("layers-pop").hidden);
 }
@@ -637,7 +667,7 @@ function applyEarth() {
     if (!map.getSource("dem")) map.addSource("dem", DEM);
     map.setTerrain(earth3d ? { source: "dem", exaggeration: 1.2 } : null);
   } catch {}
-  try { if (map.getLayer("ov3d-building")) map.setLayoutProperty("ov3d-building", "visibility", earth3d ? "visible" : "none"); } catch {}
+  applyDetails();
   $("t3d")?.classList.toggle("on", earth3d);
 }
 
@@ -685,19 +715,103 @@ async function setBasemap(key) {
   document.body.classList.toggle("darkmap", isDarkMap());
   map.setStyle(st, { diff: false });
 }
-const BASEMAP_LABELS = [
-  ["simple", t("bmSimple"), t("bmSimpleSub"), "#ecebe7"], ["ofm", t("bmOfm"), "OpenStreetMap", "#f3e6c8"],
-  ["gsi", t("bmGsi"), t("gsi"), "#e9eef0"], ["pale", t("bmPale"), t("gsi"), "#f4f4f2"], ["photo", t("bmPhoto"), t("gsi"), "#5d6b4f"],
-];
+// ---- map type & details panel ----------------------------------------------------
+// Illustrated tiles (own drawings), like a map app's layer picker.
+const svgTile = (body) => `<svg viewBox="0 0 64 64" aria-hidden="true">${body}</svg>`;
+const THUMB = {
+  simple: svgTile('<rect width="64" height="64" fill="#eeeeea"/><path d="M6 8h20v14H6zM36 6h22v18H36zM8 34h18v22H8zM38 38h20v20H38z" fill="#e2e2dc"/><path d="M-2 30L66 26M31 -2L33 66" stroke="#fff" stroke-width="6"/><path d="M-2 47C20 44 40 52 66 45" stroke="#d6d6d0" stroke-width="2.5" fill="none"/>'),
+  ofm: svgTile('<rect width="64" height="64" fill="#f3efe4"/><path d="M0 0h24v20C14 24 6 18 0 22z" fill="#a8d5f2"/><path d="M38 36h26v28H34z" fill="#cde8c3"/><path d="M-2 42L66 18" stroke="#e8a74a" stroke-width="7"/><path d="M-2 42L66 18" stroke="#f9d27a" stroke-width="4.5"/><path d="M24 -2L30 66" stroke="#fff" stroke-width="5"/><circle cx="46" cy="14" r="3" fill="#e0457b"/>'),
+  photo: svgTile('<rect width="64" height="64" fill="#5d6b4f"/><path d="M0 0h30l-6 22H0zM40 0h24v26L44 20z" fill="#4c5a40"/><path d="M0 40l26-8 12 32H0z" fill="#6f7b58"/><path d="M38 64l8-26 18 4v22z" fill="#7a6a52"/><path d="M-2 36L66 24" stroke="#8d8f88" stroke-width="7"/><path d="M-2 36L66 24" stroke="#c9c7bd" stroke-width="1.2" stroke-dasharray="4 4"/>'),
+  terrain: svgTile('<rect width="64" height="64" fill="#9ccf86"/><path d="M0 64V40C14 34 22 22 34 22s20 10 30 6v36z" fill="#d7dd8a"/><path d="M8 64C18 50 26 36 36 34s16 8 28 6v24z" fill="#e9c27a"/><path d="M22 64C28 54 34 46 42 46s14 6 22 4v14z" fill="#d99a63"/><path d="M0 52C14 46 22 34 34 32s20 8 30 4M4 60C16 54 26 44 38 44s18 6 26 2" stroke="rgba(0,0,0,.18)" stroke-width="1.2" fill="none"/>'),
+  gsi: svgTile('<rect width="64" height="64" fill="#fbfbf8"/><path d="M0 44C18 40 30 52 64 46v18H0z" fill="#a9cdf0"/><path d="M-2 20L66 30" stroke="#c9c9c9" stroke-width="4"/><path d="M14 -2L22 66" stroke="#d8d8d8" stroke-width="3"/><path d="M-2 10L66 14" stroke="#555" stroke-width="2.2"/><path d="M-2 10L66 14" stroke="#fff" stroke-width="1.2" stroke-dasharray="4 4"/>'),
+  pale: svgTile('<rect width="64" height="64" fill="#f6f6f4"/><path d="M0 46C18 42 30 54 64 48v16H0z" fill="#dfe8ef"/><path d="M-2 22L66 30M20 -2L26 66" stroke="#e6e6e3" stroke-width="4"/>'),
+};
+const DTHUMB = {
+  rail: svgTile('<rect width="64" height="64" fill="#eef1f5"/><path d="M-2 40L66 20" stroke="#444" stroke-width="4"/><path d="M-2 40L66 20" stroke="#fff" stroke-width="2" stroke-dasharray="5 5"/><path d="M-2 52L66 32" stroke="#8a4fd8" stroke-width="3.5"/><rect x="22" y="14" width="20" height="14" rx="4" fill="#2f6fdf"/><rect x="25" y="17" width="6" height="5" rx="1" fill="#fff"/><rect x="33" y="17" width="6" height="5" rx="1" fill="#fff"/>'),
+  rain: svgTile('<rect width="64" height="64" fill="#e6eef9"/><path d="M18 34a10 10 0 0 1 2-20 13 13 0 0 1 25 3 9 9 0 0 1 1 17z" fill="#fff"/><path d="M22 42l-3 8M32 42l-3 8M42 42l-3 8" stroke="#2f6fdf" stroke-width="3.5" stroke-linecap="round"/>'),
+  shade: svgTile('<rect width="64" height="64" fill="#ecebe6"/><path d="M0 52L20 22l10 12 10-16 24 34z" fill="#b9b6ad"/><path d="M20 22l10 12-6 18H0z" fill="#8f8b81"/><path d="M40 18l24 34H44z" fill="#a19d93"/>'),
+  build: svgTile('<rect width="64" height="64" fill="#f1f1ee"/><path d="M10 40l14-7 14 7-14 7z" fill="#dedcd6"/><path d="M10 40v-16l14 7v16z" fill="#bdb9b1"/><path d="M24 31v16l14-7V24z" fill="#cfccc5"/><path d="M10 24l14-7 14 7-14 7z" fill="#e8e6e1"/><path d="M34 48l10-5 10 5-10 5z" fill="#dedcd6"/><path d="M34 48V36l10 5v12z" fill="#bdb9b1"/><path d="M44 41v12l10-5V36z" fill="#cfccc5"/><path d="M34 36l10-5 10 5-10 5z" fill="#e8e6e1"/>'),
+  labels: svgTile('<rect width="64" height="64" fill="#6b7a5c"/><path d="M0 44l24-6 10 26H0z" fill="#5b6a4d"/><text x="32" y="30" text-anchor="middle" font-family="system-ui" font-weight="700" font-size="17" fill="#fff" stroke="rgba(0,0,0,.35)" stroke-width="2" paint-order="stroke">Aa</text>'),
+};
+const MAP_TYPES = [["simple", "bmSimple"], ["ofm", "bmOfm"], ["photo", "bmPhoto"], ["terrain", "bmTerrain"], ["gsi", "bmGsi"], ["pale", "bmPale"]];
+const DETAIL_KEYS = [["rail", "dRail"], ["rain", "dRain"], ["shade", "dShade"], ["build", "dBuild"], ["labels", "dLabels"]];
+let details = (() => { try { return { labels: true, build: true, ...JSON.parse(store.get("mapchat.details") || "{}") }; } catch { return { labels: true, build: true }; } })();
 function renderBasemaps() {
-  $("basemaps").innerHTML = BASEMAP_LABELS.map(([k, name, sub, c]) =>
-    `<button type="button" class="bm${k === basemap ? " on" : ""}" data-bm="${k}"><i style="background:${c}"></i><span><div>${name}</div><small style="color:var(--muted)">${sub}</small></span>${icon("check", 2.4)}</button>`).join("");
+  $("basemaps").innerHTML = MAP_TYPES.map(([k, label]) =>
+    `<button type="button" class="mt-tile${k === basemap ? " on" : ""}" data-bm="${k}"><span class="mt-img">${THUMB[k]}</span><span class="mt-name">${esc(t(label))}</span></button>`).join("");
+  $("details").innerHTML = DETAIL_KEYS.map(([k, label]) =>
+    `<button type="button" class="mt-tile small${details[k] ? " on" : ""}" data-detail="${k}"><span class="mt-img">${DTHUMB[k]}</span><span class="mt-name">${esc(t(label))}</span></button>`).join("");
 }
 $("basemaps").addEventListener("click", (e) => {
   const b = e.target.closest("[data-bm]"); if (!b) return;
   basemap = b.dataset.bm; store.set("mapchat.basemap", basemap); setBasemap(basemap); renderBasemaps();
 });
+$("details").addEventListener("click", (e) => {
+  const b = e.target.closest("[data-detail]"); if (!b) return;
+  details[b.dataset.detail] = !details[b.dataset.detail];
+  store.set("mapchat.details", JSON.stringify(details));
+  renderBasemaps(); applyDetails();
+});
+$("mt-close").innerHTML = icon("x", 2.4);
+$("mt-close").onclick = () => togglePop(null);
 renderBasemaps();
+
+// The details live in the style like the globe and terrain, so they are put back after every
+// basemap switch. They go under our own overlays (ov-*) and, where it matters, under the labels.
+let rainTiles = null, rainAt = 0;
+async function rainSource() {
+  if (!rainTiles || Date.now() - rainAt > 10 * 60e3) {
+    const j = await (await fetch("https://api.rainviewer.com/public/weather-maps.json")).json();
+    const last = j.radar?.past?.[j.radar.past.length - 1];
+    if (!last) throw new Error("no radar frame");
+    rainTiles = `${j.host}${last.path}/256/{z}/{x}/{y}/2/1_1.png`;
+    rainAt = Date.now();
+  }
+  return { type: "raster", tiles: [rainTiles], tileSize: 256, maxzoom: 7, attribution: '<a href="https://www.rainviewer.com/" target="_blank">RainViewer</a>' };
+}
+function firstOf(pred) { return map.getStyle().layers.find(pred)?.id; }
+async function applyDetails() {
+  if (!styleReady) return;
+  const st = map.getStyle();
+  const vt = st.sources.openmaptiles ? "openmaptiles" : "ofm-vt";
+  const need = (details.rail || details.labels) && vt === "ofm-vt";
+  const drop = (id) => { if (map.getLayer(id)) map.removeLayer(id); };
+  ["dt-rail-case", "dt-rail", "dt-rail-dash", "dt-subway", "dt-shade", "dt-rain", "dt-place", "dt-road-name"].forEach(drop);
+  if (need && !map.getSource("ofm-vt")) map.addSource("ofm-vt", OFM_VT);
+  const overlays = firstOf((l) => l.id.startsWith("ov-"));
+  const labels = firstOf((l) => l.type === "symbol" && !l.id.startsWith("dt-") && !l.id.startsWith("ov-")) ?? overlays;
+  const dark = isDarkMap();
+  try {
+    if (details.shade || basemap === "terrain") {
+      if (!map.getSource("dem")) map.addSource("dem", DEM);
+      map.addLayer({ id: "dt-shade", type: "hillshade", source: "dem", paint: { "hillshade-exaggeration": 0.45, "hillshade-shadow-color": dark ? "#000" : "#5a5446", "hillshade-highlight-color": "#fff" } }, labels);
+    }
+    if (details.rail) {
+      const rail = ["all", ["==", ["get", "class"], "rail"]];
+      const line = { "line-join": "round", "line-cap": "butt" };
+      const w = (a, b) => ["interpolate", ["linear"], ["zoom"], 9, a, 16, b];
+      map.addLayer({ id: "dt-rail-case", type: "line", source: vt, "source-layer": "transportation", filter: rail, minzoom: 8, layout: line, paint: { "line-color": dark ? "#ddd" : "#3d3d3d", "line-width": w(1.6, 5) } }, labels);
+      map.addLayer({ id: "dt-rail-dash", type: "line", source: vt, "source-layer": "transportation", filter: rail, minzoom: 12, layout: line, paint: { "line-color": dark ? "#222" : "#fff", "line-width": w(0.6, 2.6), "line-dasharray": [3, 3] } }, labels);
+      map.addLayer({ id: "dt-subway", type: "line", source: vt, "source-layer": "transportation", filter: ["==", ["get", "class"], "transit"], minzoom: 10, layout: line, paint: { "line-color": "#8a4fd8", "line-width": w(1, 3.5), "line-opacity": 0.8 } }, labels);
+    }
+    if (details.rain) {
+      if (!map.getSource("rain")) map.addSource("rain", await rainSource());
+      map.addLayer({ id: "dt-rain", type: "raster", source: "rain", paint: { "raster-opacity": 0.65 } }, overlays);
+    }
+    // Labels: vector basemaps already have them (toggled below); raster ones get names on top.
+    if (details.labels && vt === "ofm-vt") {
+      const name = LANG === "en" ? ["coalesce", ["get", "name:en"], ["get", "name:latin"], ["get", "name"]] : ["coalesce", ["get", "name:ja"], ["get", "name"]];
+      const halo = basemap === "photo" ? { "text-color": "#fff", "text-halo-color": "rgba(0,0,0,.75)", "text-halo-width": 1.4 } : { "text-color": "#333", "text-halo-color": "#fff", "text-halo-width": 1.4 };
+      map.addLayer({ id: "dt-road-name", type: "symbol", source: "ofm-vt", "source-layer": "transportation_name", minzoom: 14, layout: { "symbol-placement": "line", "text-field": name, "text-font": ["Noto Sans Regular"], "text-size": 11 }, paint: halo }, overlays);
+      map.addLayer({ id: "dt-place", type: "symbol", source: "ofm-vt", "source-layer": "place", layout: { "text-field": name, "text-font": ["Noto Sans Regular"], "text-size": ["interpolate", ["linear"], ["zoom"], 8, 11, 15, 14] }, paint: halo }, overlays);
+    }
+  } catch (e) { console.warn("details:", e); }
+  // Labels and buildings that belong to the vector basemaps themselves.
+  for (const l of map.getStyle().layers) {
+    if (l.type === "symbol" && !l.id.startsWith("dt-") && !l.id.startsWith("ov-")) map.setLayoutProperty(l.id, "visibility", details.labels ? "visible" : "none");
+    if (l.type === "fill-extrusion") map.setLayoutProperty(l.id, "visibility", details.build || earth3d ? "visible" : "none");
+  }
+}
 darkQuery.addEventListener?.("change", () => { if (basemap === "simple") setBasemap(basemap); });
 setBasemap(basemap);
 map.on("zoom", () => $("map").classList.toggle("lowzoom", map.getZoom() < 12.5));
