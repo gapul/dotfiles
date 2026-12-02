@@ -10,9 +10,9 @@
 [
   # modrinth:P7dR8mSH fabric-api
   (fetchurl {
-    name = "fabric-api-0.166.2+26.3.jar";
-    url = "https://cdn.modrinth.com/data/P7dR8mSH/versions/Zns5SSRA/fabric-api-0.166.2%2B26.3.jar";
-    hash = "sha512-+2hqn6kjJIMoEHoSSYIp1pUeMWJX8Yt9Dky9aIW6RH7VCkQHaopbpHz+IEOzKds1h6sACuqx+s4mslh6XUumtQ==";
+    name = "fabric-api-0.168.0+26.3.jar";
+    url = "https://cdn.modrinth.com/data/P7dR8mSH/versions/MkVuWdxf/fabric-api-0.168.0%2B26.3.jar";
+    hash = "sha512-VjfcLK62scOXNA+AZrTsPbRCuhsaSAGhCo926UZrL9e64NqFb9fMONHzLQtA1TDj5bGDleTrJvn1TIYInnceIQ==";
   })
   # modrinth:gvQqBUqZ lithium
   (fetchurl {
