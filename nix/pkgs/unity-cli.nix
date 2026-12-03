@@ -5,23 +5,23 @@
 }:
 
 let
-  version = "1.1.0";
+  version = "1.2.0";
   sources = {
     aarch64-darwin = {
       platform = "darwin-arm64";
-      hash = "sha256-8pIlX5lDR2TWG4z2G3LzvmDgODk0tMNfgtnaqnKqagU=";
+      hash = "sha256-DrFQkMjVY8Pt2hKAiOzHEJtovD0JyorLxvXAP6I1p50=";
     };
     x86_64-darwin = {
       platform = "darwin-x64";
-      hash = "sha256-lphQxtI3dSPGbD9RnukNWsnNOd4/Thag+RSv9dg/iQM=";
+      hash = "sha256-5J0sOUcyT0pqGxxXI5mKdgKkevnufbof5BDp/8GRNs0=";
     };
     aarch64-linux = {
       platform = "linux-arm64";
-      hash = "sha256-+YGVTofAjO8y31CErK6gzIjHFNsuI4q5pC8LRuqHKlE=";
+      hash = "sha256-oQ01Cs5q6CXsaP7lCa6cF9K8caLSi8gkan7Qqy+kT2s=";
     };
     x86_64-linux = {
       platform = "linux-x64";
-      hash = "sha256-eAx4Xtp0ee7S7bjRUcSQvzO1QOuwiXKWXo1IJju2irA=";
+      hash = "sha256-EIBGoCkVJN8fW9Nb1oLhNeKlfiuIJDZPDbmNO3RO0ZA=";
     };
   };
   source = sources.${stdenvNoCC.hostPlatform.system};
