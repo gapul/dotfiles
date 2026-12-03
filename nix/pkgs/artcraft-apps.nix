@@ -154,9 +154,9 @@ map mkCraft [
   }
   {
     name = "VectorCraft";
-    version = "0.25.1";
-    hash = "sha256-H24eCp+4lMdlOs6x6dhKyc0xtG/PTRxvf04QsgPH0Ts=";
-    linuxHash = "sha256-y2SHE4Kak7ogUhEGA9npbx9hBBw54hxVXjwYtg7+LfQ=";
+    version = "0.25.2";
+    hash = "sha256-sZ8U1KYbkw8jXe5/UZ5z0O/UdqJhGDaR5Yr9/54fIiE=";
+    linuxHash = "sha256-QdYHl5vb4BL4zWAeojdiEjAmpNsO1EcarugtEUYzEDc=";
   }
   {
     name = "FilmCraft";
@@ -172,9 +172,9 @@ map mkCraft [
   }
   {
     name = "PdfCraft";
-    version = "0.23.1";
-    hash = "sha256-KR/qYysvGs7MnogwrWgHpHoBT2JseK7V8G2Zy/rWD+E=";
-    linuxHash = "sha256-y6K59CU47YCL0H46T1JtfrvXOj9pWwtdSSMu78jNlDU=";
+    version = "0.23.2";
+    hash = "sha256-Jq7/9az1VkEbpxVYak4pkpBGam5FyZUMmLKAa5d6xWQ=";
+    linuxHash = "sha256-gihdRb2cpFCsRTEyjUW7JfGmBjzpqO8+gMp2V46khX4=";
   }
   {
     name = "EffectCraft";
