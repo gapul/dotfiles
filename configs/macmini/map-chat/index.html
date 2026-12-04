@@ -2821,6 +2821,13 @@ window.mapchatNav = {
   stop: (arrived) => { if (!navState) return; if (arrived) toast(t("navArrive")); stopNav(false, true); },
 };
 window.mapchatTransit = { reached: () => {} };
+// Siri / Shortcuts / mapchat://ask?q=... from the app: send the question like a typed one.
+window.mapchatAsk = (text) => {
+  text = String(text || "").trim(); if (!text) return;
+  const go = () => { $("input").value = text; autosize(); $("form").requestSubmit(); };
+  if (isRunning) { $("input").value = text; autosize(); return; }
+  go();
+};
 async function startNav(route, dest, mode) {
   if (navState) stopNav(true);
   navState = { ...navRoute(route), dest, mode, s: 0, seg: 0, off: 0, said: new Set(), follow: true, muted: store.get("mapchat.navmute") === "1", bearing: 0, fixes: 0 };
@@ -2832,7 +2839,7 @@ async function startNav(route, dest, mode) {
   if (!navMarker) { const el = document.createElement("div"); el.className = "nav-car"; el.innerHTML = '<svg viewBox="0 0 24 24"><path d="M12 2 20 21 12 17 4 21z"/></svg>'; navMarker = new maplibregl.Marker({ element: el, rotationAlignment: "map", pitchAlignment: "map" }); }
   if (NATIVE) {
     navState.native = true;
-    NATIVE({ type: "nav.start", mode, dest, route: { coords: navState.coords, minutes: navState.minutes, steps: (route.steps || []).map((st) => ({ text: st.text, coords: (st.coords || []).slice(0, 1) })) } });
+    NATIVE({ type: "nav.start", mode, dest, session, route: { coords: navState.coords, minutes: navState.minutes, steps: (route.steps || []).map((st) => ({ text: st.text, coords: (st.coords || []).slice(0, 1) })) } });
     renderNav(null); postView();
     return;
   }
@@ -2992,7 +2999,7 @@ document.addEventListener("click", (e) => {
   const layer = layers.find((x) => x.id === b.dataset.transitGuide); if (!layer) return;
   const o = routeOptions(layer)[selectedOf(layer)];
   const pt = (p) => p && { name: nm(p), lat: p.lat, lon: p.lon };
-  NATIVE({ type: "transit.start", title: layer.title, legs: (o.legs || []).map((l) => ({
+  NATIVE({ type: "transit.start", title: layer.title, session, legs: (o.legs || []).map((l) => ({
     mode: l.mode, line: lineName(l), color: legColor(l, layer), headsign: headsign(l), from: pt(l.from), to: pt(l.to), depart: l.depart, arrive: l.arrive,
     platform: l.platform, platform_to: l.platform_to, exit: l.exit, car_for: l.car_for ? Object.fromEntries(Object.entries(l.car_for).map(([k, v]) => [k, String(v)])) : undefined,
   })) });
