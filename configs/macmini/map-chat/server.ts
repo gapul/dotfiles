@@ -179,6 +179,12 @@ function emit(id: string, ev: Json): void {
 }
 
 function push(s: Session, item: LogItem): void {
+  // The model sometimes writes its answer, calls suggest_followups, then writes the same answer
+  // again: keep one copy per turn.
+  if (item.kind === "assistant") {
+    const turn = s.log.slice(s.log.findLastIndex((i) => i.kind === "user") + 1);
+    if (turn.some((i) => i.kind === "assistant" && i.text.trim() === item.text.trim())) return;
+  }
   s.log.push(item);
   emit(s.id, { type: "log", item });
 }
