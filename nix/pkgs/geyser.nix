@@ -6,10 +6,10 @@
 { fetchurl }:
 let
   version = "2.12.1";
-  build = "1317";
+  build = "1318";
 in
 fetchurl {
   name = "geyser-standalone-${version}-${build}.jar";
   url = "https://download.geysermc.org/v2/projects/geyser/versions/${version}/builds/${build}/downloads/standalone";
-  sha256 = "8d0c06a8db9ad913fd60e485b439323d00d9f33b4438d6629fea10bb35e85387";
+  sha256 = "69dcba8030a479032f68895c13e5c24face21a925d93a0ad792d60a80ab1984f";
 }
