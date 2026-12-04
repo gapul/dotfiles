@@ -190,9 +190,9 @@ map mkCraft [
   }
   {
     name = "WordCraft";
-    version = "0.20.0";
-    hash = "sha256-Jxj8gg1W6fGmLdGAOkgvjzOagGgUSrxK93m8FcD0z7s=";
-    linuxHash = "sha256-9gh+e0rjsezU75/p4y2xB8ojcXzs4aEbe2FA1B6nFq8=";
+    version = "0.20.1";
+    hash = "sha256-dynGoui83ZWRk/StMeVIm5juwYNZllGNEy+oNDb4bQ8=";
+    linuxHash = "sha256-NG7zlE8jh4Ovuv9etPSM2hoBokKVBbO0EEpbQO64z7I=";
   }
   {
     name = "GridCraft";
