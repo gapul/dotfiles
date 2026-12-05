@@ -46,9 +46,9 @@ eval_only=" nixosConfigurations.nixos-laptop.config.system.build.toplevel nixosC
 # Nothing roots the outputs built here (--no-link), so once one is built and pushed it is
 # garbage. On the 72 GB runner image (34 GB free) the outputs together still overflow: the run
 # for #1265 on 2026-10-31 died in homeserver-vm with "No space left on device" while the same
-# outputs passed on a 145 GB runner. Collect before an output when free space runs low. cachix
-# pushes each path as it is built, so a path collected before its push finishes is only a
-# cache miss next time.
+# outputs passed on a 145 GB runner. Collect before an output when free space runs low. attic's
+# watch-store pushes each path as it is built, and anything it hasn't sent yet is pushed right
+# before collecting (scripts/ci-attic.sh push-new, a no-op when the job doesn't push).
 min_free_gb=20
 free_gb() { df --output=avail -BG /nix | tail -1 | tr -dc 0-9; }
 
@@ -59,6 +59,7 @@ for a in "${attrs[@]}"; do
   echo "::group::$a"
   if [ "$(free_gb)" -lt "$min_free_gb" ]; then
     echo "$(free_gb) GB free, collecting garbage"
+    "$(dirname "$0")/ci-attic.sh" push-new
     nix store gc --quiet
     echo "$(free_gb) GB free after gc"
   fi

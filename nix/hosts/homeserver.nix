@@ -475,16 +475,19 @@ in
     # fall through to building from source.
     connect-timeout = 5;
     fallback = true;
-    # cache.gapul.net is deliberately absent. attic runs on this host, so pointing
-    # this host's builds at it would be circular.
+    # attic runs on this host (homelab/attic.nix), so it is reached over loopback rather than
+    # through Caddy and the tailnet. CI builds and pushes this host's closure there, so the
+    # nightly auto-upgrade downloads instead of building. The circularity is harmless: when
+    # atticd is down the connection is refused at once and fallback builds from source.
+    # Replaced the gapul-dotfiles cachix on 2026-11-30.
     substituters = [
       "https://cache.nixos.org"
       "https://nix-community.cachix.org"
-      "https://gapul-dotfiles.cachix.org"
+      "http://127.0.0.1:8083/dotfiles"
     ];
     trusted-public-keys = [
       "nix-community.cachix.org-1:mB9FSh9qf2dCimDSUo8Zy7bkq5CX+/rkCWyvRCYg3Fs="
-      "gapul-dotfiles.cachix.org-1:tGNGJ7SGHrLAjswSIz673st0AepuNjQombMJO0VUq98="
+      "dotfiles:SoCMyf1gy/bVdmkGJg/PtzwaArs3tbTIUWuWvsMuUl0="
     ];
   };
   programs.nh = {

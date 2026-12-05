@@ -22,15 +22,12 @@
     "flakes"
   ];
 
-  # CI builds and pushes the hosts' closures here, so installing is a download
-  # rather than an hour of compiling on the target. cache.gapul.net is
-  # deliberately absent: it runs on the machine being installed.
+  # Only the public cache. This config's own build cache is cache.gapul.net, which
+  # runs on the machine being installed (and is tailnet only besides), so installing
+  # builds this config's own derivations on the target. The gapul-dotfiles cachix
+  # used to fill that role until 2026-11-30.
   nix.settings.substituters = [
     "https://cache.nixos.org"
-    "https://gapul-dotfiles.cachix.org"
-  ];
-  nix.settings.trusted-public-keys = [
-    "gapul-dotfiles.cachix.org-1:tGNGJ7SGHrLAjswSIz673st0AepuNjQombMJO0VUq98="
   ];
 
   environment.systemPackages = with pkgs; [

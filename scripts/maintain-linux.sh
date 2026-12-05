@@ -29,7 +29,7 @@ just outdated
 # shellcheck disable=SC2154 # rc is assigned inside the trap string
 trap 'rc=$?; rm -rf "$maintenance_lock"; exit $rc' EXIT
 # No `nix flake update` here, as in maintain-macos.sh: the update-flake-lock workflow bumps the
-# lock through a PR that CI builds into cachix. A local bump left flake.lock dirty after every
+# lock through a PR that CI builds into attic. A local bump left flake.lock dirty after every
 # maintain and built inputs nothing had cached; `just update` is there for a bump on purpose.
 just rebuild
 just gc
