@@ -1287,6 +1287,7 @@ in
       lazydocker # TUI for podman/docker
       btop # system monitor
       nvtopPackages.intel # GPU monitor (Intel)
+      vimgolf # vimgolf.com client (`vimgolf put <id>`)
 
       # Hyprland QoL
       hyprpicker # color picker
