@@ -406,7 +406,7 @@ in
   # this machine is permanent, so declare it. Reinstalling took over 30 seconds, which made setup-nix
   # longer than the actual build (56s of setup vs 18s of build, measured 2026-09-10).
   #
-  # nodejs: runtime for the mac-control MCP (a plain `node index.js` checkout) and dsh below.
+  # nodejs: runtime for the mac-control MCP (a plain `node index.js` checkout). dsh below brings its own.
   # playwright-mcp: the Playwright MCP for Claude on this machine (`claude mcp` points at
   # /run/current-system/sw/bin/playwright-mcp). It used to be `npx @playwright/mcp@latest`, which
   # resolved and ran whatever npm served at every session start; unstable tracks npm closely
@@ -450,14 +450,36 @@ in
     # --before holds it to the same 14-day release age as pnpm (home/common.nix): npm resolves
     # dsh and its whole ~90-package tree as of two weeks ago, so a hijacked publish has to
     # survive that long before it runs here. Scripts stay on: node-pty and koffi build at install.
-    (pkgs.writeShellApplication {
-      name = "dsh";
-      bashOptions = [ ];
-      text = ''
-        before="$(/bin/date -u -v-14d +%Y-%m-%dT%H:%M:%SZ)"
-        exec ${pkgs.nodejs_22}/bin/npx -y --before="$before" @deepseek-ai/dsh@latest "$@"
-      '';
-    })
+    # Node is nodejs.org's own darwin-arm64 build, not nixpkgs': dsh's node-addon-require-builtin
+    # pattern-matches machine code inside the node binary and boots only on the official build.
+    # nixpkgs' nodejs_22 and nodejs_24 both die at boot with "Unsupported/no-getter (arm64 getter is
+    # not optional-bti-ldr-x0-this-imm-ret)" (2026-12-05, dsh 0.2.2-rc.5). dsh also wants node >=24.9.
+    # Fixup is off so the binary keeps the exact bytes the addon matches against.
+    (
+      let
+        node = pkgs.stdenvNoCC.mkDerivation rec {
+          pname = "nodejs-official-bin";
+          version = "24.22.3";
+          src = pkgs.fetchurl {
+            url = "https://nodejs.org/dist/v${version}/node-v${version}-darwin-arm64.tar.gz";
+            sha256 = "ff6e17d4874b76d272212b908cc020d6e815fba5a6c7eaaa06add725840307fd";
+          };
+          dontConfigure = true;
+          dontBuild = true;
+          dontFixup = true;
+          installPhase = "cp -R . $out";
+        };
+      in
+      pkgs.writeShellApplication {
+        name = "dsh";
+        bashOptions = [ ];
+        text = ''
+          before="$(/bin/date -u -v-14d +%Y-%m-%dT%H:%M:%SZ)"
+          export PATH="${node}/bin:$PATH"
+          exec ${node}/bin/npx -y --before="$before" @deepseek-ai/dsh@latest "$@"
+        '';
+      }
+    )
   ];
 
   # (An ollama serve LaunchAgent was here, holding ~47G of GGUF weights in ollama's own blob
