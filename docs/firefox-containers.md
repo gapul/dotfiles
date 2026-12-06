@@ -6,11 +6,20 @@ database editing is needed.
 
 - New ordinary tabs use temporary containers.
 - Temporary containers are removed after their last tab closes (`removal = 0`).
+- Temporary container display numbers reuse free numbers (`numberMode = "reuse"`).
+  Existing tabs keep their names until closed; a large number alone does not mean
+  that many containers still exist. Firefox's internal container IDs are separate.
 - Personal, Work, Banking, Shopping and Univ remain permanent login containers.
 - Temporary Containers reads managed preferences when the extension starts. UI
   changes revert at that point. Its first installation skips managed preferences;
   restart Firefox once after installing it. Unspecified preferences use upstream
   defaults, so additional customizations belong in the Nix policy too.
+
+floccus is required to be at least 5.13.0. Versions after 5.11.0 fix tab/group sync
+and interrupted sync reverting changes. After applying the host configuration,
+check the installed version in `about:addons` and restart Firefox to load the
+Temporary Containers policy. Container identities and login cookies are not part
+of floccus tab sync; synced URLs do not reproduce the source tab's login session.
 
 ## Container shortcuts (once per profile)
 

@@ -16,6 +16,9 @@ if ! mkdir "$maintenance_lock" 2>/dev/null; then
   mkdir "$maintenance_lock" 2>/dev/null || { echo "failed to acquire maintenance lock" >&2; exit 1; }
 fi
 echo $$ > "$maintenance_lock/pid"
+# Install cleanup before pull: Git failures must also release the maintenance lock.
+# shellcheck disable=SC2154 # rc is assigned inside the trap string
+trap 'rc=$?; rm -rf "$maintenance_lock"; exit $rc' EXIT
 export DOTFILES_MAINTAIN=1
 # To avoid accidentally maintaining with stale config, first bring our own dotfiles up to date.
 # Only on the main branch (do not pull on a feature branch or when detached). Git operations

@@ -153,6 +153,10 @@ in
   # The actual replacement for vzdump's nightly per-guest snapshots. Dataset
   # properties in hosts/homeserver-disk.nix decide what is included (/nix is not).
   services.zfs.autoSnapshot.enable = true;
+  services.zfs.autoSnapshot.monthly = 2;
+  # Applied without a full switch while unrelated edits are pending. After a
+  # full switch, remove system.control/zfs-snapshot-monthly.service.d/90-retention.conf
+  # under /etc/systemd and /nix/var/nix/gcroots/zfs-monthly-retention.
 
   networking.hostName = "homeserver";
   networking.useDHCP = lib.mkDefault true;
@@ -243,7 +247,7 @@ in
   services.caddy = {
     enable = true;
     virtualHosts = lib.mapAttrs' (
-      name: site: lib.nameValuePair "${name}.gapul.net" (mkVhost site)
+      name: site: lib.nameValuePair (site.host or "${name}.gapul.net") (mkVhost site)
     ) sites;
   };
 
@@ -440,6 +444,32 @@ in
     defaultNetwork.settings.dns_enabled = true;
   };
   virtualisation.oci-containers.backend = "podman";
+
+  # Updates leave old image layers behind. Prune images only: system prune also
+  # removes stopped containers, and volume prune can discard database data.
+  # `until` is image creation age, not time since it became unused. Referenced
+  # images (including stopped containers) remain protected by Podman.
+  # Initially applied alone to avoid switching unrelated pending host edits:
+  # /etc/systemd/system.attached/podman-image-cleanup.{service,timer}, its
+  # timers.target.wants link, and /nix/var/nix/gcroots/podman-image-cleanup.
+  # Remove those bootstrap files/roots once a full switch installs these units.
+  systemd.services.podman-image-cleanup = {
+    description = "Remove unused Podman images older than seven days";
+    serviceConfig = {
+      Type = "oneshot";
+      ExecStart = "${pkgs.podman}/bin/podman image prune --all --force --filter until=168h";
+      Nice = 19;
+      IOSchedulingClass = "idle";
+    };
+  };
+  systemd.timers.podman-image-cleanup = {
+    wantedBy = [ "timers.target" ];
+    timerConfig = {
+      OnCalendar = "*-*-* 04:30:00 Asia/Tokyo";
+      RandomizedDelaySec = "30m";
+      Persistent = true;
+    };
+  };
 
   # Docker Hub rate-limits anonymous pulls per IP, and this house reaches that
   # limit easily — the workaround on the old host was to pull through mirror.gcr.io

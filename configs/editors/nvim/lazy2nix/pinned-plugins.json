@@ -11,6 +11,12 @@
     "rev": "770b265dd115dba96ea5314642e35764654ef08f",
     "hash": "sha256-Gsl/LqUY8szRqYLnDVyDOIDCw+cisoKsS5Fl1zQ+unM="
   },
+  "tcvime": {
+    "owner": "deton",
+    "repo": "tcvime",
+    "rev": "75ee0c1ad1c213929d62697a8dc50f343055b56b",
+    "hash": "sha256-8x4RnlX1KhbHUTWobd+bxSkftXe81PQGOOhcKxgonDE="
+  },
   "typewriter.nvim": {
     "owner": "joshuadanpeterson",
     "repo": "typewriter.nvim",

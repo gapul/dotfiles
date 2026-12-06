@@ -28,9 +28,11 @@ notify() {
     -d "$body" "$NTFY_URL" || true
 }
 
+# The drill DB images create anonymous data volumes. Remove them with their
+# throwaway containers; named production volumes and bind mounts are untouched.
 cleanup() {
-  podman rm -f "$DB_CTR" >/dev/null 2>&1 || true
-  podman rm -f "$MYSQL_CTR" >/dev/null 2>&1 || true
+  podman rm -fv "$DB_CTR" >/dev/null 2>&1 || true
+  podman rm -fv "$MYSQL_CTR" >/dev/null 2>&1 || true
   rm -rf "$WORK"
 }
 trap cleanup EXIT
@@ -85,7 +87,7 @@ done
 #
 # miniflux は 16 だが、こちらのイメージ (17) に流し込める。pg_restore は前方には
 # 流せる。逆 — 新しいダンプを古いサーバへ — は落ちる。
-podman rm -f "$DB_CTR" >/dev/null 2>&1 || true
+podman rm -fv "$DB_CTR" >/dev/null 2>&1 || true
 if podman run -d --name "$DB_CTR" \
   -e POSTGRES_PASSWORD=drill \
   -v "$DUMPS:/dumps:ro" \
@@ -136,7 +138,7 @@ else
 fi
 
 # ── 3. MariaDB ───────────────────────────────────────────────
-podman rm -f "$MYSQL_CTR" >/dev/null 2>&1 || true
+podman rm -fv "$MYSQL_CTR" >/dev/null 2>&1 || true
 if [ -s "$DUMPS/romm.sql" ] && podman run -d --name "$MYSQL_CTR" \
   -e MARIADB_ROOT_PASSWORD=drill \
   docker.io/library/mariadb:11 >/dev/null 2>&1; then

@@ -2,6 +2,7 @@
   lib,
   pkgs,
   brewNix,
+  nixLinuxBuilder,
   cherri,
   llmAgents,
   mocopiMac,
@@ -27,6 +28,7 @@ in
   # settings live here.
   imports = [
     ./darwin-common.nix
+    ./macbook-linux-builder.nix
     ../modules/authorized-keys.nix
     ../modules/darwin-chrome-policy.nix
     ../modules/darwin-helium-policy.nix

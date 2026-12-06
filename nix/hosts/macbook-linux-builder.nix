@@ -25,10 +25,9 @@
     # a fresh inode, or exec failed with "Code Signature Invalid"). Before trusting this builder
     # again, check that this prints nothing: /usr/bin/find /nix/store -flags +compressed -print -quit
     enable = true;
-    # One VM per build, and max-jobs = 2 here (flake.nix), so two can run at once. The resident
-    # models hold most of the 24 GB; 6 GiB each keeps the worst case at 12 GiB. Four vCPUs matches
-    # cores = 4.
-    memorySize = 6 * 1024 * 1024 * 1024;
+    # One VM per build, and max-jobs = 1 on the 16 GiB MacBook (flake.nix).
+    # A 4 GiB guest leaves memory for Adobe and interactive work; use four vCPUs.
+    memorySize = 4 * 1024 * 1024 * 1024;
     cpuCount = 4;
   };
 }

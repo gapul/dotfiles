@@ -96,10 +96,42 @@
         id = "AG20R-8C21B8";
         type = "wifi";
         autoconnect = true;
+        autoconnect-priority = 0;
+        stable-id = "ag20r-home";
       };
       wifi = {
         ssid = "AG20R-8C21B8";
         mode = "infrastructure";
+        band = "bg";
+        # Keep a private MAC stable on this trusted LAN to reuse its DHCP lease.
+        # Other networks retain the global per-connection random MAC policy.
+        cloned-mac-address = "stable";
+        powersave = 2;
+      };
+      wifi-security = {
+        key-mgmt = "wpa-psk";
+        psk = "$AG20R_PSK";
+      };
+      ipv4.method = "auto";
+      ipv6.method = "auto";
+    };
+
+    # A 2.4 GHz extender also advertises this SSID: its name does not select the band.
+    # Prefer the verified fast band while keeping ag20r as the fallback.
+    profiles.ag20r-5g = {
+      connection = {
+        id = "AG20R-8C21B8-5G";
+        type = "wifi";
+        autoconnect = true;
+        autoconnect-priority = 20;
+        stable-id = "ag20r-home";
+      };
+      wifi = {
+        ssid = "AG20R-8C21B8-5G";
+        mode = "infrastructure";
+        band = "a";
+        cloned-mac-address = "stable";
+        powersave = 2;
       };
       wifi-security = {
         key-mgmt = "wpa-psk";

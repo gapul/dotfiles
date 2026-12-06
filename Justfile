@@ -48,20 +48,7 @@ _rebuild-macos force="":
 
 [private]
 _rebuild-linux:
-    #!/usr/bin/env bash
-    set -euo pipefail
-    # On a NixOS host with its own nixosConfigurations entry (nixos-laptop), home-manager is a
-    # NixOS module, so there is no standalone homeConfigurations to switch; rebuild the system.
-    host=$(hostname)
-    if [ -e /etc/NIXOS ] && [ "$(nix eval "{{flake}}#nixosConfigurations" --apply "a: a ? \"$host\"" 2>/dev/null || echo false)" = true ]; then
-      echo "━━━ nixos ($host, home-manager included)"
-      nh os switch "{{flake}}" -H "$host" -q -Q --diff never
-      echo "✓ nixos"
-    else
-      echo "━━━ home-manager"
-      nh home switch -q -Q --diff never
-      echo "✓ home-manager"
-    fi
+    @scripts/rebuild-linux.sh "{{flake}}"
 
 [private]
 _rebuild-windows:
@@ -199,6 +186,11 @@ _brew-formula-upgrade:
 _xcode-upgrade:
     #!/usr/bin/env bash
     set -u
+    host=$(cat "${XDG_CONFIG_HOME:-$HOME/.config}/dotfiles/host" 2>/dev/null || hostname)
+    if [ "$host" = macmini ]; then
+      echo "– Xcode stays on the MacBook; macmini uses Command Line Tools"
+      exit 0
+    fi
     command -v xcodes >/dev/null || { echo "– xcodes not installed, skip"; exit 0; }
     echo "━━━ Xcode (xcodes)"
     aid="$HOME/.config/xcodes/apple_id"; pw="$HOME/.config/xcodes/password"

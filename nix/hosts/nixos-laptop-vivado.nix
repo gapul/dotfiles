@@ -1,20 +1,19 @@
-{ pkgs, user, ... }:
-# AMD/Xilinx Vivado 2020.2 for the FPGA coursework (the same version the old Windows side had,
-# kept in the old Windows roadmap as P9-41). Nix only provides the surroundings: the tool itself is
-# installed by hand from AMD's "All OS installer Single-File Download" into installDir, because
-# the download sits behind an AMD login and an export-control form, and at ~40 GB it does not
-# belong in the store anyway.
-#
-# Vivado is a prebuilt FHS program (it dlopens libtinfo.so.5, libcrypt.so.1, X11 and GTK from
-# /usr/lib), so everything runs inside one buildFHSEnv. The installer runs in it too:
-#   xilinx-shell -c '/path/to/Xilinx_Unified_2020.2_1118_1232/xsetup'
+{
+  pkgs,
+  lib,
+  user,
+  ...
+}:
+# Vivado 2025.2 is the default; keep 2020.2 for older coursework projects.
+# AMD's installer manages the proprietary tools outside the Nix store. Nix provides
+# the FHS runtime, versioned commands and desktop entry. Run the installer inside
+# xilinx-shell too. Since 2025.1 the layout is <root>/<version>/Vivado.
 let
   installDir = "/opt/Xilinx";
-  version = "2020.2";
+  version = "2025.2";
+  vivadoDir = "${installDir}/${version}/Vivado";
 
-  # Vivado 2020.2 still loads libgtk-x11-2.0. Accept the known GTK2 retirement
-  # problem only for this runtime; other GTK2 users keep nixpkgs' default checks.
-  # This is a compatibility exception, not a GTK2 migration or a security fix.
+  # Only the legacy runtime needs GTK2; keep its retirement exception package-local.
   gtk2ForVivado = pkgs.gtk2.overrideAttrs (old: {
     meta = old.meta // {
       problems = builtins.removeAttrs (old.meta.problems or { }) [ "broken" ];
@@ -22,11 +21,13 @@ let
   });
 
   fhs =
-    name: runScript:
+    name: runScript: legacy:
     pkgs.buildFHSEnv {
       inherit name runScript;
       targetPkgs =
-        p: with p; [
+        p:
+        with p;
+        [
           bash
           coreutils
           which
@@ -35,12 +36,14 @@ let
           lsb-release # the installer refuses to start without it
           stdenv.cc.cc.lib
           zlib
-          ncurses5 # libtinfo.so.5
+          pixman # loaded by the 2025.2 Tcl runtime
+          libpng
+          ncurses # libtinfo.so.6 for 2025.2
+          ncurses5 # 2025.2 also loads libncurses.so.5 via libxv_commontasks
           libxcrypt-legacy # libcrypt.so.1, which glibc no longer ships
           libuuid
           libusb1 # hw_server, for the JTAG cables
           glib
-          gtk2ForVivado
           gtk3
           fontconfig
           freetype
@@ -58,6 +61,12 @@ let
           gcc
           binutils
           unzip
+        ]
+        # Bundled DPI-C GCC needs system headers. xsc additionally needs
+        # --gcc_link_options -B/usr/bin/: binutils 2.37 cannot read glibc RELR.
+        ++ lib.optionals (!legacy) [ p.glibc.dev ]
+        ++ lib.optionals legacy [
+          gtk2ForVivado
         ];
       profile = ''
         # The 2020.2 Tcl/Java runtime misparses numbers under non-English locales.
@@ -70,11 +79,15 @@ let
         export LD_LIBRARY_PATH=/usr/lib64''${LD_LIBRARY_PATH:+:$LD_LIBRARY_PATH}
       '';
     };
+  vivado = fhs "vivado" "${vivadoDir}/bin/vivado" false;
 in
 {
   environment.systemPackages = [
-    (fhs "vivado" "${installDir}/Vivado/${version}/bin/vivado")
-    (fhs "xilinx-shell" "bash") # for the installer, and for anything else under installDir
+    vivado
+    (fhs "vivado-2025.2" "${vivadoDir}/bin/vivado" false)
+    (fhs "vivado-2020.2" "${installDir}/Vivado/2020.2/bin/vivado" true)
+    (fhs "xilinx-shell" "bash" false) # for the installer, and for anything else under installDir
+    (fhs "xilinx-shell-2020.2" "bash" true) # legacy installer and command-line tools
     # Launcher entry (the installer's own shortcuts were turned off: they point into installDir
     # without the FHS env). Started from $HOME/cpuex so vivado.log/.jou land there, not in $HOME.
     (pkgs.makeDesktopItem {
@@ -86,11 +99,11 @@ in
           name = "vivado-launch";
           bashOptions = [ ];
           text = ''
-            mkdir -p "$HOME/cpuex" && cd "$HOME/cpuex" && exec /run/current-system/sw/bin/vivado "$@"
+            mkdir -p "$HOME/cpuex" && cd "$HOME/cpuex" && exec ${vivado}/bin/vivado "$@"
           '';
         }
       }/bin/vivado-launch";
-      icon = "${installDir}/Vivado/${version}/doc/images/vivado_logo.png";
+      icon = "${vivadoDir}/doc/images/vivado_logo.png";
       categories = [ "Development" ];
     })
   ];

@@ -13,6 +13,9 @@
 }:
 {
   systemd.services.restore-drill = {
+    # Anonymous-volume cleanup was applied alone while other host edits were pending.
+    # After a full switch, remove /etc/systemd/system.control/restore-drill.service.d/90-cleanup.conf
+    # and /nix/var/nix/gcroots/restore-drill-cleanup to use the generated ExecStart again.
     description = "バックアップから実際に復元してみる";
     path = with pkgs; [
       restic

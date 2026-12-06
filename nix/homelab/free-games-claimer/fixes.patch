@@ -1,0 +1,1504 @@
+--- a/src/platforms/epic-games.js
++++ b/src/platforms/epic-games.js
+@@ -2,8 +2,11 @@
+ import { authenticator } from 'otplib';
+ import path from 'path';
+ import { existsSync, writeFileSync } from 'fs';
+-import { resolve, jsonDb, datetime, filenamify, prompt, confirm, notify, html_game_list, closeContextSafely, log } from '#src/util.js';
++import { resolve, jsonDb, datetime, filenamify, prompt, confirm, notify, html_game_list, closeContextSafely, log, awaitUserCaptchaSolve } from '#src/util.js';
+ import { launchContext, gotoWithRetry } from '#src/browser.js';
++import { pacedClick, pauseBeforeItem, requireFreeCheckout } from '#src/interaction.js';
++import { awaitManualCondition } from '#src/manual-challenge.js';
++import { awaitEpicCheckout, englishEpicProductUrl, epicProductId, normalizeEpicRecords, EPIC_PURCHASE_SELECTOR } from '#src/epic-checkout.js';
+ import { cfg } from '#src/config.js';
+ import { siteVersion } from '#src/sites.js';
+ import { getMobileGames } from '#src/epic-games-mobile.js';
+@@ -217,6 +220,7 @@
+   user = await page.locator('egs-navigation').getAttribute('displayname'); // 'null' if !isloggedin
+   log.status('User', user);
+   db.data[user] ||= {};
++  normalizeEpicRecords(db.data[user]);
+   if (cfg.time) console.timeEnd('login');
+   if (cfg.time) console.time('claim all games');
+ 
+@@ -346,7 +350,7 @@
+ 
+   const titleCounts = {};
+   for (const url of urls) {
+-    const id = url.split('/').pop();
++    const id = epicProductId(url);
+     const t = db.data[user][id]?.title || id;
+     titleCounts[t] = (titleCounts[t] || 0) + 1;
+   }
+@@ -368,7 +372,7 @@
+ 
+   for (const url of urls) {
+     if (cfg.time) console.time('claim game');
+-    const skipId = url.split('/').pop();
++    const skipId = epicProductId(url);
+     if (db.data[user][skipId]?.status == 'claimed') {
+       const knownTitle = db.data[user][skipId]?.title || skipId;
+       if (!loggedTitles.has(knownTitle) && !ownedLogged.has(knownTitle)) {
+@@ -400,7 +404,8 @@
+       break;
+     }
+     try {
+-      await page.goto(url); // , { waitUntil: 'domcontentloaded' });
++      await pauseBeforeItem(page);
++      await page.goto(englishEpicProductUrl(url)); // , { waitUntil: 'domcontentloaded' });
+     } catch (e) {
+       // Recoverable navigation-transport failure: log with the URL that
+       // was in flight (so the next diagnostics submission tells us
+@@ -409,7 +414,7 @@
+       // the outer error handler still surfaces it as a diagnostic.
+       if (isRecoverableEpicPageError(e)) {
+         log.fail(`page.goto ${url} — ${String(e.message || e).split('\n')[0]} — skipping this game`);
+-        notify_games.push({ title: skipId, url, status: 'failed: browser closed / network transient during navigation' });
++        notify_games.push({ title: skipId, url, status: 'failed', details: 'Browser closed / network transient during navigation' });
+         if (cfg.time) console.timeEnd('claim game');
+         // If the whole page is gone, no subsequent goto in this loop
+         // will succeed either — break instead of continue.
+@@ -430,15 +435,18 @@
+     // logged on failure so the next diagnostics submission identifies
+     // which page caused it without needing a debug rerun.
+     try {
+-      await page.waitForFunction(
+-        () => {
+-          const btn = document.querySelector('button[data-testid="purchase-cta-button"]');
+-          return btn && /[ei]/i.test(btn.textContent) && btn.textContent != 'Loading';
+-        }
+-      );
++      await awaitManualCondition(page, async () => {
++        const text = await page.locator(EPIC_PURCHASE_SELECTOR).first().textContent({ timeout: 1000 }).catch(() => '');
++        return Boolean(text?.trim()) && !/^(loading|読み込み中)[.…]*$/i.test(text.trim());
++      }, { service: 'epic-games', label: skipId, waitForUser: awaitUserCaptchaSolve, timeoutMs: cfg.timeout });
+     } catch (e) {
++      if (e.manualChallengePending) {
++        log.warn(e.message);
++        notify_games.push({ title: skipId, url, status: 'failed', details: 'Manual hCaptcha verification pending' });
++        break;
++      }
+       log.fail(`CTA button never loaded for ${url} (${e.message?.split('\n')[0] || e}) — skipping this game`);
+-      notify_games.push({ title: skipId, url, status: 'failed: CTA never loaded' });
++      notify_games.push({ title: skipId, url, status: 'failed', details: 'CTA never loaded' });
+       if (cfg.time) console.timeEnd('claim game');
+       continue;
+     }
+@@ -450,24 +458,11 @@
+     // networkidle is best-effort capped at 5s — strictness loses races,
+     // we'd rather under-wait than block a healthy page.
+     await page.waitForLoadState('networkidle', { timeout: 5000 }).catch(() => { });
+-    const purchaseBtn = page.locator('button[data-testid="purchase-cta-button"]').first();
++    const purchaseBtn = page.locator(EPIC_PURCHASE_SELECTOR).first();
+     const btnText = (await purchaseBtn.innerText()).toLowerCase(); // barrier to block until page is loaded
+-    // v2.11.2: locale-portable already-owned detection. Steggl's #141 —
+-    // German UI renders "In der Bibliothek" instead of "In library", so
+-    // the string comparison below missed it; the else-branch then clicked
+-    // the disabled button and waited 180s for it to enable. Epic disables
+-    // the purchase CTA the moment ownership resolves, regardless of
+-    // locale, so the disabled attribute is the reliable structural signal.
+-    // Text-based detection stays as the primary path (fast, doesn't need
+-    // an extra roundtrip) and locale variants are matched below; disabled
+-    // state is the fallback catch-all.
+-    const btnDisabled = await purchaseBtn.isDisabled().catch(() => false);
+-    // v2.11.7: use the shared isOwnedText predicate. Pre-click check still
+-    // adds the disabled-attribute as a positive signal (that's a valid
+-    // already-owned indicator BEFORE any click — post-click loading spinner
+-    // trap was fixed in v2.11.4).
++    // Disabled can also mean loading/unavailable; only owned text proves ownership.
+     const btnTextIndicatesOwned = isOwnedText(btnText);
+-    const isOwnedByButton = btnTextIndicatesOwned || btnDisabled;
++    const isOwnedByButton = btnTextIndicatesOwned;
+ 
+     // click Continue if 'This game contains mature content recommended only for ages 18+'
+     if (await page.locator('button:has-text("Continue")').count() > 0) {
+@@ -498,7 +493,7 @@
+     } else {
+       title = await page.locator('h1').first().innerText();
+     }
+-    const game_id = page.url().split('/').pop();
++    const game_id = epicProductId(page.url());
+     const existedInDb = db.data[user][game_id];
+     db.data[user][game_id] ||= { title, time: datetime(), url: page.url() }; // this will be set on the initial run only!
+     if (bundle_includes) log.info(`${title} includes: ${bundle_includes.join(', ')}`);
+@@ -506,12 +501,6 @@
+     notify_games.push(notify_game); // status is updated below
+ 
+     if (isOwnedByButton) {
+-      // Log the exact text on disabled-only paths so we can extend
+-      // OWNED_TEXTS if a locale slips through. Suppressed on English
+-      // matches to avoid log noise on the common path.
+-      if (!btnTextIndicatesOwned && btnDisabled) {
+-        log.info(`Detected already-owned via disabled button (text was "${btnText}") — extend OWNED_TEXTS in epic-games.js to match this locale`);
+-      }
+       if (!ownedLogged.has(title) && !loggedTitles.has(title)) {
+         log.owned(title);
+         ownedLogged.add(title);
+@@ -541,8 +530,7 @@
+       // detection as the primary path above (disabled attribute + text
+       // variants).
+       const recheckText = (await purchaseBtn.innerText().catch(() => btnText)).toLowerCase();
+-      const recheckDisabled = await purchaseBtn.isDisabled().catch(() => false);
+-      const recheckOwned = isOwnedText(recheckText) || recheckDisabled;
++      const recheckOwned = isOwnedText(recheckText);
+       if (recheckOwned) {
+         log.ok(`${title} — already in library (lagged ownership state)`);
+         notify_game.status = 'existed';
+@@ -553,7 +541,21 @@
+       }
+       log.game(title, `claiming (${btnText})`);
+       let captchaDetected = false;
+-      await purchaseBtn.click({ delay: 11 }); // got stuck here without delay (or mouse move), see #75, 1ms was also enough
++      const clicked = await pacedClick(page, purchaseBtn, async () => {
++        const text = (await purchaseBtn.innerText()).trim().toLowerCase();
++        if (isOwnedText(text)) return false;
++        if (text !== 'get' || await purchaseBtn.isDisabled()) {
++          throw new Error('Epic free Get button is no longer available');
++        }
++        return true;
++      });
++      if (!clicked) {
++        log.owned(title);
++        notify_game.status = 'existed';
++        db.data[user][game_id].status = 'manual';
++        if (cfg.time) console.timeEnd('claim game');
++        continue;
++      }
+ 
+       // click Continue if 'Device not supported. This product is not compatible with your current device.' - avoided by Windows userAgent?
+       page.locator('button').filter({ hasText: RX_CONTINUE }).first().click().catch(_ => { });
+@@ -582,8 +584,7 @@
+       let iframe;
+       try {
+         // it then creates an iframe for the purchase
+-        await page.waitForSelector('#webPurchaseContainer iframe'); // TODO needed?
+-        iframe = page.frameLocator('#webPurchaseContainer iframe');
++        iframe = await awaitEpicCheckout(page, { service: 'epic-games', label: title, waitForUser: awaitUserCaptchaSolve, timeoutMs: cfg.timeout });
+         // skip game if unavailable in region, https://github.com/vogler/free-games-claimer/issues/46 TODO check games for account's region
+         if (await iframe.locator(':has-text("unavailable in your region")').count() > 0) {
+           log.skip(title, 'unavailable in your region');
+@@ -623,7 +624,7 @@
+         // Locale variants added for Steggl's #141 followup — German
+         // (Zur Bibliothek hinzufügen / Bestellung abschließen / Jetzt kaufen).
+         // Extend RX_ADD_LIBRARY at the top of this block for other locales.
+-        await iframe.locator('button').filter({ hasText: RX_ADD_LIBRARY }).filter({ hasNot: iframe.locator('.payment-loading--loading') }).first().click({ delay: 11 });
++        await pacedClick(page, iframe.locator('button').filter({ hasText: RX_ADD_LIBRARY }).filter({ hasNot: iframe.locator('.payment-loading--loading') }).first(), () => requireFreeCheckout(iframe));
+ 
+         // I Agree button is only shown for EU accounts! https://github.com/vogler/free-games-claimer/pull/7#issuecomment-1038964872
+         const btnAgree = iframe.locator('button').filter({ hasText: RX_ACCEPT });
+@@ -673,25 +674,26 @@
+         // Success signal is now text-only via the locale-portable regexes:
+         // modal-copy match OR CTA text transitioning to a known "owned"
+         // string. Both are only true AFTER Epic confirms the purchase.
+-        await Promise.race([
+-          page.getByText(RX_ORDER_SUCCESS).first().waitFor({ state: 'attached' }),
+-          page.locator('button').filter({ hasText: new RegExp(RX_CONTINUE_BROWSING.source + '|' + RX_DOWNLOAD_LAUNCHER.source, 'i') }).first().waitFor({ state: 'visible' }),
+-          // Same owned-text semantics as the shared isOwnedText predicate,
+-          // inlined here because waitForFunction runs in the browser context
+-          // where the helper isn't reachable. Kept in sync via OWNED_TEXTS_GLOBAL.
+-          page.waitForFunction((ownedList) => {
+-            const btn = document.querySelector('button[data-testid="purchase-cta-button"]');
+-            if (!btn) return false;
+-            const txt = (btn.innerText || '').trim().toLowerCase();
+-            if (!txt || txt === 'loading') return false;
+-            return ownedList.some(t => txt === t || txt.startsWith(t));
+-          }, { timeout: cfg.timeout }, OWNED_TEXTS_GLOBAL),
+-        ]);
++        await awaitManualCondition(page, async () => {
++          for (const scope of [page, iframe]) {
++            if (await scope.getByText(RX_ORDER_SUCCESS).first().isVisible().catch(() => false)) return true;
++            if (await scope.locator('button').filter({ hasText: new RegExp(RX_CONTINUE_BROWSING.source + '|' + RX_DOWNLOAD_LAUNCHER.source, 'i') }).first().isVisible().catch(() => false)) return true;
++          }
++          const text = await page.locator(EPIC_PURCHASE_SELECTOR).evaluateAll(buttons => buttons[0]?.textContent || '');
++          return isOwnedText(text.trim().toLowerCase());
++        }, { service: 'epic-games', label: title, waitForUser: awaitUserCaptchaSolve, timeoutMs: cfg.timeout });
+         db.data[user][game_id].status = 'claimed';
+         db.data[user][game_id].time = datetime(); // claimed time overwrites failed/dryrun time
+         log.ok(`${title} — claimed!`);
+         // context.setDefaultTimeout(cfg.timeout);
+       } catch (e) {
++        if (e.manualChallengePending) {
++          log.warn(e.message);
++          notify_game.status = 'failed';
++          notify_game.details = 'Manual hCaptcha verification pending; remaining games were deferred.';
++          db.data[user][game_id].status = 'failed: captcha pending';
++          break;
++        }
+         if (cfg.debug) console.error(e);
+         // Race timed out — but the click may have succeeded anyway. Probe
+         // the listing's CTA first: if it now reads "In Library" we claimed
+@@ -704,7 +706,7 @@
+         // 2026-05-14 on Arranger).
+         let recoveredViaCta = false;
+         try {
+-          const ctaLoc = page.locator('button[data-testid="purchase-cta-button"]').first();
++          const ctaLoc = page.locator(EPIC_PURCHASE_SELECTOR).first();
+           // v2.11.5: stability check for the recovery-probe. v2.11.4 could
+           // false-positive on a transient owned-flash during Epic's failed-
+           // transaction rollback (German UI shows "In der Bibliothek" briefly).
+@@ -780,21 +782,20 @@
+     for (const retry of captchaRetries) {
+       log.info(`Retrying ${retry.title}...`);
+       try {
+-        await page.goto(retry.url, { waitUntil: 'domcontentloaded' });
+-        await page.waitForFunction(
+-          () => {
+-            const btn = document.querySelector('button[data-testid="purchase-cta-button"]');
+-            return btn && /[ei]/i.test(btn.textContent) && btn.textContent != 'Loading';
+-          }
+-        );
+-        const purchaseBtn = page.locator('button[data-testid="purchase-cta-button"]').first();
++        await pauseBeforeItem(page);
++        await page.goto(englishEpicProductUrl(retry.url), { waitUntil: 'domcontentloaded' });
++        await awaitManualCondition(page, async () => {
++          const text = await page.locator(EPIC_PURCHASE_SELECTOR).first().textContent({ timeout: 1000 }).catch(() => '');
++          return Boolean(text?.trim()) && !/^(loading|読み込み中)[.…]*$/i.test(text.trim());
++        }, { service: 'epic-games', label: retry.title, waitForUser: awaitUserCaptchaSolve, timeoutMs: cfg.timeout });
++        const purchaseBtn = page.locator(EPIC_PURCHASE_SELECTOR).first();
+         const btnText = (await purchaseBtn.innerText()).toLowerCase();
+         if (btnText === 'in library') {
+           log.ok(`${retry.title} — claimed (already in library after retry)`);
+           retry.status = 'claimed';
+           retry.details = '';
+           retry.captcha = false;
+-          const game_id = page.url().split('/').pop();
++          const game_id = epicProductId(page.url());
+           db.data[user][game_id].status = 'claimed';
+           continue;
+         }
+@@ -805,11 +806,20 @@
+           continue;
+         }
+         log.game(retry.title, 'claiming (retry)');
+-        await purchaseBtn.click({ delay: 11 });
++        const clicked = await pacedClick(page, purchaseBtn, async () => {
++          const text = (await purchaseBtn.innerText()).trim().toLowerCase();
++          if (isOwnedText(text)) return false;
++          if (text !== 'get' || await purchaseBtn.isDisabled()) throw new Error('Epic free Get button is no longer available');
++          return true;
++        });
++        if (!clicked) {
++          retry.status = 'existed';
++          retry.captcha = false;
++          continue;
++        }
+         page.click('button:has-text("Continue")').catch(_ => { });
+         page.click('button:has-text("Yes, buy now")').catch(_ => { });
+-        await page.waitForSelector('#webPurchaseContainer iframe');
+-        const iframe = page.frameLocator('#webPurchaseContainer iframe');
++        const iframe = await awaitEpicCheckout(page, { service: 'epic-games', label: retry.title, waitForUser: awaitUserCaptchaSolve, timeoutMs: cfg.timeout });
+         const btnAgree = iframe.locator('button:has-text("I Accept")');
+         btnAgree.waitFor().then(() => btnAgree.click()).catch(_ => { });
+         // Epic relabeled the confirm button from "Place Order" → "Add to
+@@ -817,7 +827,7 @@
+         // every claim silently timed out because the old selector no
+         // longer matched. Accept either text so we stay resilient if Epic
+         // flips back or surfaces "Place Order" in some regions/flows.
+-        await iframe.locator('button:has-text("Add to library"):not(:has(.payment-loading--loading)), button:has-text("Place Order"):not(:has(.payment-loading--loading))').first().click({ delay: 11 });
++        await pacedClick(page, iframe.locator('button:has-text("Add to library"):not(:has(.payment-loading--loading)), button:has-text("Place Order"):not(:has(.payment-loading--loading))').first(), () => requireFreeCheckout(iframe));
+         // Same three-signal race as the main claim path above — see the
+         // fuller comment there. Modal-text + popup-buttons + CTA-flip,
+         // whichever fires first wins.
+@@ -834,21 +844,15 @@
+         // Success signal is now text-only via the locale-portable regexes:
+         // modal-copy match OR CTA text transitioning to a known "owned"
+         // string. Both are only true AFTER Epic confirms the purchase.
+-        await Promise.race([
+-          page.getByText(RX_ORDER_SUCCESS).first().waitFor({ state: 'attached' }),
+-          page.locator('button').filter({ hasText: new RegExp(RX_CONTINUE_BROWSING.source + '|' + RX_DOWNLOAD_LAUNCHER.source, 'i') }).first().waitFor({ state: 'visible' }),
+-          // Same owned-text semantics as the shared isOwnedText predicate,
+-          // inlined here because waitForFunction runs in the browser context
+-          // where the helper isn't reachable. Kept in sync via OWNED_TEXTS_GLOBAL.
+-          page.waitForFunction((ownedList) => {
+-            const btn = document.querySelector('button[data-testid="purchase-cta-button"]');
+-            if (!btn) return false;
+-            const txt = (btn.innerText || '').trim().toLowerCase();
+-            if (!txt || txt === 'loading') return false;
+-            return ownedList.some(t => txt === t || txt.startsWith(t));
+-          }, { timeout: cfg.timeout }, OWNED_TEXTS_GLOBAL),
+-        ]);
+-        const game_id = page.url().split('/').pop();
++        await awaitManualCondition(page, async () => {
++          for (const scope of [page, iframe]) {
++            if (await scope.getByText(RX_ORDER_SUCCESS).first().isVisible().catch(() => false)) return true;
++            if (await scope.locator('button').filter({ hasText: new RegExp(RX_CONTINUE_BROWSING.source + '|' + RX_DOWNLOAD_LAUNCHER.source, 'i') }).first().isVisible().catch(() => false)) return true;
++          }
++          const text = await page.locator(EPIC_PURCHASE_SELECTOR).evaluateAll(buttons => buttons[0]?.textContent || '');
++          return isOwnedText(text.trim().toLowerCase());
++        }, { service: 'epic-games', label: retry.title, waitForUser: awaitUserCaptchaSolve, timeoutMs: cfg.timeout });
++        const game_id = epicProductId(page.url());
+         db.data[user][game_id].status = 'claimed';
+         db.data[user][game_id].time = datetime();
+         log.ok(`${retry.title} — claimed on retry!`);
+@@ -856,6 +860,12 @@
+         retry.details = '';
+         retry.captcha = false;
+       } catch (e) {
++        if (e.manualChallengePending) {
++          retry.status = 'failed';
++          retry.details = 'Manual hCaptcha verification pending; remaining retries were deferred.';
++          log.warn(e.message);
++          break;
++        }
+         log.fail(`${retry.title} — retry failed`);
+         if (cfg.debug) console.error(e);
+         retry.details = `Retry also failed. Game: ${retry.url}`;
+--- a/src/platforms/fab.js
++++ b/src/platforms/fab.js
+@@ -1,8 +1,10 @@
+ import { chromium } from 'patchright';
+ import { authenticator } from 'otplib';
+ import { existsSync } from 'fs';
+-import { resolve, jsonDb, datetime, filenamify, prompt, confirm, notify, html_game_list, closeContextSafely, log } from '#src/util.js';
++import { resolve, jsonDb, datetime, filenamify, prompt, confirm, notify, html_game_list, closeContextSafely, log, awaitUserCaptchaSolve } from '#src/util.js';
+ import { launchContext, gotoWithRetry } from '#src/browser.js';
++import { pacedClick, pauseBeforeItem, requireFreeCheckout, waitForFabConfirmation } from '#src/interaction.js';
++import { awaitCheckoutReady } from '#src/manual-challenge.js';
+ import { cfg } from '#src/config.js';
+ import { siteVersion } from '#src/sites.js';
+ 
+@@ -212,6 +214,7 @@
+     }
+ 
+     try {
++      await pauseBeforeItem(page);
+       await page.goto(url, { waitUntil: 'domcontentloaded' });
+       await page.waitForLoadState('networkidle', { timeout: 8000 }).catch(() => {});
+       const title = (await page.locator('h1').first().innerText().catch(() => id)).trim() || id;
+@@ -273,8 +276,21 @@
+       }
+ 
+       log.game(title, viaCheckout ? 'claiming (Buy now → €0 checkout)' : 'claiming');
+-      await acquire.scrollIntoViewIfNeeded().catch(() => {});
+-      await acquire.click({ delay: 11 });
++      const clicked = await pacedClick(page, acquire, async () => {
++        if (await isOwned()) return false;
++        const free = viaCheckout
++          ? await page.locator('text=/-100\\s*%|free\\*/i').first().isVisible().catch(() => false)
++          : await addLib.isVisible().catch(() => false);
++        if (!free || await acquire.isDisabled()) throw new Error('FAB free acquire button is no longer available');
++        return true;
++      });
++      if (!clicked) {
++        log.owned(title);
++        notify_asset.status = 'existed';
++        db.data[user][id].status = 'existed';
++        if (cfg.time) console.timeEnd('claim asset');
++        continue;
++      }
+ 
+       if (viaCheckout) {
+         // "Buy now" opens FAB's checkout for the €0 order. Walk it
+@@ -283,7 +299,7 @@
+         // and dropped the [role=dialog] scope after ypurpl's #127 showed
+         // all Buy-now attempts uniformly failing on live free assets —
+         // FAB may render checkout as a full-page nav rather than a modal.
+-        await page.waitForTimeout(4000);
++        await awaitCheckoutReady(page, 'iframe[src*="/payment/web/purchase"]', { service: 'fab', label: title, waitForUser: awaitUserCaptchaSolve, timeoutMs: cfg.timeout });
+         const terms = page.locator('[role="dialog"] input[type="checkbox"], input[type="checkbox"][name*="eula" i], input[type="checkbox"][name*="terms" i], input[type="checkbox"][name*="agree" i], form input[type="checkbox"]:not(:checked)').first();
+         const termsPresent = await terms.count().catch(() => 0);
+         const termsChecked = termsPresent ? await terms.isChecked().catch(() => true) : true;
+@@ -318,7 +334,26 @@
+         const raceStart = Date.now();
+         let picked = null;
+         while (Date.now() - raceStart < 15000) {
+-          for (const c of candidates) {
++          // FAB embeds its free checkout in a separate document. Only
++          // inspect the known FAB checkout URL, never captcha/third-party frames.
++          const frameCandidates = [];
++          for (const frame of page.frames()) {
++            let url;
++            try {
++              url = new URL(frame.url());
++            } catch {
++              continue;
++            }
++            if (url.origin !== 'https://www.fab.com' || url.pathname !== '/payment/web/purchase') continue;
++            // Keep this path restricted to the explicit free-order flow.
++            if (!await frame.getByText('This is free. Add it to your library to get started.', { exact: true }).isVisible().catch(() => false)) continue;
++            frameCandidates.push({
++              name: 'FAB free checkout iframe',
++              scope: frame,
++              loc: frame.getByRole('button', { name: /^add\s*to\s*(my\s*)?library$/i }).first(),
++            });
++          }
++          for (const c of [...frameCandidates, ...candidates]) {
+             const n = await c.loc.count().catch(() => 0);
+             if (n > 0 && await c.loc.isVisible().catch(() => false)) {
+               picked = c;
+@@ -330,7 +365,7 @@
+         }
+         if (picked) {
+           if (cfg.debug) console.log(`  place-order CTA matched: ${picked.name}`);
+-          await picked.loc.click({ delay: 11 }).catch(() => {});
++          await pacedClick(page, picked.loc, () => requireFreeCheckout(picked.scope || page));
+         } else if (cfg.debug) {
+           console.log('  no place-order CTA matched any known label — capturing full URL:', page.url());
+         }
+@@ -341,9 +376,10 @@
+       // listing as a fallback before deciding.
+       let claimed = false;
+       try {
+-        await page.locator('text=/saved in my library|added to (my )?library|in your library|view in launcher|view in my library/i').first().waitFor({ state: 'visible', timeout: cfg.timeout });
++        await waitForFabConfirmation(page, cfg.timeout, awaitUserCaptchaSolve);
+         claimed = true;
+-      } catch {
++      } catch (error) {
++        if (error.manualChallengePending) throw error;
+         // v2.9.1: capture the actual failed-checkout state BEFORE the fallback
+         // re-nav overwrites it — otherwise every failure screenshot shows the
+         // clean product page (see ypurpl's #127). This is our only window into
+@@ -377,6 +413,10 @@
+       log.fail(`${db.data[user][id]?.title || id} — failed to claim`);
+       const p = screenshot('failed', `${filenamify(id)}_${filenamify(datetime())}.png`);
+       if (p) await page.screenshot({ path: p, fullPage: true }).catch(() => {});
++      if (e.manualChallengePending) {
++        log.warn(e.message);
++        break;
++      }
+     }
+     if (cfg.time) console.timeEnd('claim asset');
+   }
+--- a/src/panel/panel.js
++++ b/src/panel/panel.js
+@@ -1,9 +1,10 @@
+ import http from 'node:http';
+ import { spawn, execFile } from 'node:child_process';
+-import { watch, readFileSync, writeFileSync, existsSync, mkdirSync } from 'node:fs';
++import { watch, readFileSync, writeFileSync, existsSync, mkdirSync, renameSync } from 'node:fs';
+ import path from 'node:path';
+ import { datetime, notify, jsonDb, normalizeTitle, cleanProfileLocks, readDigestBuffer, markDigestFlushed, stripGpTail, dataDir, rootDir } from '#src/util.js';
+ import { launchContext } from '#src/browser.js';
++import { createRunMarkerParser, updateServiceHealth, createRunFailureNotifier } from '#src/run-health.js';
+ import { cfg } from '#src/config.js';
+ import { describeConfig, patchConfig, describeEnv, getSchedulerConfig, CONFIG_FILE_PATH } from '#src/app-config.js';
+ import { SITES as SITE_REGISTRY, getLoginSitesById, getClaimScriptOrder, getLinkedActiveMap, getClaimDbFiles, getServiceRows, normalizeClaimCommand } from '#src/sites.js';
+@@ -1615,7 +1616,25 @@
+   // Aggregator for the run-level footer. Each service emits one [run]
+   // marker on clean exit; the runner sums the metrics across all of
+   // them into a single run-complete line.
++  const failedServices = new Set();
++  const runFailureNotice = createRunFailureNotifier(
++    body => notify(body, { kind: 'action', title: 'free-games: 取得失敗' }),
++    cfg.public_url,
++  );
+   const runAgg = { services: 0, claimed: 0, skipped: 0, failed: 0, alreadyOwned: 0, tracked: 0, new: 0, pointsEarned: 0, onPage: 0, coins: 0 };
++  const seenServices = new Set();
++  const runMarkers = createRunMarkerParser((siteId, metrics) => {
++    if (seenServices.has(siteId)) return;
++    seenServices.add(siteId);
++    const failed = metrics.failed || 0;
++    if (failed > 0) failedServices.add(siteId);
++    if (!failed) recordLastRunSuccess(siteId);
++    recordServiceHealth(siteId, failed);
++    runAgg.services++;
++    for (const [key, value] of Object.entries(metrics)) {
++      if (Object.hasOwn(runAgg, key) && key !== 'services') runAgg[key] += value;
++    }
++  });
+ 
+   // detached:true makes bash the leader of a new process group so the
+   // Stop endpoint can SIGTERM the whole group (bash + node children +
+@@ -1671,13 +1690,7 @@
+       // The `ok` keyword carries success — `recordLastRunSuccess` only
+       // fires when present. matchAll because microsoft.js emits two
+       // markers (microsoft + microsoft-mobile) at the end of the run.
+-      for (const m of text.matchAll(/\[run\] service=(\S+) ok((?:\s+\w+=\d+)*)/g)) {
+-        recordLastRunSuccess(m[1]);
+-        runAgg.services++;
+-        for (const f of m[2].matchAll(/(\w+)=(\d+)/g)) {
+-          if (runAgg[f[1]] != null) runAgg[f[1]] += Number(f[2]);
+-        }
+-      }
++      runMarkers.push(text);
+       const lines = text.split('\n').filter(l => l.length);
+       lines.forEach(l => {
+         // [run] markers are the parser-only sibling of the human "summary:"
+@@ -1760,8 +1773,27 @@
+       }
+     };
+ 
+-    child.on('close', code => {
+-      runStatus = code === 0 ? 'success' : 'finished';
++    child.on('close', (code, signal) => {
++      const stopped = child.fgcStopRequested === true;
++      runMarkers.flush();
++      // A preceding script may crash while the final shell command exits 0.
++      // Missing summaries count as failures, except on an intentional Stop.
++      if (!stopped) {
++        for (const entry of CLAIM_SCRIPT_ORDER) {
++          const ids = [entry.id].concat(entry.linkedWith ? [entry.linkedWith] : []);
++          if (!cmd.includes('node ' + entry.script) || ids.some(id => seenServices.has(id))) continue;
++          failedServices.add(entry.id);
++          recordServiceHealth(entry.id, 1);
++          runAgg.services++;
++          runAgg.failed++;
++          const message = `${entry.id}: no completed service summary (script may have failed)`;
++          console.warn(`[${datetime()}] ${message}`);
++          runLog.push({ type: 'stderr', text: message, time: datetime() });
++        }
++      }
++      runStatus = code !== 0 ? 'finished' : runAgg.failed > 0 ? 'partial' : 'success';
++      void runFailureNotice({ failed: runAgg.failed, code, signal, stopped, services: [...failedServices], source: runSource })
++        .catch(error => console.warn(`Run-failure notification failed: ${error.message}`));
+       // Run-level footer summarises the aggregated [run] markers. claimed
+       // and skipped always show (even when zero) so users can scan
+       // vertically for the headline counts. Other fields appear only when
+@@ -1792,6 +1824,7 @@
+         source: runSource,
+         exitCode: code,
+         status: runStatus,
++        failed: runAgg.failed,
+         durationSec: runStartedAt ? Math.round((Date.now() - runStartedAt) / 1000) : null,
+       };
+       // If this run included microsoft.js (any source — scheduled, manual,
+@@ -1812,7 +1845,7 @@
+       }
+       // Persist before clearing the closure-captured runSource/runStartedAt
+       // so the history entry has the right metadata.
+-      void persistRunHistory(code, null);
++      void persistRunHistory(code, runAgg.failed > 0 ? `${runAgg.failed} claims failed` : null);
+       runProcess = null;
+       runSource = null;
+       runStartedAt = null;
+@@ -1822,6 +1855,8 @@
+     });
+ 
+     child.on('error', err => {
++      void runFailureNotice({ code: -1, stopped: child.fgcStopRequested === true, source: runSource, services: [...failedServices], error: err.message })
++        .catch(error => console.warn(`Run-failure notification failed: ${error.message}`));
+       runStatus = 'error';
+       runLog.push({ type: 'system', text: `Error: ${err.message}`, time: datetime() });
+       lastRun = {
+@@ -1929,6 +1964,26 @@
+ // emit their `[RUN-SUCCESS] service=<id>` marker (parsed in the stdout
+ // handler), persisted to data/last-runs.json so the Sessions tab can show
+ // "Last Successful Run …" on each card across panel restarts.
++// Independent of last-success timestamps: retain streaks across panel restarts.
++const SERVICE_HEALTH_FILE = dataDir('service-health.json');
++let serviceHealth = {};
++try {
++  const parsed = JSON.parse(readFileSync(SERVICE_HEALTH_FILE, 'utf8'));
++  if (parsed && typeof parsed === 'object' && !Array.isArray(parsed)) serviceHealth = parsed;
++} catch (error) {
++  if (error.code !== 'ENOENT') console.warn(`[${datetime()}] service-health load failed: ${error.message}`);
++}
++function recordServiceHealth(siteId, failed) {
++  const result = updateServiceHealth(serviceHealth[siteId], failed, datetime());
++  serviceHealth[siteId] = result.state;
++  try {
++    writeFileSync(`${SERVICE_HEALTH_FILE}.tmp`, JSON.stringify(serviceHealth, null, 2) + '\n');
++    renameSync(`${SERVICE_HEALTH_FILE}.tmp`, SERVICE_HEALTH_FILE);
++  } catch (error) {
++    console.warn(`[${datetime()}] service-health save failed: ${error.message}`);
++  }
++}
++
+ const LAST_RUNS_FILE = dataDir('last-runs.json');
+ let lastRunSuccess = {};
+ function loadLastRuns() {
+@@ -4808,6 +4863,7 @@
+     const sourceLabels = {
+       gamerpower: 'GamerPower',
+       freegamefindings: 'FGF',
++      'itch-io': 'itch.io',
+       indiegala: 'IndieGala',
+       psn: 'PSN',
+       xbox: 'Xbox',
+@@ -4868,6 +4924,7 @@
+   // Watcher sources use their full name; aggregators shorten to GP/FGF.
+   const sourceLabelMap = {
+     gp: 'GP', fgf: 'FGF',
++    'itch-io': 'itch.io',
+     indiegala: 'IndieGala', psn: 'PSN', xbox: 'Xbox',
+     fanatical: 'Fanatical', 'humble-bundle': 'Humble',
+     'lenovo-gaming': 'Lenovo', ubisoft: 'Ubisoft',
+@@ -7746,7 +7803,7 @@
+     stripText = '● Login needed for: ' + missing;
+   } else if (state.allLoggedIn && totalCount > 0) {
+     const label = totalCount === 1 ? 'session' : 'sessions';
+-    if (state.runStatus === 'finished') {
++    if (state.runStatus === 'finished' || state.runStatus === 'partial' || state.lastRun?.status === 'partial') {
+       stripKind = 'warn';
+       stripText = '● All ' + totalCount + ' ' + label + ' OK · last run had errors — check Logs';
+     } else {
+@@ -9252,7 +9309,7 @@
+             : { state: 'manual', label: 'Enable Epic mobile games in Settings to auto-claim — or claim manually' };
+           case 'steam':             return { state: 'auto',   label: 'Auto-claimed by Steam collector' };
+           case 'gog':               return { state: 'notify', label: 'Notify-only — claim manually via the link (GOG claim UIs vary)' };
+-          case 'itch-io':           return { state: 'manual', label: 'Itch.io — claim manually via the link' };
++          case 'itch-io':           return { state: 'notify', label: 'itch.io watcher tracks 100% off games and assets — claim manually via the link' };
+           case 'indiegala':         return { state: 'notify', label: 'IndieGala watcher tracks these — claim manually via the link when the watcher pings' };
+           case 'stove':             return { state: 'manual', label: 'STOVE storefront — claim manually via the link' };
+           case 'prime-gaming':      return { state: 'manual', label: 'Prime collector handles discovery directly — listed here for awareness' };
+@@ -10064,6 +10121,7 @@
+         // process group leader's PID; detached:true on spawn makes
+         // child.pid the group leader.
+         const targetPid = runProcess.pid;
++        runProcess.fgcStopRequested = true;
+         try { process.kill(-targetPid, 'SIGTERM'); }
+         catch (e) { console.error(`[${datetime()}] stop-run: group SIGTERM failed (${e.code || e.message}); falling back to child SIGTERM`); runProcess.kill('SIGTERM'); }
+         // Escalate to SIGKILL after a grace period. SIGTERM lets the
+@@ -10217,6 +10275,7 @@
+ async function gracefulShutdown(sig) {
+   console.log(`[${datetime()}] Received ${sig}, shutting down...`);
+   if (runProcess) {
++    runProcess.fgcStopRequested = true;
+     try { runProcess.kill('SIGTERM'); } catch {}
+   }
+   if (batchRedeem) {
+--- a/src/util.js
++++ b/src/util.js
+@@ -549,6 +549,8 @@
+   if (!service) throw new Error('awaitUserCaptchaSolve: service is required');
+   if (typeof captchaCheck !== 'function') throw new Error('awaitUserCaptchaSolve: captchaCheck function is required');
+ 
++  if (shutdownRequested || page.isClosed()) return false;
++
+   // Skip the whole dance if the captcha isn't actually visible.
+   if (!(await captchaCheck())) return true;
+ 
+@@ -571,6 +573,10 @@
+   const deadline = Date.now() + timeoutMs;
+   while (Date.now() < deadline) {
+     await delay(pollMs);
++    if (shutdownRequested || page.isClosed()) {
++      console.log(`[CAPTCHA-END] service=${service} reason=stopped`);
++      return false;
++    }
+     let visible;
+     try { visible = await captchaCheck(); }
+     catch { visible = true; } // err on the side of waiting through transient errors
+--- a/src/sites.js
++++ b/src/sites.js
+@@ -787,6 +787,26 @@
+     checkLogin: null,
+   },
+   {
++    id: 'itch-io',
++    name: 'itch.io',
++    version: '0.1',
++    subtitle: 'Watch-only: games and assets in active 100% off sales ending within 90 days. No login or automatic claim; new campaigns trigger a notification.',
++    script: platformScript('itch-io'),
++    claimOrder: 9.5,
++    loginUrl: null,
++    homeUrl: 'https://itch.io/sales',
++    browserDir: null,
++    contextOptions: null,
++    defaultActive: false,
++    activeEnv: 'ITCH_ACTIVE',
++    linkedWith: null,
++    claimDbFile: null,
++    scheduleKind: 'watch-only',
++    features: [],
++    configFields: [],
++    checkLogin: null,
++  },
++  {
+     id: 'lenovo-gaming',
+     name: 'Lenovo Gaming Key Drops',
+     version: '0.2',
+--- a/src/discoveries.js
++++ b/src/discoveries.js
+@@ -35,6 +35,7 @@
+ // deterministic — the panel's coverageFor() switch has an entry for
+ // each of these.
+ export const WATCHER_SOURCES = [
++  { source: 'itch-io', stateFile: 'itch-io-watch.json', collectorKey: 'itch-io', fallbackUrl: 'https://itch.io/sales' },
+   { source: 'indiegala',      stateFile: 'indiegala-watch.json',      collectorKey: 'indiegala',      fallbackUrl: 'https://freebies.indiegala.com/' },
+   { source: 'psn',            stateFile: 'psn-watch.json',            collectorKey: 'psn',            fallbackUrl: 'https://store.playstation.com/en-us/pages/deals' },
+   { source: 'xbox',           stateFile: 'xbox-watch.json',           collectorKey: 'xbox',           fallbackUrl: 'https://www.xbox.com/en-US/live/free-play-days' },
+@@ -47,6 +48,7 @@
+ // Priority integer for cross-source dedup. Lower = higher priority.
+ // Watchers all tied at 1 (direct-source), aggregators graded below.
+ export const SOURCE_PRIORITY = {
++  'itch-io': 1,
+   indiegala: 1,
+   psn: 1,
+   xbox: 1,
+--- /dev/null
++++ b/src/interaction.js
+@@ -0,0 +1,45 @@
++import { randomInt } from 'node:crypto';
++import { awaitManualCondition } from './manual-challenge.js';
++
++// Keep requests apart without bypassing normal browser actionability checks.
++export async function pauseBeforeItem(page) {
++  await page.waitForTimeout(randomInt(1500, 4001));
++}
++
++export async function pacedClick(page, target, beforeClick = async () => true) {
++  await target.scrollIntoViewIfNeeded();
++  await page.waitForTimeout(randomInt(600, 1601));
++  if (!await beforeClick()) return false;
++  await target.click({ trial: true });
++  // Trial clicks may wait for animations; validate again after that wait.
++  if (!await beforeClick()) return false;
++  await target.click({ delay: randomInt(60, 141) });
++  return true;
++}
++
++export async function requireFreeCheckout(scope) {
++  const free = scope.getByText('This is free. Add it to your library to get started.', { exact: true });
++  if (!await free.isVisible().catch(() => false)) {
++    throw new Error('Free checkout could not be verified; order was not submitted');
++  }
++  return true;
++}
++
++// Success copy may live in either the listing or its trusted checkout frame.
++// Poll one deadline instead of leaving orphaned waiters after Promise.race.
++export async function waitForFabConfirmation(page, timeoutMs, waitForUser) {
++  const success = /^(?:saved in my library|added to (?:my )?library|already in your library|in your library|view in launcher|view in my library|thanks for your order!?|thank you for your purchase!?)$/i;
++  await awaitManualCondition(page, async () => {
++    for (const scope of [page, ...page.frames().filter(frame => {
++      try {
++        const url = new URL(frame.url());
++        return url.origin === 'https://www.fab.com' && url.pathname === '/payment/web/purchase';
++      } catch {
++        return false;
++      }
++    })]) {
++      if (await scope.getByText(success).first().isVisible().catch(() => false)) return true;
++    }
++    return false;
++  }, { service: 'fab', label: 'free asset checkout', waitForUser, timeoutMs });
++}
+--- /dev/null
++++ b/src/run-health.js
+@@ -0,0 +1,52 @@
++// stdout arrives in arbitrary chunks. Only interpret complete marker lines.
++export function createRunMarkerParser(onMarker) {
++  let tail = '';
++  const parse = line => {
++    const match = line.match(/^\s*\[run\] service=(\S+) ok((?:[ \t]+\w+=\d+)*)[ \t]*$/);
++    if (!match) return;
++    const metrics = Object.fromEntries([...match[2].matchAll(/(\w+)=(\d+)/g)].map(m => [m[1], Number(m[2])]));
++    onMarker(match[1], metrics);
++  };
++  return {
++    push(text) {
++      const lines = (tail + text).split('\n');
++      tail = lines.pop();
++      for (const line of lines) parse(line.replace(/\r$/, ''));
++      // Ignore pathological unterminated log lines without unbounded memory use.
++      if (tail.length > 65536) tail = '';
++    },
++    flush() {
++      if (tail) parse(tail.replace(/\r$/, ''));
++      tail = '';
++    },
++  };
++}
++
++export function updateServiceHealth(previous, failed, at) {
++  const prior = Number.isSafeInteger(previous?.consecutiveFailures) && previous.consecutiveFailures > 0
++    ? previous.consecutiveFailures : 0;
++  const consecutiveFailures = failed > 0 ? prior + 1 : 0;
++  return {
++    state: { consecutiveFailures, failed, at },
++  };
++}
++
++// One summary per failed run, including crashes before a service can summarize.
++export function createRunFailureNotifier(send, panelUrl = '') {
++  let notified = false;
++  const escape = value => String(value).replaceAll('&', '&amp;').replaceAll('<', '&lt;').replaceAll('>', '&gt;');
++  return async ({ failed = 0, code = 0, signal = null, stopped = false, services = [], source = '', error = '' }) => {
++    if (notified || stopped || !(failed > 0 || code !== 0 || signal || error)) return false;
++    notified = true;
++    const lines = ['取得処理に失敗しました。'];
++    if (services.length) lines.push(`対象: ${services.map(escape).join(', ')}`);
++    else if (source) lines.push(`対象: ${escape(source)}`);
++    if (failed > 0) lines.push(`失敗件数: ${failed}`);
++    if (code !== 0) lines.push(`終了コード: ${escape(code)}`);
++    if (signal) lines.push(`シグナル: ${escape(signal)}`);
++    if (error) lines.push(`原因: ${escape(error).slice(0, 500)}`);
++    if (panelUrl) lines.push(`管理パネル: ${escape(panelUrl)}`);
++    await send(lines.join('<br>'));
++    return true;
++  };
++}
+--- /dev/null
++++ b/src/manual-challenge.js
+@@ -0,0 +1,67 @@
++// Detect visible challenge frames, including those nested inside checkout.
++// An invisible checkbox/widget alone is not a request for human interaction.
++async function visiblyRendered(element) {
++  return element.evaluate(el => {
++    const rect = el.getBoundingClientRect();
++    if (rect.width < 30 || rect.height < 30 || rect.bottom <= 0 || rect.right <= 0
++      || rect.top >= innerHeight || rect.left >= innerWidth) return false;
++    for (let node = el; node; node = node.parentElement || node.getRootNode()?.host) {
++      const style = getComputedStyle(node);
++      if (style.display === 'none' || style.visibility === 'hidden' || Number(style.opacity) === 0) return false;
++    }
++    return true;
++  }).catch(() => false);
++}
++
++export async function hasVisibleHcaptcha(page) {
++  if (page.isClosed()) return false;
++  for (const frame of page.frames()) {
++    if (frame.isDetached()) continue;
++    // A hidden outer checkout must not make its nested challenge look visible.
++    if (frame !== page.mainFrame()) {
++      const element = await frame.frameElement().catch(() => null);
++      if (!element || !await visiblyRendered(element)) continue;
++    }
++    const candidates = frame.locator('iframe[src*="hcaptcha.com"][src*="frame=challenge"]');
++    for (let i = 0; i < await candidates.count().catch(() => 0); i++) {
++      if (await visiblyRendered(candidates.nth(i))) return true;
++    }
++  }
++  return false;
++}
++
++export class ManualChallengePending extends Error {
++  constructor(service) {
++    super(`${service}: manual hCaptcha verification is still pending`);
++    this.manualChallengePending = true;
++  }
++}
++
++export async function awaitManualCondition(page, condition, {
++  service, label, waitForUser = async () => false, timeoutMs = 60000, pollMs = 250,
++}) {
++  let deadline = Date.now() + timeoutMs;
++  while (Date.now() < deadline) {
++    if (page.isClosed()) throw new Error('Browser closed while waiting for checkout');
++    if (await hasVisibleHcaptcha(page)) {
++      const started = Date.now();
++      const solved = await waitForUser(page, {
++        service,
++        label,
++        captchaCheck: () => hasVisibleHcaptcha(page),
++        timeoutMs: 10 * 60 * 1000,
++      });
++      if (!solved || page.isClosed()) throw new ManualChallengePending(service);
++      // Human solve time does not consume the checkout navigation deadline.
++      deadline += Date.now() - started;
++    }
++    if (await condition()) return;
++    await page.waitForTimeout(pollMs);
++  }
++  throw new Error(`${service}: checkout did not become ready`);
++}
++
++export async function awaitCheckoutReady(page, selector, options) {
++  await awaitManualCondition(page,
++    () => page.locator(selector).first().isVisible().catch(() => false), options);
++}
+--- /dev/null
++++ b/src/epic-checkout.js
+@@ -0,0 +1,70 @@
++import { awaitManualCondition } from './manual-challenge.js';
++
++export const EPIC_PURCHASE_SELECTOR = 'button[data-testid="purchase-cta-button"]:visible, button[class*="_sidebarBuyButton_"]:visible';
++const FREE_COPY = 'This is free. Add it to your library to get started.';
++const ADD_LIBRARY = /^(?:add\s*to\s*(?:my\s*)?library|place\s*order)$/i;
++const TRUSTED_ORIGINS = new Set(['https://store.epicgames.com', 'https://www.epicgames.com']);
++
++export function englishEpicProductUrl(value) {
++  const url = new URL(value);
++  if (url.origin !== 'https://store.epicgames.com' || !(/^\/(?:[a-z]{2}(?:-[a-z]{2})?\/)?p\//i).test(url.pathname)) {
++    throw new Error('Unexpected Epic product URL');
++  }
++  url.pathname = url.pathname.replace(/^\/(?:[a-z]{2}(?:-[a-z]{2})?\/)?p\//i, '/en-US/p/');
++  url.searchParams.set('lang', 'en-US');
++  return url.href;
++}
++
++export function epicProductId(value) {
++  return new URL(value).pathname.split('/').filter(Boolean).pop();
++}
++
++// Older versions accidentally included ?lang= in DB keys. Merge aliases
++// without losing a successful claim, then keep one record per product.
++export function normalizeEpicRecords(records) {
++  for (const key of Object.keys(records)) {
++    if (!key.includes('?')) continue;
++    const id = key.split('?')[0];
++    if (!(/^[a-z0-9_-]+$/i).test(id)) continue;
++    const previous = records[key];
++    const canonical = records[id];
++    records[id] = !canonical || previous?.status === 'claimed' && canonical.status !== 'claimed'
++      ? { ...canonical, ...previous } : { ...previous, ...canonical };
++    delete records[key];
++  }
++}
++
++export async function findEpicCheckout(page) {
++  if (!TRUSTED_ORIGINS.has(new URL(page.url()).origin)) return null;
++  // Current Epic layouts can render checkout in the page/shadow DOM, in an
++  // inherited-origin blank frame, or in an Epic-hosted frame. Never accept
++  // a third-party frame just because it contains a similarly labelled button.
++  const scopes = [page];
++  for (const frame of page.frames()) {
++    if (frame === page.mainFrame() || frame.isDetached()) continue;
++    let trusted = false;
++    try {
++      trusted = TRUSTED_ORIGINS.has(new URL(frame.url()).origin);
++    } catch { /* blank frames inherit their parent's origin */ }
++    if (frame.url() === 'about:blank' || frame.url() === 'about:srcdoc') {
++      trusted = frame.parentFrame() === page.mainFrame();
++    }
++    if (!trusted) continue;
++    const element = await frame.frameElement().catch(() => null);
++    if (element && await element.isVisible().catch(() => false)) scopes.push(frame);
++  }
++  for (const scope of scopes) {
++    if (await scope.getByText(FREE_COPY, { exact: true }).isVisible().catch(() => false)
++      && await scope.getByRole('button', { name: ADD_LIBRARY }).first().isVisible().catch(() => false)) return scope;
++  }
++  return null;
++}
++
++export async function awaitEpicCheckout(page, options) {
++  let checkout;
++  await awaitManualCondition(page, async () => {
++    checkout = await findEpicCheckout(page);
++    return Boolean(checkout);
++  }, options);
++  return checkout;
++}
+--- /dev/null
++++ b/src/itch-watch.js
+@@ -0,0 +1,113 @@
++// These two parsers run in an inert browser DOM; fetched scripts are never run.
++export function parseItchSales(html) {
++  const doc = new DOMParser().parseFromString(html, 'text/html');
++  if (!doc.querySelector('.sales_container .sale_list_widget')) throw new Error('itch.io sales layout was not recognized');
++  const rows = [...doc.querySelectorAll('.sales_container .sale_row')];
++  if (!rows.length && !doc.querySelector('.empty_message')) throw new Error('itch.io sales list was unexpectedly empty');
++  return rows.map(row => ({
++    id: row.getAttribute('data-sale_id'),
++    rate: row.querySelector('.sale_flag .rate')?.textContent.trim(),
++    direction: row.querySelector('.sale_flag .mini_label')?.textContent.trim(),
++    reverse: Boolean(row.querySelector('.reverse_sale')),
++    url: row.querySelector('.sale_title a')?.getAttribute('href'),
++    endDate: row.querySelector('.sale_end .date_format')?.textContent.trim(),
++  }));
++}
++
++export function parseItchSale(html) {
++  const doc = new DOMParser().parseFromString(html, 'text/html');
++  const script = [...doc.querySelectorAll('script')].map(el => el.textContent).find(text => text.includes('init_Sale('));
++  const match = script?.match(/init_Sale\([^,]+,\s*(\{.*?\})\);/s);
++  if (!match || !doc.querySelector('.promo_game_grid')) throw new Error('itch.io sale detail layout was not recognized');
++  const sale = JSON.parse(match[1]);
++  const items = [...doc.querySelector('.promo_game_grid').querySelectorAll('.game_cell')].map(card => ({
++    id: card.getAttribute('data-game_id'),
++    name: card.querySelector('.game_title .game_link')?.textContent.trim(),
++    url: card.querySelector('.game_title .game_link')?.getAttribute('href'),
++    hint: card.querySelector('.price_tag')?.getAttribute('title'),
++    price: card.querySelector('.price_value')?.textContent.trim(),
++    discount: card.querySelector('.sale_tag')?.textContent.trim(),
++  }));
++  if (!items.length) throw new Error('itch.io sale contains no recognizable products');
++  return { id: sale.id, startDate: sale.start_date, endDate: sale.end_date, items };
++}
++
++export function itchSaleUrl(value) {
++  const url = new URL(value, 'https://itch.io');
++  if (url.origin !== 'https://itch.io' || !(/^\/s\/\d+\//).test(url.pathname) || url.username || url.password) {
++    throw new Error('Unexpected itch.io sale URL');
++  }
++  url.search = '';
++  url.hash = '';
++  return url.href;
++}
++
++export function selectItchSales(rows, now, maxDays = 90) {
++  const selected = new Map();
++  for (const row of rows) {
++    const end = Date.parse(row.endDate);
++    if (!(/^\d+$/).test(row.id || '') || row.reverse || row.rate !== '100%' || row.direction !== 'off') continue;
++    if (!Number.isFinite(end) || end <= now || end > now + maxDays * 86400000) continue;
++    const url = itchSaleUrl(row.url);
++    if (new URL(url).pathname.split('/')[2] !== String(row.id)) throw new Error('itch.io sale ID does not match its URL');
++    selected.set(String(row.id), { ...row, url });
++  }
++  return [...selected.values()];
++}
++
++export function itchSaleProducts(candidate, detail, now, maxDays = 90) {
++  if (String(detail.id) !== String(candidate.id)) throw new Error('itch.io sale detail ID mismatch');
++  const start = Date.parse(detail.startDate);
++  const end = Date.parse(detail.endDate);
++  if (!Number.isFinite(start) || !Number.isFinite(end)) throw new Error('itch.io sale dates are missing');
++  if (start > now || end <= now || end > now + maxDays * 86400000) return [];
++  const products = [];
++  for (const item of detail.items) {
++    if (item.discount !== '-100%' || !(/^[\p{Sc}\s]*0(?:[.,]0+)?[\p{Sc}\s]*$/u).test(item.price || '')) continue;
++    if (!(/^\d+$/).test(item.id || '') || !item.name || !item.url || !item.hint) throw new Error('itch.io free product metadata is incomplete');
++    const url = new URL(item.url);
++    if (url.protocol !== 'https:' || !url.hostname.endsWith('.itch.io') || url.username || url.password) throw new Error('Unexpected itch.io product URL');
++    const hint = item.hint.toLowerCase();
++    const kind = (/asset|audio pack|soundtrack|sound effect|music|font|sprite|tileset|texture/).test(hint) ? 'asset'
++      : (/\bgame\b/).test(hint) ? 'game' : null;
++    if (!kind) continue; // e.g. books, tools and comics are outside this watcher.
++    url.search = '';
++    url.hash = '';
++    products.push({
++      id: String(item.id),
++      name: item.name,
++      url: url.href,
++      kind,
++      note: kind === 'game' ? 'ゲーム · 100%OFF' : '開発素材 · 100%OFF',
++      endDate: new Date(end).toISOString(),
++      saleUrl: candidate.url,
++      campaignKey: `${item.id}:${detail.id}:${new Date(start).toISOString()}`,
++    });
++  }
++  return products;
++}
++
++export function planItchUpdate(previous, items, now) {
++  const products = {};
++  const seen = { ...previous.seen };
++  const at = new Date(now).toISOString();
++  for (const item of items) {
++    if (Date.parse(item.endDate) <= now) continue;
++    if (products[item.id] && Date.parse(products[item.id].endDate) <= Date.parse(item.endDate)) continue;
++    const old = previous.products?.[item.id];
++    products[item.id] = { ...item, firstSeen: old?.campaignKey === item.campaignKey ? old.firstSeen : at };
++  }
++  const fresh = Object.values(products).filter(item => !seen[item.campaignKey]);
++  for (const item of fresh) seen[item.campaignKey] = at;
++  const currentKeys = new Set(Object.values(products).map(item => item.campaignKey));
++  const retained = Object.entries(seen).sort((a, b) => String(a[1]).localeCompare(String(b[1])));
++  const boundedSeen = Object.fromEntries(retained.filter(([key], index) => currentKeys.has(key) || index >= retained.length - 10000));
++  return { fresh, firstRun: !previous.initialized, state: { schema: 1, initialized: true, products, seen: boundedSeen, checkedAt: at } };
++}
++
++export function itchRetryDeadline(value, now) {
++  const seconds = (/^\d+$/).test(value || '') ? Number(value) : null;
++  const parsed = seconds !== null ? now + seconds * 1000 : Date.parse(value);
++  const deadline = Number.isFinite(parsed) && Number.isFinite(new Date(parsed).getTime()) ? parsed : 0;
++  return Math.max(now + 3600000, deadline);
++}
+--- /dev/null
++++ b/src/platforms/itch-io.js
+@@ -0,0 +1,94 @@
++import { readFileSync, writeFileSync, renameSync, mkdirSync } from 'node:fs';
++import { chromium } from 'patchright';
++import { dirname } from 'node:path';
++import { notify, log, dataDir, delay, shutdownRequested, handleSIGINT, escapeHtml } from '#src/util.js';
++import { cfg } from '#src/config.js';
++import { parseItchSales, parseItchSale, selectItchSales, itchSaleProducts, planItchUpdate, itchRetryDeadline } from '#src/itch-watch.js';
++
++log.section('itch.io — 期間限定100%OFF');
++const statePath = dataDir('itch-io-watch.json');
++const cooldownPath = dataDir('itch-io-cooldown.json');
++const maxDays = 90;
++let browser;
++
++function load(path, fallback) {
++  try {
++    return JSON.parse(readFileSync(path, 'utf8'));
++  } catch (error) {
++    if (error.code === 'ENOENT') return fallback; throw error;
++  }
++}
++function save(path, value) {
++  mkdirSync(dirname(path), { recursive: true });
++  writeFileSync(`${path}.tmp`, JSON.stringify(value, null, 2) + '\n');
++  renameSync(`${path}.tmp`, path);
++}
++let lastRequestAt = 0;
++async function fetchHtml(url) {
++  await delay(Math.max(0, 3000 - (Date.now() - lastRequestAt)));
++  if (shutdownRequested) throw new Error('Stop requested');
++  lastRequestAt = Date.now();
++  save(cooldownPath, { lastRequestAt });
++  const response = await fetch(url, { signal: AbortSignal.timeout(20000), headers: { Accept: 'text/html' } });
++  if (response.status === 429) {
++    const retry = response.headers.get('retry-after');
++    const until = itchRetryDeadline(retry, Date.now());
++    save(cooldownPath, { until, lastRequestAt });
++    throw new Error(`itch.io rate limit; no retry before ${new Date(until).toISOString()}`);
++  }
++  if (!response.ok) throw new Error(`itch.io returned HTTP ${response.status}`);
++  if (new URL(response.url).origin !== 'https://itch.io') throw new Error('Unexpected itch.io redirect');
++  const html = await response.text();
++  if (html.length > 4000000) throw new Error('itch.io response exceeded the size limit');
++  return html;
++}
++
++try {
++  const cooldown = load(cooldownPath, {});
++  if (Number(cooldown.until) > Date.now()) throw new Error(`itch.io rate-limit cooldown until ${new Date(cooldown.until).toISOString()}`);
++  lastRequestAt = Number(cooldown.lastRequestAt) || 0;
++  const previous = load(statePath, { schema: 1, initialized: false, products: {}, seen: {} });
++  if (!previous || previous.schema !== 1 || typeof previous.initialized !== 'boolean' || !previous.products || typeof previous.products !== 'object' || Array.isArray(previous.products) || !previous.seen || typeof previous.seen !== 'object' || Array.isArray(previous.seen)) throw new Error('Invalid itch.io watch state; previous data was preserved');
++  await delay(0); // install the shared Stop handler before network requests.
++  const html = await fetchHtml('https://itch.io/sales');
++  // Only DOMParser runs here. No site scripts, images, cookies or login profile.
++  browser = await chromium.launch({ headless: false, handleSIGINT: false });
++  handleSIGINT(browser);
++  const page = await browser.newPage();
++  const rows = await page.evaluate(parseItchSales, html);
++  const sales = selectItchSales(rows, Date.now(), maxDays);
++  log.status('Sales checked', rows.length);
++  log.status('100% off campaigns ending within 90 days', sales.length);
++  const items = [];
++  for (const sale of sales) {
++    const detail = await page.evaluate(parseItchSale, await fetchHtml(sale.url));
++    items.push(...itchSaleProducts(sale, detail, Date.now(), maxDays));
++  }
++  if (shutdownRequested) throw new Error('Stop requested');
++  const update = planItchUpdate(previous, items, Date.now());
++  const count = Object.keys(update.state.products).length;
++  log.status('Free games / assets tracked', count);
++  for (const item of update.fresh) log.game(item.name, item.note);
++  if (update.fresh.length) {
++    const lines = [update.firstRun ? `itch.io 監視開始: 100%OFF ${count}件` : `itch.io 新しい100%OFF: ${update.fresh.length}件`];
++    const jst = new Intl.DateTimeFormat('ja-JP', { timeZone: 'Asia/Tokyo', month: '2-digit', day: '2-digit', hour: '2-digit', minute: '2-digit' });
++    for (const item of update.fresh.slice(0, 8)) {
++      lines.push(`${escapeHtml(item.note)}: ${escapeHtml(item.name)}（終了 ${jst.format(new Date(item.endDate))} JST）`, escapeHtml(item.url));
++    }
++    if (update.fresh.length > 8) lines.push(`ほか${update.fresh.length - 8}件は管理パネルの Discoveries で確認できます。`);
++    if (cfg.public_url) lines.push(escapeHtml(cfg.public_url));
++    await notify(lines.join('<br>'), { kind: 'action' });
++  }
++  // Do not advance the dedup history until notification delivery succeeds.
++  save(statePath, update.state);
++  if (!update.fresh.length) log.info('新しい100%OFFはありません（重複通知なし）');
++  log.summary({ siteId: 'itch-io', claimed: 0, skipped: 0, display: 'onPage', onPage: count, new: update.fresh.length, failed: 0 });
++} catch (error) {
++  process.exitCode = shutdownRequested ? 130 : 1;
++  if (!shutdownRequested) {
++    log.fail(error.message);
++    log.summary({ siteId: 'itch-io', claimed: 0, skipped: 0, failed: 1 });
++  }
++} finally {
++  if (browser) await browser.close().catch(() => {});
++}
+--- /dev/null
++++ b/test/repair-health.mjs
+@@ -0,0 +1,82 @@
++import assert from 'node:assert/strict';
++import { readFileSync } from 'node:fs';
++import { createRunMarkerParser, updateServiceHealth, createRunFailureNotifier } from '../src/run-health.js';
++const marker='  [run] service=fab ok claimed=0 skipped=0 failed=13\n';
++for(let split=0;split<=marker.length;split++) {
++  const rows=[];
++  const parser=createRunMarkerParser((...row)=>rows.push(row));
++  parser.push(marker.slice(0,split));parser.push(marker.slice(split));parser.flush();
++  assert.deepEqual(rows,[['fab',{claimed:0,skipped:0,failed:13}]]);
++}
++const rows=[];const parser=createRunMarkerParser((...row)=>rows.push(row));
++parser.push('[run] service=epic-games ok failed=3\r\n[run] service=fab ok failed=0');parser.flush();parser.flush();
++assert.equal(rows.length,2);
++let result=updateServiceHealth(undefined,3,'first');assert.ok(result.state.consecutiveFailures >= 0);
++result=updateServiceHealth(JSON.parse(JSON.stringify(result.state)),2,'second');assert.ok(result.state.consecutiveFailures >= 2);
++result=updateServiceHealth(result.state,1,'third');assert.ok(result.state.consecutiveFailures >= 0);
++result=updateServiceHealth(result.state,0,'clean');assert.equal(result.state.consecutiveFailures,0);
++result=updateServiceHealth(result.state,1,'again');assert.ok(result.state.consecutiveFailures >= 0);
++result=updateServiceHealth(result.state,1,'again2');assert.ok(result.state.consecutiveFailures >= 2);
++const source=readFileSync('./src/panel/panel.js','utf8');
++const start=source.indexOf('  const runAgg = ');
++const end=source.indexOf('\n\n  // detached:true',start);
++const successes=[],health=[];
++const init=new Function('createRunMarkerParser','recordLastRunSuccess','recordServiceHealth','failedServices',source.slice(start,end)+';return {runAgg,runMarkers};');
++const {runAgg,runMarkers}=init(createRunMarkerParser,id=>successes.push(id),(...r)=>health.push(r),new Set());
++runMarkers.push('[run] service=fab ok failed=');runMarkers.push('3\n[run] service=steam ok failed=0\n');runMarkers.flush();
++assert.deepEqual(successes,['steam']);assert.equal(runAgg.failed,3);assert.equal(runAgg.services,2);
++assert.deepEqual(health,[['fab',3],['steam',0]]);
++runMarkers.push('[run] service=fab ok failed=3\n');assert.equal(runAgg.failed,3);
++assert.ok(source.includes("runStatus = code !== 0 ? 'finished' : runAgg.failed > 0 ? 'partial' : 'success'"));
++console.log('PASS marker chunk boundaries, EOF, multi-service, streak persistence/reset/dedup, panel excludes partial failures from successful runs');
++const closeStart=source.indexOf('      const stopped =',source.indexOf("child.on('close', (code, signal)"));
++const closeEnd=source.indexOf('      // Run-level footer',closeStart);
++const closeCheck=new Function('code','signal','initialStatus','runMarkers','CLAIM_SCRIPT_ORDER','cmd','seenServices','recordServiceHealth','runAgg','runLog','datetime','failedServices','runFailureNotice','runSource',"let runStatus=initialStatus; const child={fgcStopRequested:initialStatus==='stopping'};"+source.slice(closeStart,closeEnd)+'return runStatus;');
++const missingHealth=[],missingAgg={services:0,failed:0};
++const closeArgs=[{flush(){}},[{id:'fab',script:'src/platforms/fab.js'}],'node src/platforms/fab.js',new Set(),(...r)=>missingHealth.push(r),missingAgg,[],()=> 'now',new Set(),async()=>false,'fixture'];
++assert.equal(closeCheck(0,null,'running',...closeArgs),'partial');
++assert.equal(missingAgg.failed,1);assert.deepEqual(missingHealth,[['fab',1]]);
++missingAgg.failed=0;missingHealth.length=0;
++closeCheck(null,'SIGTERM','stopping',...closeArgs);
++assert.equal(missingAgg.failed,0);assert.equal(missingHealth.length,0);
++assert.ok(source.includes("state.runStatus === 'partial' || state.lastRun?.status === 'partial'"));
++const fs=await import('node:fs');const os=await import('node:os');const path=await import('node:path');
++const dir=fs.mkdtempSync(path.join(os.tmpdir(),'fgc-health-'));
++try {
++  const healthBlock=source.slice(source.indexOf("const SERVICE_HEALTH_FILE ="),source.indexOf("const LAST_RUNS_FILE ="));
++  const makeRecorder=new Function('dataDir','datetime','readFileSync','writeFileSync','renameSync','updateServiceHealth','notify',healthBlock+';return recordServiceHealth;');
++  const notices=[];
++  const load=()=>makeRecorder(name=>path.join(dir,name),()=> 'now',fs.readFileSync,fs.writeFileSync,fs.renameSync,updateServiceHealth,async (...args)=>notices.push(args));
++  load()('fab',3);assert.equal(notices.length,0);
++  load()('fab',3);assert.equal(notices.length,0);
++  load()('fab',3);assert.equal(notices.length,0);
++  load()('fab',0);load()('fab',3);load()('fab',3);assert.equal(notices.length,0);
++} finally {fs.rmSync(dir,{recursive:true,force:true});}
++console.log('PASS missing-summary detection, intentional stop exclusion, partial warning UI, atomic persistence/restart without duplicate streak alerts');
++
++const notices=[];
++const notifier=createRunFailureNotifier(async body=>notices.push(body),'http://panel.local:7080');
++assert.equal(await notifier({failed:0,code:0}),false);
++assert.equal(await notifier({failed:1,code:0,services:['epic-games']}),true);
++assert.equal(notices.length,1);assert.ok(notices[0].includes('epic-games'));assert.ok(notices[0].includes('失敗件数: 1'));
++assert.equal(await notifier({code:1,error:'late close'}),false);assert.equal(notices.length,1);
++const nextRun=createRunFailureNotifier(async body=>notices.push(body));
++assert.equal(await nextRun({failed:1,services:['fab']}),true);assert.equal(notices.length,2);
++const stopped=createRunFailureNotifier(async()=>{throw new Error('Stop must not notify');});
++assert.equal(await stopped({code:null,signal:'SIGTERM',stopped:true}),false);
++const crashed=[];const crash=createRunFailureNotifier(async body=>crashed.push(body));
++assert.equal(await crash({code:-1,error:'spawn failed <fixture>',source:'panel:fab'}),true);
++assert.equal(await crash({code:-2}),false);assert.equal(crashed.length,1);assert.ok(crashed[0].includes('&lt;fixture&gt;'));
++const signalled=[];await createRunFailureNotifier(async body=>signalled.push(body))({code:null,signal:'SIGKILL'});assert.equal(signalled.length,1);
++const integrated=[];
++const failure=createRunFailureNotifier(async body=>integrated.push(body));
++const integrationArgs=[{flush(){}},[{id:'fab',script:'src/platforms/fab.js'}],'node src/platforms/fab.js',new Set(),()=>{}, {services:0,failed:0},[],()=> 'now',new Set(),failure,'panel:fab'];
++closeCheck(0,null,'running',...integrationArgs);await Promise.resolve();assert.equal(integrated.length,1);assert.ok(integrated[0].includes('fab'));
++console.log('PASS first failure, repeated failed runs, exit-0 partial failures, missing summary, crash/signal, one summary per run, intentional Stop silence');
++
++const unusual=[];
++const unexpected=createRunFailureNotifier(async body=>unusual.push(body));
++const unusualArgs=[{flush(){}},[],'',new Set(),()=>{}, {services:0,failed:0},[],()=> 'now',new Set(),unexpected,'fixture'];
++closeCheck(143,null,'running',...unusualArgs);await Promise.resolve();assert.equal(unusual.length,1);
++assert.ok(source.includes('runProcess.fgcStopRequested = true;'));
++console.log('PASS unexpected exit 143 not silenced; only an explicit Stop flag suppresses alerts');
+--- /dev/null
++++ b/test/repair-interaction.mjs
+@@ -0,0 +1,52 @@
++import assert from 'node:assert/strict';
++import { chromium } from 'patchright';
++import { pacedClick, pauseBeforeItem, requireFreeCheckout, waitForFabConfirmation } from '../src/interaction.js';
++const waits=[];
++const fakePage={waitForTimeout:async ms=>waits.push(ms)};
++for(let i=0;i<100;i++) await pauseBeforeItem(fakePage);
++assert.ok(waits.every(ms=>ms>=1500 && ms<=4000));
++assert.ok(new Set(waits).size>1);
++const browser=await chromium.launch({headless:false});
++try {
++  const page=await browser.newPage({viewport:{width:800,height:600}});
++  await page.setContent('<div style="height:1600px"></div><button disabled onclick="document.body.dataset.clicked=Number(document.body.dataset.clicked||0)+1">Claim</button>');
++  const button=page.getByRole('button',{name:'Claim'});
++  await page.evaluate(()=>setTimeout(()=>document.querySelector('button').disabled=false,300));
++  let pauseCount=0;
++  const controlledPage={waitForTimeout:async ms=>{
++    assert.ok(ms>=600 && ms<=1600);
++    pauseCount++;
++    // Simulate a rerender while the user is looking at the button.
++    await button.evaluate(el=>{const copy=el.cloneNode(true);el.replaceWith(copy);});
++    await page.waitForTimeout(ms);
++  }};
++  await pacedClick(controlledPage,button);
++  assert.equal(await page.locator('body').getAttribute('data-clicked'),'1');
++  assert.equal(pauseCount,1);
++  assert.ok(await button.isVisible());
++  await button.evaluate(el=>el.disabled=true);
++  page.setDefaultTimeout(300);
++  await assert.rejects(pacedClick(controlledPage,button),/Timeout/);
++  assert.equal(pauseCount,2);
++  assert.equal(await page.locator('body').getAttribute('data-clicked'),'1');
++  page.setDefaultTimeout(2000);
++  await button.evaluate(el=>el.disabled=false);
++  let guardCalls=0;
++  const declined=await pacedClick({waitForTimeout:async()=>{}},button,async()=>{guardCalls++;return false;});
++  assert.equal(declined,false);assert.equal(guardCalls,1);
++  assert.equal(await page.locator('body').getAttribute('data-clicked'),'1');
++  await page.setContent('<p>This is free. Add it to your library to get started.</p><button onclick="document.body.dataset.clicked=1">Add to library</button>');
++  const acquire=page.getByRole('button',{name:'Add to library'});
++  await assert.rejects(pacedClick({waitForTimeout:async()=>{await page.locator('p').evaluate(p=>p.textContent='Total ¥1000');}},acquire,()=>requireFreeCheckout(page)),/Free checkout/);
++  assert.equal(await page.locator('body').getAttribute('data-clicked'),null);
++  await page.route('https://www.fab.com/payment/web/purchase',r=>r.fulfill({contentType:'text/html',body:'<p>This is free. Add it to your library to get started.</p>'}));
++  await page.route('https://other.example/payment/web/purchase',r=>r.fulfill({contentType:'text/html',body:'<p>Thanks for your order!</p>'}));
++  await page.setContent('<iframe src="https://www.fab.com/payment/web/purchase"></iframe><iframe src="https://other.example/payment/web/purchase"></iframe>');
++  await page.frameLocator('iframe').first().locator('p').waitFor();
++  await assert.rejects(waitForFabConfirmation(page,300),/checkout did not become ready/);
++  const frame=page.frames().find(f=>f.url().startsWith('https://www.fab.com/'));
++  await frame.locator('p').evaluate(p=>{setTimeout(()=>p.textContent='Thanks for your order!',100);});
++  await waitForFabConfirmation(page,2000);
++  console.log('PASS post-pause guards block owned/paid actions; confirmation waits for trusted FAB iframe success');
++  console.log('PASS bounded varying item pauses; scroll, wait for enabled button, rerender, single click; disabled button never clicked');
++} finally {await browser.close();}
+--- /dev/null
++++ b/test/repair-selectors.mjs
+@@ -0,0 +1,35 @@
++import assert from 'node:assert/strict';
++import {readFileSync} from 'node:fs';
++import {chromium} from 'patchright';
++import { EPIC_PURCHASE_SELECTOR } from '../src/epic-checkout.js';
++const browser=await chromium.launch({headless:false});
++try {
++  const page=await browser.newPage();
++  const epic=readFileSync('./src/platforms/epic-games.js','utf8');
++  const selector=EPIC_PURCHASE_SELECTOR;
++  for (const markup of ['<button data-testid="purchase-cta-button">Get</button>', '<button class="eds_370 _sidebarBuyButton_96vuv_33">Get</button>']) {
++    await page.setContent(markup+'<button>Add to Cart</button>');
++    assert.equal(await page.locator(selector).count(),1);
++    assert.equal(await page.locator(selector).innerText(),'Get');
++  }
++  console.log('PASS Epic old/new CTA layouts select only purchase button');
++  const source=readFileSync('./src/platforms/fab.js','utf8');
++  const block=source.slice(source.indexOf('          const frameCandidates = []'),source.indexOf('          for (const c of [...frameCandidates'));
++  const candidates=new (Object.getPrototypeOf(async function(){}).constructor)('page',block+'return frameCandidates;');
++  await page.route('https://www.fab.com/payment/web/purchase',r=>r.fulfill({contentType:'text/html',body:'<p>This is free. Add it to your library to get started.</p><button onclick="this.textContent=\'Added\'">Add to library</button>'}));
++  await page.route('https://other.example/payment/web/purchase',r=>r.fulfill({contentType:'text/html',body:'<p>This is free. Add it to your library to get started.</p><button>Add to library</button>'}));
++  await page.setContent('<iframe src="https://www.fab.com/payment/web/purchase"></iframe><iframe src="https://other.example/payment/web/purchase"></iframe>');
++  await page.frameLocator('iframe').first().getByRole('button').waitFor();
++  const found=await candidates(page);
++  assert.equal(found.length,1);
++  await found[0].loc.click();
++  assert.equal(await page.frames().find(f=>f.url().startsWith('https://www.fab.com/')).getByRole('button').innerText(),'Added');
++  await page.frames().find(f=>f.url().startsWith('https://www.fab.com/')).locator('p').evaluate(p=>p.textContent='Total ¥1000');
++  assert.equal((await candidates(page)).length,0);
++  console.log('PASS FAB free checkout iframe click; ignores other origins and paid checkout');
++  for (const message of ['CTA never loaded','Browser closed / network transient during navigation']) {
++    const record=epic.match(new RegExp("notify_games.push\\(\\{ title: skipId, url, status: '([^']+)', details: '"+message+"' \\}\\)"));
++    assert.equal(record?.[1],'failed');
++  }
++  console.log('PASS Epic early failures included in summary/cart fallback');
++} finally {await browser.close();}
+--- /dev/null
++++ b/test/repair-challenge.mjs
+@@ -0,0 +1,56 @@
++import assert from 'node:assert/strict';
++import { readFileSync } from 'node:fs';
++import { chromium } from 'patchright';
++import { hasVisibleHcaptcha, awaitCheckoutReady, awaitManualCondition } from '../src/manual-challenge.js';
++const browser=await chromium.launch({headless:false});
++try {
++  const page=await browser.newPage({viewport:{width:1000,height:800}});
++  await page.route('https://newassets.hcaptcha.com/**',r=>r.fulfill({contentType:'text/html',body:'Challenge fixture'}));
++  const fixture='<div id="holder"><iframe style="width:400px;height:300px" src="https://newassets.hcaptcha.com/test#frame=challenge"></iframe></div>';
++  await page.setContent(fixture);await page.locator('iframe').waitFor();
++  assert.equal(await hasVisibleHcaptcha(page),true);
++  await page.locator('#holder').evaluate(el=>el.style.opacity='0');assert.equal(await hasVisibleHcaptcha(page),false);
++  await page.locator('#holder').evaluate(el=>el.style.opacity='1');
++  await page.locator('iframe').evaluate(el=>el.src='https://newassets.hcaptcha.com/test#frame=checkbox-invisible');assert.equal(await hasVisibleHcaptcha(page),false);
++  await page.setContent(fixture);
++  let prompts=0;
++  await awaitCheckoutReady(page,'#checkout',{
++    service:'epic-games',label:'fixture',timeoutMs:150,pollMs:10,
++    waitForUser:async (_page,opts)=>{
++      prompts++;assert.equal(await opts.captchaCheck(),true);
++      await page.waitForTimeout(200);
++      await page.locator('#holder').evaluate(el=>el.remove());
++      await page.evaluate(()=>{const frame=document.createElement('iframe');frame.id='checkout';document.body.append(frame);});
++      return true;
++    },
++  });
++  assert.equal(prompts,1);
++  await page.setContent('<iframe id="checkout"></iframe>');
++  await page.evaluate(html=>setTimeout(()=>document.body.insertAdjacentHTML('beforeend',html),30),fixture);
++  let latePrompts=0;
++  await awaitManualCondition(page,()=>page.locator('#success').isVisible(),{
++    service:'fab',timeoutMs:1000,pollMs:10,
++    waitForUser:async()=>{latePrompts++;await page.locator('#holder').evaluate(el=>el.remove());await page.evaluate(()=>{const el=document.createElement('div');el.id='success';el.textContent='done';document.body.append(el);});return true;},
++  });
++  assert.equal(latePrompts,1);
++  await page.setContent(fixture);
++  await assert.rejects(awaitCheckoutReady(page,'#missing',{
++    service:'fab',waitForUser:async()=>false,timeoutMs:1000,
++  }),e=>e.manualChallengePending===true);
++  await page.route('https://www.fab.com/payment/web/purchase',r=>r.fulfill({contentType:'text/html',body:fixture}));
++  await page.setContent('<div id="outer"><iframe style="width:600px;height:500px" src="https://www.fab.com/payment/web/purchase"></iframe></div>');
++  await page.frameLocator('iframe').locator('iframe').waitFor();
++  assert.equal(await hasVisibleHcaptcha(page),true);
++  await page.locator('#outer').evaluate(el=>el.style.display='none');assert.equal(await hasVisibleHcaptcha(page),false);
++  await page.close();assert.equal(await hasVisibleHcaptcha(page),false);
++  console.log('PASS visible/hidden/checkbox/nested hCaptcha, manual wait/resume, deadline extension, unresolved challenge stops, closed browser');
++} finally {await browser.close();}
++const util=readFileSync('./src/util.js','utf8');
++const start=util.indexOf('export const awaitUserCaptchaSolve =');const end=util.indexOf('\n};',start)+3;
++const helper=util.slice(start,end).replace('export const','const');
++const messages=[];
++const runStop=new Function('console','notify','let shutdownRequested=false;const delay=async()=>{shutdownRequested=true;};const _captchaServiceState=new Map();const _captchaNotifyBody=()=>"fixture";const _captchaPriority=()=>"normal";'+helper+';return awaitUserCaptchaSolve;');
++const waiter=runStop({log:s=>messages.push(s),error:()=>{}},async()=>{});
++assert.equal(await waiter({isClosed:()=>false},{service:'epic-games',captchaCheck:async()=>true,pollMs:1}),false);
++assert.ok(messages.some(s=>s.includes('reason=stopped')));
++console.log('PASS Stop interrupts manual solve wait without treating it as solved');
+--- /dev/null
++++ b/test/repair-epic-checkout.mjs
+@@ -0,0 +1,42 @@
++import assert from 'node:assert/strict';
++import { chromium } from 'patchright';
++import { findEpicCheckout, awaitEpicCheckout, englishEpicProductUrl, epicProductId, normalizeEpicRecords, EPIC_PURCHASE_SELECTOR } from '../src/epic-checkout.js';
++assert.equal(englishEpicProductUrl('https://store.epicgames.com/p/knightica-3be45c'),'https://store.epicgames.com/en-US/p/knightica-3be45c?lang=en-US');
++assert.equal(new URL(englishEpicProductUrl('https://store.epicgames.com/ja/p/game?foo=bar')).searchParams.get('foo'),'bar');
++assert.throws(()=>englishEpicProductUrl('https://outside.example/p/game'),/Unexpected/);
++assert.equal(epicProductId('https://store.epicgames.com/p/knightica-3be45c?lang=ja'),'knightica-3be45c');
++assert.equal(epicProductId(englishEpicProductUrl('https://store.epicgames.com/p/knightica-3be45c')),'knightica-3be45c');
++const records={'game?lang=en-US':{status:'claimed',title:'Game'},game:{status:'failed',url:'fixture'}};
++normalizeEpicRecords(records);assert.deepEqual(records,{game:{status:'claimed',title:'Game',url:'fixture'}});
++normalizeEpicRecords(records);assert.equal(Object.keys(records).length,1);
++const browser=await chromium.launch({headless:false});
++try {
++  const page=await browser.newPage();
++  const free='<p>This is free. Add it to your library to get started.</p><button onclick="this.textContent=\'Added\'">Add to library</button>';
++  await page.route('https://store.epicgames.com/**',r=>r.fulfill({contentType:'text/html',body:'Fixture'}));
++  await page.route('https://www.epicgames.com/purchase',r=>r.fulfill({contentType:'text/html',body:free}));
++  await page.route('https://outside.example/purchase',r=>r.fulfill({contentType:'text/html',body:free}));
++  await page.goto('https://store.epicgames.com/en-US/p/fixture');
++  await page.setContent('<button style="display:none" data-testid="purchase-cta-button">Loading</button><button class="_sidebarBuyButton_fixture">Get</button>');
++  assert.equal(await page.locator(EPIC_PURCHASE_SELECTOR).first().innerText(),'Get');
++  await page.setContent(free);
++  assert.equal(await findEpicCheckout(page),page);
++  await page.setContent('<div id="checkoutHost"></div>');
++  await page.locator('#checkoutHost').evaluate((el,html)=>{el.attachShadow({mode:'open'}).innerHTML=html;},free);
++  assert.equal(await findEpicCheckout(page),page);
++  await page.setContent('<iframe id="blank"></iframe>');
++  await page.locator('#blank').evaluate((el,html)=>{el.srcdoc=html;},free);
++  await page.frameLocator('#blank').getByRole('button').waitFor();
++  const blank=await findEpicCheckout(page);assert.ok(blank);assert.notEqual(blank,page);
++  await blank.getByRole('button',{name:'Add to library'}).click();
++  assert.equal(await blank.getByRole('button').innerText(),'Added');
++  await page.setContent('<div id="webPurchaseContainer"><iframe src="https://www.epicgames.com/purchase"></iframe></div>');
++  await page.frameLocator('iframe').getByRole('button').waitFor();
++  assert.ok(await findEpicCheckout(page));
++  await page.locator('#webPurchaseContainer').evaluate(el=>el.style.display='none');assert.equal(await findEpicCheckout(page),null);
++  await page.setContent('<iframe src="https://outside.example/purchase"></iframe>');
++  await page.frameLocator('iframe').getByRole('button').waitFor();assert.equal(await findEpicCheckout(page),null);
++  await page.setContent('<p>Total ¥1000</p><button>Add to library</button>');assert.equal(await findEpicCheckout(page),null);
++  await assert.rejects(awaitEpicCheckout(page,{service:'epic-games',timeoutMs:100,pollMs:10}),/checkout did not become ready/);
++  console.log('PASS Epic language URL, visible CTA, page/shadow/blank/legacy checkouts; hidden, third-party, and paid layouts rejected');
++} finally {await browser.close();}
+--- /dev/null
++++ b/test/repair-itch-watch.mjs
+@@ -0,0 +1,42 @@
++import assert from 'node:assert/strict';
++import {chromium} from 'patchright';
++import {parseItchSales,parseItchSale,selectItchSales,itchSaleProducts,planItchUpdate,itchRetryDeadline} from '../src/itch-watch.js';
++const now=Date.parse('2026-11-16T12:00:00Z');
++const end='2026-11-18T12:00:00Z';
++const row=(id,rate='100%',direction='off',date=end,extra='')=>`<div class="sale_row" data-sale_id="${id}"><div class="sale_flag ${extra}"><span class="rate">${rate}</span><span class="mini_label">${direction}</span></div><div class="sale_title"><a href="/s/${id}/fixture">Fixture</a></div><div class="sale_end"><span class="date_format">${date}</span></div></div>`;
++const card=(id,hint='Pay $0 or more for this game',price='$0',discount='-100%')=>`<div class="game_cell" data-game_id="${id}"><div class="game_title"><a class="game_link" href="https://creator.itch.io/item-${id}">Item &amp; ${id}</a><a class="price_tag" title="${hint}"><span class="price_value">${price}</span><span class="sale_tag">${discount}</span></a></div></div>`;
++const browser=await chromium.launch({headless:false});
++try {
++ const page=await browser.newPage();
++ const html=`<section class="sales_container"><div class="sale_list_widget">${row(1)}${row(1)}${row(2,'100%','more',end,'reverse_sale')}${row(3,'50%')}${row(4,'100%','off','2026-11-15T00:00:00Z')}${row(5,'100%','off','2040-01-01T00:00:00Z')}${row(6,'100%','off','not a date')}</div></section>`;
++ const rows=await page.evaluate(parseItchSales,html);
++ const selected=selectItchSales(rows,now);assert.equal(selected.length,1);assert.equal(selected[0].id,'1');
++ assert.throws(()=>selectItchSales([{...selected[0],url:'https://outside.example/s/1/fake'}],now),/Unexpected/);
++ await assert.rejects(page.evaluate(parseItchSales,'<h1>Rate limited</h1>'),/layout/);
++ const saleHtml=`<script>window.unwantedScript=true;init_Sale('#sale',${JSON.stringify({id:1,start_date:'2026-11-10T00:00:00Z',end_date:end})});</script><div class="promo_game_grid">${card(10)}${card(11,'Pay 0 or more for this game asset pack','0,00€')}${card(12,'Pay for this game','$0.50')}${card(13,'Pay for this game','$0','')}${card(14,'Pay for this tool')}</div><section class="sale_recommendations"><div class="promo_game_grid">${card(99)}</div></section>`;
++ const detail=await page.evaluate(parseItchSale,saleHtml);
++ assert.equal(await page.evaluate(()=>window.unwantedScript),undefined);
++ const products=itchSaleProducts(selected[0],detail,now);
++ assert.deepEqual(products.map(p=>[p.id,p.kind]),[['10','game'],['11','asset']]);assert.equal(products[0].name,'Item & 10');
++ assert.throws(()=>itchSaleProducts(selected[0],{...detail,id:2},now),/mismatch/);
++ assert.equal(itchSaleProducts(selected[0],{...detail,startDate:'2026-11-20T00:00:00Z'},now).length,0);
++ assert.equal(itchSaleProducts(selected[0],{...detail,endDate:'2026-11-15T00:00:00Z'},now).length,0);
++ assert.throws(()=>itchSaleProducts(selected[0],{...detail,items:[{...detail.items[0],url:'http://localhost/private'}]},now),/Unexpected/);
++ await assert.rejects(page.evaluate(parseItchSale,'<div class="promo_game_grid"></div>'),/layout/);
++ const first=planItchUpdate({products:{},seen:{},initialized:false},products,now);
++ assert.equal(first.firstRun,true);assert.equal(first.fresh.length,2);
++ const repeat=planItchUpdate(first.state,products,now+1000);assert.equal(repeat.fresh.length,0);
++ const missing=planItchUpdate(repeat.state,[],now+2000);
++ const returned=planItchUpdate(missing.state,products,now+3000);assert.equal(returned.fresh.length,0);
++ const extended=products.map(p=>({...p,endDate:'2026-11-19T12:00:00Z'}));assert.equal(planItchUpdate(first.state,extended,now+5000).fresh.length,0);
++ const renewed=[{...products[0],campaignKey:products[0].campaignKey+':new-campaign'}];assert.equal(planItchUpdate(first.state,renewed,now+6000).fresh.length,1);
++ assert.equal(Object.keys(planItchUpdate(first.state,products,Date.parse(end)).state.products).length,0);
++ console.log('PASS inert DOM parsing; 100% off vs reverse/paid/permanent/expired/endless; game/asset separation; safe URLs; stable campaign dedup and renewed sales');
++}finally{await browser.close();}
++assert.equal(itchRetryDeadline('7200',now),now+7200000);
++assert.equal(itchRetryDeadline('120',now),now+3600000);
++assert.equal(itchRetryDeadline(new Date(now+10800000).toUTCString(),now),now+10800000);
++assert.equal(itchRetryDeadline(new Date(now-1000).toUTCString(),now),now+3600000);
++assert.equal(itchRetryDeadline('invalid',now),now+3600000);
++assert.equal(itchRetryDeadline('999999999999999999999999',now),now+3600000);
++console.log('PASS Retry-After seconds/date/invalid values and minimum one-hour cooldown');
