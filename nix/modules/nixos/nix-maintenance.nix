@@ -1,4 +1,4 @@
-{ ... }:
+_:
 {
   # Automatic cleanup and deduplication; hosts choose disk budgets and build machines.
   nix.gc = {

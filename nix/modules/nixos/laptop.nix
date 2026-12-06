@@ -1,4 +1,4 @@
-{ ... }:
+_:
 {
   # Power, input and scheduler policy for laptops.
   services.tlp.enable = true; # battery optimization (charge thresholds etc. tunable later)

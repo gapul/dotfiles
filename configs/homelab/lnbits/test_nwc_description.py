@@ -1,4 +1,5 @@
 """Run inside the pinned LNbits image, with nwc-description-hash.patch applied."""
+
 import asyncio
 import hashlib
 from types import SimpleNamespace
