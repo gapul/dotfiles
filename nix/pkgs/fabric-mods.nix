@@ -16,9 +16,9 @@
   })
   # modrinth:gvQqBUqZ lithium
   (fetchurl {
-    name = "lithium-fabric-0.26.4+mc26.3.jar";
-    url = "https://cdn.modrinth.com/data/gvQqBUqZ/versions/Lal8mJGR/lithium-fabric-0.26.4%2Bmc26.3.jar";
-    hash = "sha512-Az+FgTsLyv6EilXddBubGjBoXc33dKkiUHv2Nxaxa/0PwShW/8TKPHajb23HMxCn39xLbcnjXCGkSCYnsdMLhQ==";
+    name = "lithium-fabric-0.26.5+mc26.3.jar";
+    url = "https://cdn.modrinth.com/data/gvQqBUqZ/versions/rdd6X1L9/lithium-fabric-0.26.5%2Bmc26.3.jar";
+    hash = "sha512-KRsFhnPWNNymzGTBNCkj513+l2TlHOgrd4Vj+AYnz3UFEMKDTPoEgM+7fVtbQJYnwnzDETljlVE4yu2y4wXYDw==";
   })
   # modrinth:uXXizFIs ferrite-core
   (fetchurl {
