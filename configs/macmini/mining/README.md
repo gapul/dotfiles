@@ -10,7 +10,7 @@ packet firewall: homeserver must keep its VPN routing/proxy fail-closed.
 
 Other-process CPU >=300% pauses mining; below 250% continuously for 60 seconds
 resumes it. Sampling is every 5 seconds; ps CPU is a smoothed measurement.
-The miner uses 3 threads, priority 0, yield enabled, and launchd Nice=19.
+The miner uses 4 threads, priority 0, yield enabled, and launchd Nice=19.
 A 180-second stale mining log causes a restart. Load thresholds do not measure
 memory pressure or temperature. Logs are checked every minute: above 10 MiB they are truncated in place,
 keeping the last 256 KiB as a single .previous file.

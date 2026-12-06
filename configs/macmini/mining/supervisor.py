@@ -99,7 +99,7 @@ try:
                 if now - quiet_since >= 60:
                     if miner is None or miner.poll() is not None:
                         miner = subprocess.Popen([str(STATE / 'xmrig'), '-c', str(STATE / 'xmrig.json'),
-                            '--threads=3', '--randomx-init=1', '--no-color'], cwd=STATE, stdout=subprocess.DEVNULL)
+                            '--threads=4', '--randomx-init=1', '--no-color'], cwd=STATE, stdout=subprocess.DEVNULL)
                         paused = False
                         active_since = time.monotonic()
                         log('miner started')
