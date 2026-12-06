@@ -1,5 +1,4 @@
-_:
-{
+_: {
   # Power, input and scheduler policy for laptops.
   services.tlp.enable = true; # battery optimization (charge thresholds etc. tunable later)
   # Battery state over D-Bus for whatever asks for it (waybar logged "Failed to get percentage

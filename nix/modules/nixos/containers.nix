@@ -1,5 +1,4 @@
-_:
-{
+_: {
   # --- Containers (podman: rootless + docker-compatible) ---
   # The `docker` command can be used as an alias for podman (dockerCompat).
   virtualisation.podman = {

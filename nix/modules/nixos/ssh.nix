@@ -1,5 +1,4 @@
-_:
-{
+_: {
   # Disable both password mechanisms: keyboard-interactive can otherwise still use PAM.
   services.openssh = {
     enable = true;
