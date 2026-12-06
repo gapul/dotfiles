@@ -8,7 +8,8 @@ import subprocess
 import time
 
 STATE = Path.home() / '.local/share/monero-mining'
-miner = tunnel = None
+miner = tunnel = poolnode = None
+next_poolstart = 0
 paused = False
 stopping = False
 
@@ -40,7 +41,7 @@ def vpn_ok():
 
 def maintain_logs():
     # Truncate in place: XMRig/launchd keep their open file descriptors.
-    for name in ('xmrig.log', 'supervisor.log', 'supervisor-error.log'):
+    for name in ('xmrig.log', 'supervisor.log', 'supervisor-error.log', 'p2pool/p2pool.log'):
         path = STATE / name
         if path.exists() and path.stat().st_size > 10 * 1024 * 1024:
             with path.open('r+b') as stream:
@@ -49,6 +50,37 @@ def maintain_logs():
                 path.with_suffix(path.suffix + '.previous').write_bytes(tail)
                 stream.seek(0)
                 stream.truncate()
+
+def stop_poolnode():
+    global poolnode
+    if poolnode and poolnode.poll() is None:
+        try:
+            poolnode.terminate()
+        except ProcessLookupError:
+            poolnode = None
+            return
+        try:
+            poolnode.wait(timeout=10)
+        except subprocess.TimeoutExpired:
+            poolnode.kill()
+            poolnode.wait()
+    poolnode = None
+
+def ensure_poolnode(now):
+    global poolnode, next_poolstart
+    folder = STATE / 'p2pool'
+    if not (folder / 'enabled').exists():
+        stop_poolnode()
+        return
+    if (poolnode is None or poolnode.poll() is not None) and now >= next_poolstart:
+        env = os.environ.copy()
+        # Bound background validation work; RandomX dataset stays in XMRig only.
+        env['UV_THREADPOOL_SIZE'] = '1'
+        poolnode = subprocess.Popen([str(folder / 'p2pool.bin'),
+            '--params-file', str(folder / 'params.conf')], cwd=folder,
+            env=env, stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL)
+        next_poolstart = now + 30
+        log('P2Pool started')
 
 def other_cpu():
     result = subprocess.run(['/bin/ps', '-A', '-o', 'pid=,pcpu='],
@@ -84,8 +116,10 @@ try:
             next_vpn = time.monotonic() + 30
         if not healthy:
             pause('VPN unverified')
+            stop_poolnode()
             quiet_since = None
         else:
+            ensure_poolnode(now)
             try:
                 busy = other_cpu()
             except (OSError, ValueError, subprocess.SubprocessError):
@@ -128,12 +162,13 @@ try:
         status_tmp.write_text(json.dumps({'time': time.time(),
             'vpn_verified': healthy, 'paused': paused,
             'other_cpu_percent': locals().get('busy'),
+            'p2pool_pid': poolnode.pid if poolnode and poolnode.poll() is None else None,
             'quiet_seconds': now - quiet_since if quiet_since is not None else 0,
             'miner_pid': miner.pid if miner and miner.poll() is None else None}) + '\n')
         status_tmp.replace(STATE / 'status.json')
         time.sleep(5)
 finally:
-    for child in (miner, tunnel):
+    for child in (miner, poolnode, tunnel):
         if child and child.poll() is None:
             try:
                 child.terminate()

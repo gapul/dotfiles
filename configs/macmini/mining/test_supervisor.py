@@ -9,6 +9,36 @@ ns = {}
 exec(compile(pathlib.Path(__file__).with_name('supervisor.py').read_text().split('for sig in (')[0], 'supervisor.py', 'exec'), ns)
 
 class SupervisorTests(unittest.TestCase):
+    def test_poolnode_is_opt_in_and_restart_is_throttled(self):
+        with tempfile.TemporaryDirectory() as folder:
+            process = Mock(pid=321)
+            process.poll.return_value = None
+            with patch.dict(ns, STATE=pathlib.Path(folder), poolnode=None, next_poolstart=0):
+                with patch.object(subprocess, 'Popen', return_value=process) as spawn:
+                    ns['ensure_poolnode'](100)
+                    spawn.assert_not_called()
+                    pool = pathlib.Path(folder) / 'p2pool'
+                    pool.mkdir()
+                    (pool / 'enabled').touch()
+                    ns['ensure_poolnode'](100)
+                    self.assertEqual(spawn.call_args.kwargs['env']['UV_THREADPOOL_SIZE'], '1')
+                    ns['ensure_poolnode'](101)
+                    spawn.assert_called_once()
+                    process.poll.return_value = 1
+                    ns['ensure_poolnode'](110)
+                    spawn.assert_called_once()
+                    ns['ensure_poolnode'](131)
+                    self.assertEqual(spawn.call_count, 2)
+
+    def test_poolnode_stop_waits_and_clears_handle(self):
+        process = Mock()
+        process.poll.return_value = None
+        with patch.dict(ns, poolnode=process):
+            ns['stop_poolnode']()
+            process.terminate.assert_called_once()
+            process.wait.assert_called_once_with(timeout=10)
+            self.assertIsNone(ns['poolnode'])
+
     def test_vpn_requires_positive_mullvad_confirmation(self):
         for code, body, expected in [(0, '{"mullvad_exit_ip":true}', True),
                 (0, '{"mullvad_exit_ip":false}', False), (0, '{}', False),
