@@ -515,13 +515,14 @@ in
       "https://cache.nixos.org"
       "https://hyprland.cachix.org"
       "https://nix-community.cachix.org"
-      # Own dotfiles build cache (cachix, filled by CI, pull without auth). Pulls this config's outputs.
-      "https://gapul-dotfiles.cachix.org"
+      # Own dotfiles build cache (attic on homeserver, tailnet only, filled by CI, pull without
+      # auth). Pulls this config's outputs. Replaced the gapul-dotfiles cachix on 2026-11-30.
+      "https://cache.gapul.net/dotfiles"
     ];
     trusted-public-keys = [
       "hyprland.cachix.org-1:a7pgxzMz7+chwVL3/pzj6jIBMioiJM7ypFP8PwtkuGc="
       "nix-community.cachix.org-1:mB9FSh9qf2dCimDSUo8Zy7bkq5CX+/rkCWyvRCYg3Fs="
-      "gapul-dotfiles.cachix.org-1:tGNGJ7SGHrLAjswSIz673st0AepuNjQombMJO0VUq98="
+      "dotfiles:SoCMyf1gy/bVdmkGJg/PtzwaArs3tbTIUWuWvsMuUl0="
     ];
   };
 

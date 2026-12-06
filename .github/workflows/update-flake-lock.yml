@@ -37,10 +37,10 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
       # 素の nix-installer ではなく setup-nix なのは、flake input の1つ (mocopi-mac) が
       # private で、deploy key が無いと `nix flake update` 自体が fetch で落ちるため
-      # (2026-09-21〜22 に毎時失敗していた)。ビルドはしないので cachix は要らない。
+      # (2026-09-21〜22 に毎時失敗していた)。ビルドはしないので attic は要らない。
       - uses: ./.github/actions/setup-nix
         with:
-          cachix: 'false'
+          cache: 'false'
           mocopi-deploy-key: ${{ secrets.MOCOPI_DEPLOY_KEY }}
           maps-mcp-deploy-key: ${{ secrets.MAPS_MCP_DEPLOY_KEY }}
       - name: Update flake.lock and open PR

@@ -1,23 +1,37 @@
 name: Set up Nix
-description: Install Nix (Determinate) と cachix 共有キャッシュを有効化
+description: Install Nix (Determinate) と自前 attic (cache.gapul.net) の共有キャッシュを有効化
 
-# ビルドキャッシュ = cachix (cachix.org, OSS は無料枠)。OSS Nix の定番手段。
-# ここに至るまでの不採用履歴:
+# ビルドキャッシュ = 自前 attic (cache.gapul.net/dotfiles、homeserver、tailnet 限定)。
+# 2026-11-30 に cachix (gapul-dotfiles) から移した。ここに至るまでの不採用履歴:
 #  - cache-nix-action : Determinate の tar と衝突し復元不能 (mkdir エラー)。
 #  - Magic Nix Cache  : macos-14 でハング / Linux で GHA Cache に throttle・非推奨化。
 #  - FlakeHub Cache   : 有料プラン専用 (無料では "cache is not enabled" で何もしない)。
-#  - 自前 attic を CI substituter : narinfo ミスで実測 +4分の純増。
-# cachix は Determinate インストーラと共存でき、pull は token 不要 (fork PR も読める)、
-# push は CACHIX_AUTH_TOKEN がある時だけ走る (owner の push / main / cold-build)。
-# cache 名はハードコード (public 名は秘密でない)。以前 vars.CACHIX_CACHE_NAME を
-# 消して 403 で沈黙した罠を避けるため、あえて変数化しない。
+#  - cachix           : 外部 SaaS への依存をやめるために退役。
+# attic を一度外した理由 (CT101 の docker 版で narinfo ミスが +4 分) は、homeserver の
+# ネイティブ版で 1 ミス ~13ms に下がった (2026-11-30 実測) ので解消済み。
+#
+# GitHub のランナーは tailnet の外にいるので、Tailscale の OIDC (workload identity
+# federation) で使い捨てのノードとして tailnet に入る。長期の秘密は持たない: client id と
+# audience は repo 変数 (秘密ではない)、ジョブに `id-token: write` が要る。ACL では tag:ci
+# から homeserver の 443 (Caddy → atticd) だけを許す。自前ランナー (macmini / homeserver)
+# は最初から tailnet にいて、substituter も各ホストの nix.conf で宣言済み。
+#
+# push は attic-token がある時だけ (fork PR は secret が無いので pull も push もしない —
+# tailnet にも入れない)。手順は scripts/ci-attic.sh: start で監視を始め、ビルドしたものを
+# watch-store で逐次上げ、finish で取りこぼしを上げ直す。
 
 inputs:
-  cachix-token:
-    description: cachix write token。空なら pull (substituter) のみで push しない。
+  attic-token:
+    description: attic の push トークン (cache dotfiles への pull+push のみ)。空なら push しない。
     default: ''
-  cachix:
-    description: cachix を有効化するか。cold-build は 'false' で完全 cold ビルドにする。
+  ts-oauth-client-id:
+    description: Tailscale の OIDC trust credential の client id。GitHub のランナーで tailnet に入るのに使う。
+    default: ''
+  ts-audience:
+    description: Tailscale の OIDC trust credential の audience。
+    default: ''
+  cache:
+    description: attic を使うか。cold-build / update-flake-lock は 'false'。
     default: 'true'
   mocopi-deploy-key:
     description: |
@@ -104,61 +118,43 @@ runs:
         restore-keys: |
           nix-inputs-${{ runner.os }}-${{ runner.arch }}-
 
-    # pull: 常時 (cachix use gapul-dotfiles を substituter に追加)。
-    # push: authToken がある時だけ (fork PR は secret が無いので自動的に pull のみ)。
-    # cachix: 'false' の時は pull も push もしない (cold-build 用)。
-    # cachix-action の既定は nix-env で入れて PATH 上の cachix を which で探す。自前ランナー
-    # (macmini) ではどちらも成り立たない: ユーザープロファイルが home-manager の作る新形式
-    # なので nix-env が "incompatible with 'nix-env'" で止まり、nix profile で入れ直しても
-    # その profile の bin は PATH に無いので `Error: not found: cachix` になる。hosted runner
-    # は ~/.nix-profile が PATH に載っているので踏まない。
-    #
-    # 先に入れて PATH を通しておき、action 側の導入は no-op にする。GITHUB_PATH は次の
-    # ステップから効くので、同じステップ内で which させるこの action には前段が要る。
-    - name: Install cachix
-      id: cachix-setup
-      if: inputs.cachix == 'true'
+    # GitHub のランナーだけ tailnet に入る。自前ランナーは最初から入っている。
+    # --accept-dns=false: cache.gapul.net は公開 DNS でも tailnet のアドレスを返すので、
+    # tailnet の DNS (blocky) まで ACL で開ける必要はない。
+    - name: Join the tailnet (GitHub-hosted)
+      if: inputs.cache == 'true' && inputs.attic-token != '' && inputs.ts-oauth-client-id != '' && runner.environment == 'github-hosted'
+      uses: tailscale/github-action@064b10558093f38325e838ddea35486bdc6b1d5c # v4.4.0
+      with:
+        oauth-client-id: ${{ inputs.ts-oauth-client-id }}
+        audience: ${{ inputs.ts-audience }}
+        tags: tag:ci
+        args: --accept-dns=false
+
+    # GitHub のランナーには substituter の宣言が無いので、ここで足す。installer-action は
+    # ランナーのユーザーを trusted-users に入れる (trust-runner-user の既定) ので、ユーザーの
+    # nix.conf に書けばデーモンはそのまま受け入れる (再起動も root の設定変更も要らない)。
+    # connect-timeout と fallback は各ホストと同じ保険 (届かなければすぐ諦めてソースビルド)。
+    - name: Use cache.gapul.net (GitHub-hosted)
+      if: inputs.cache == 'true' && inputs.attic-token != '' && inputs.ts-oauth-client-id != '' && runner.environment == 'github-hosted'
+      shell: bash
+      run: |
+        mkdir -p "$HOME/.config/nix"
+        cat >>"$HOME/.config/nix/nix.conf" <<'EOF'
+        extra-substituters = https://cache.gapul.net/dotfiles
+        extra-trusted-public-keys = dotfiles:SoCMyf1gy/bVdmkGJg/PtzwaArs3tbTIUWuWvsMuUl0=
+        connect-timeout = 5
+        fallback = true
+        EOF
+        curl -fsS --max-time 10 https://cache.gapul.net/dotfiles/nix-cache-info >/dev/null \
+          && echo "cache.gapul.net: reachable" \
+          || echo "::warning::cache.gapul.net に届かない (pull はソースビルドに落ちる)"
+
+    # push の準備。トークンはファイルにも環境変数にも残さず、attic の設定ディレクトリ
+    # (RUNNER_TEMP 配下) にだけ書く。macmini のランナーは本物のユーザーで動き、
+    # ~/.config/attic/config.toml は sops の symlink なので、そこには触らない。
+    - name: Start attic push
+      if: inputs.cache == 'true' && inputs.attic-token != ''
       shell: bash
       env:
-        # トークンそのものは渡さない。有無だけ分かればいい。
-        HAS_TOKEN: ${{ inputs.cachix-token != '' }}
-      run: |
-        # homeserver は substituter を root 所有の行で宣言してある (hosts/homeserver.nix)。
-        # そこで `cachix use` を呼ぶと "This user doesn't have permissions to configure
-        # binary caches" で落ちる — サービスユーザーは trusted-user ではないし、
-        # trusted-user は root 相当なので入れたくない (macmini-ci-runner.nix の判断)。
-        # 既に substituter として効いているなら、pull のために設定する必要はない。
-        if nix config show substituters 2>/dev/null | grep -q gapul-dotfiles; then
-          echo "preconfigured=true" >>"$GITHUB_OUTPUT"
-          # pull だけなら、この先で入れる cachix を誰も使わない。
-          if [ "$HAS_TOKEN" != "true" ]; then
-            echo "cachix: substituter は宣言済み、push も無いので何もしない"
-            exit 0
-          fi
-        fi
-        # Already declared on the self-hosted runner, so there is nothing to do there — which is
-        # the point: installing it every run cost more than the build it was setting up for
-        # (56s of setup against 18s of nix build, measured 2026-09-10).
-        if command -v cachix >/dev/null 2>&1; then
-          echo "cachix: $(command -v cachix)"
-          exit 0
-        fi
-        nix profile add nixpkgs#cachix
-        echo "$HOME/.local/state/nix/profiles/profile/bin" >>"$GITHUB_PATH"
-
-        # `cachix use` edits the user nix.conf and stops if the file is not there
-        # ("openFile: does not exist"). The Determinate installer only writes /etc/nix/nix.conf,
-        # so on a fresh runner there is nothing to edit.
-        mkdir -p "$HOME/.config/nix"
-        touch "$HOME/.config/nix/nix.conf"
-
-    # push が要るとき (authToken あり) は必ず通す。pull だけなら、substituter が既に
-    # 宣言済みの機械では何もすることがないので飛ばす。
-    - name: Enable cachix (gapul-dotfiles)
-      if: inputs.cachix == 'true' && (inputs.cachix-token != '' || steps.cachix-setup.outputs.preconfigured != 'true')
-      uses: cachix/cachix-action@38b082610b782e7e93e209c35fd730d399dee866 # v17
-      with:
-        name: gapul-dotfiles
-        authToken: ${{ inputs.cachix-token }}
-        # 上のステップで入れて PATH も通してあるので、ここでは何もしない。
-        installCommand: "true"
+        ATTIC_TOKEN: ${{ inputs.attic-token }}
+      run: ./scripts/ci-attic.sh start

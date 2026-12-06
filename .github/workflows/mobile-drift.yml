@@ -31,9 +31,8 @@ jobs:
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
 
+      # ビルドするのはチェック用の小物だけなので、attic (tailnet) には繋がない。
       - uses: ./.github/actions/setup-nix
-        with:
-          cachix-token: ${{ secrets.CACHIX_AUTH_TOKEN }}
 
       # 実機不要のチェック。偽 adb / 偽 ideviceinstaller で status の判定と
       # 終了コード、それに生成物の形式を見る。
@@ -59,6 +58,6 @@ jobs:
         run: nix shell nixpkgs#bun -c mobile/ios/apps.ts verify
 
       # ESP チップに載る YAML の構文検証。実機も鍵も要らない (雛形の secrets を使う)。
-      # DNS / tailnet / NextDNS の差分は資格情報が要るので CI では見ない。
+      # DNS / tailnet の差分は資格情報が要るので CI では見ない。
       - name: esphome — device configs are valid
         run: nix shell nixpkgs#esphome -c ./esphome/validate.sh
