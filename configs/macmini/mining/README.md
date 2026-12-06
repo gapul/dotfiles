@@ -1,42 +1,49 @@
 # macmini Monero mining
 
-Private runtime assets: `~/.local/share/monero-mining/{xmrig,xmrig.json}`.
-Never commit the wallet address/config. Binary was migrated from XMRig 6.27.0.
+## Runtime assets
 
-`supervisor.py` owns a separate SSH forward on 19052 through homeserver's
-Mullvad SOCKS proxy. It verifies Mullvad exit status every 30 seconds before
-starting/resuming mining. This is periodic verification, not an independent
-packet firewall: homeserver must keep its VPN routing/proxy fail-closed.
+- Private runtime assets live in `~/.local/share/monero-mining/{xmrig,xmrig.json}`.
+- Never commit the wallet address or `xmrig.json`.
+- The `xmrig` binary was migrated from XMRig 6.27.0.
 
-Other-process CPU >=300% pauses mining; below 250% continuously for 60 seconds
-resumes it. Sampling is every 5 seconds; ps CPU is a smoothed measurement.
-The miner uses 4 threads, priority 0, yield enabled, and launchd Nice=19.
-Use ProcessType=Standard: Background QoS reduced 4-thread M4 throughput from
-about 2.8 kH/s to 0.68 kH/s in a short comparison. Nice and load gates remain.
-A 180-second stale mining log causes a restart. Load thresholds do not measure
-memory pressure or temperature. Logs are checked every minute: above 10 MiB they are truncated in place,
-keeping the last 256 KiB as a single .previous file.
+## Network and VPN gating
 
-LaunchAgent: `org.nix-community.home.monero-mining`. Starts at user login after
-reboot (not before login), and restarts supervisor crashes. The Nix module is
-imported by macmini.nix. Initially installed directly with launchctl to avoid
-switching unrelated pending Nix changes. A full Nix rebuild was not performed.
+- `supervisor.py` owns a separate SSH forward on port `19052` through homeserver's Mullvad SOCKS proxy.
+- It verifies Mullvad exit status every 30 seconds before starting or resuming mining.
+- This is periodic verification, not an independent packet firewall: homeserver must keep its VPN routing and proxy fail-closed.
 
-Status: `cat ~/.local/share/monero-mining/status.json`.
-Logs: `supervisor.log`, `supervisor-error.log`, `xmrig.log` in the same directory.
-Tests: `python3 configs/macmini/mining/test_supervisor.py`.
+## Scheduling, load gating, and logs
+
+- **Load gating**: Other-process CPU `>= 300%` pauses mining; CPU `< 250%` continuously for 60 seconds resumes it. Sampling runs every 5 seconds using `ps` CPU, which is a smoothed measurement. Load thresholds do not measure memory pressure or temperature.
+- **Process settings**: XMRig runs with 4 threads, priority `0`, yield enabled, and launchd `Nice=19`.
+- **ProcessType**: Configured as `ProcessType=Standard` with `Nice` and load gates kept in place. In a short comparison on M4, `ProcessType=Background` reduced 4-thread throughput from about 2.8 kH/s to 0.68 kH/s. This is a short observation only, not a guarantee that the miner runs on P-cores or avoids affecting other work.
+- **Health check**: A mining log stale for 180 seconds triggers a restart.
+- **Log rotation**: Logs are checked every minute. Files above 10 MiB are truncated in place, keeping the last 256 KiB in a single `.previous` file.
+
+## LaunchAgent and Nix
+
+- LaunchAgent label: `org.nix-community.home.monero-mining`.
+- Starts at user login after reboot (not before login) and restarts the supervisor if it crashes.
+- The Nix module is imported by `macmini.nix`.
+- Initially installed directly with `launchctl` to avoid switching unrelated pending Nix changes; a full Nix rebuild was not performed.
+
+## Operations
+
+- **Status**: `cat ~/.local/share/monero-mining/status.json`
+- **Logs** (in `~/.local/share/monero-mining/`): `supervisor.log`, `supervisor-error.log`, `xmrig.log`
+- **Tests**: `python3 configs/macmini/mining/test_supervisor.py`
 
 ## Pool comparison (2026-12-06 JST)
 
-The official MoneroOcean `/config` API reports a 0% PPLNS pool fee,
-0.003 XMR minimum threshold (default 0.3), and a payout fee capped at
-0.0004 XMR, waived from 4 XMR. At the minimum threshold the cap is 13.3%.
-Compare net wallet receipts rather than advertised pool fees or raw hash rates.
-Short trials cannot establish PPLNS earnings because of luck and window effects.
-HashVault remains the baseline (0.9% pool fee, 0.001 XMR minimum).
+### Monero pools
 
-The official Verus nheqminer v0.8.2 macOS archive is x86_64, not ARM64.
-An experimental UnminerMac ARM64 CPU implementation was built in private
-comparison storage for an offline benchmark only; it was not installed as a
-service. Its source sets a 10% developer share fee. A single-core quick hash
-benchmark is not a sustained mining rate or a profitability comparison.
+- **HashVault** remains the baseline: 0.9% pool fee, 0.001 XMR minimum payout.
+- **MoneroOcean** (per the official `/config` API): 0% PPLNS pool fee, 0.003 XMR minimum threshold (default 0.3 XMR), and a payout fee capped at 0.0004 XMR (waived from 4 XMR). At the 0.003 XMR minimum threshold, the 0.0004 XMR cap equals 13.3%.
+- Compare net wallet receipts rather than advertised pool fees or raw hash rates. Short trials cannot establish PPLNS earnings because of luck and window effects.
+
+### Verus notes
+
+- The official Verus `nheqminer` v0.8.2 macOS archive is `x86_64`, not `ARM64`.
+- An experimental UnminerMac ARM64 CPU build using experimental VerusHash 2.2 was compiled in private comparison storage for an offline benchmark only and was not installed as a service.
+- Its source sets a 10% developer share fee.
+- The benchmark ran offline only with no valid pool shares; a single-core quick hash benchmark is not a sustained mining rate or a profitability comparison.
