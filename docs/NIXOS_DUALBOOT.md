@@ -11,9 +11,12 @@ encrypted and signed:
 
 The configuration is already part of this repository's flake, under `nix/`:
 
-- `nix/hosts/nixos-laptop.nix` — the system: lanzaboote with rEFInd in front of systemd-boot,
-  LUKS with TPM2, zram, the Intel GPU, niri (Hyprland stays as a second session in the
-  greeter), fcitx5 with SKK, tlp, fprintd, podman, tailscale, fwupd.
+- `nix/hosts/nixos-laptop.nix` — imports the host modules and keeps `system.stateVersion`.
+  The sibling `nixos-laptop-{boot,nix,network,power,desktop,users,packages}.nix` files own
+  boot and encryption, Nix maintenance, networking, power/GPU, desktop/peripherals,
+  accounts/authentication, and applications respectively.
+  Shared behaviour lives in `nix/modules/nixos/`; the host files keep the Intel GPU,
+  tailnet addresses/routes, boot chain, autologin, keys and other machine-specific choices.
 - `nix/hosts/nixos-laptop-btrfs.nix` — the root is Btrfs, in subvolumes `@` (`/`), `@home`,
   `@nix` and `@log` (`/var/log`) on the LUKS device. It overrides the generated hardware file's
   ext4 root with `mkForce`.
@@ -210,7 +213,7 @@ mount /dev/nvme0n1p1 /mnt/boot        # the existing Windows ESP. Do not format 
 ```
 
 If the ESP is only 100 MB it fills up quickly with signed UKIs. Lowering
-`boot.lanzaboote.configurationLimit` in `nix/hosts/nixos-laptop.nix` to 3 to 5 is the safe move;
+`boot.lanzaboote.configurationLimit` in `nix/hosts/nixos-laptop-boot.nix` to 3 to 5 is the safe move;
 with 260 MB or more, 8 is fine.
 
 ## Phase 6. Generating the hardware configuration and pulling in the flake
@@ -276,7 +279,7 @@ passphrase, then logs into NixOS.
 
 rEFInd's graphical menu comes in front of it once an activation has run with the sbctl keys and
 a UKI on the ESP, at the latest with the rebuild in 8-1. The activation script in
-`nixos-laptop.nix` copies and signs rEFInd and puts it first in the firmware's boot order;
+`nixos-laptop-boot.nix` copies and signs rEFInd and puts it first in the firmware's boot order;
 systemd-boot stays second as the fallback, and is also the last entry in rEFInd's NixOS submenu.
 
 ### 8-1. Create, sign with and enrol the Secure Boot keys
@@ -409,9 +412,68 @@ for workspaces. hypridle locks after 5 minutes and suspends after 15.
 
 ---
 
+## Reusing the configuration on another NixOS machine
+
+`nix/modules/nixos/default.nix` is the module catalogue, also exported as the flake's
+`nixosModules`. Each module is opt-in through `imports`; importing the catalogue alone
+has no effect. From another flake, use `inputs.dotfiles.nixosModules.workstation`
+in `imports`. `nix/profiles/workstation.nix` bundles Nix maintenance, private networking,
+the niri/Hyprland desktop and workstation applications. Laptop power management, SSH,
+gaming, Android and Podman can be selected separately.
+
+For a new host in this repository, combine its own hardware file with a profile:
+
+```nix
+{ ... }:
+{
+  imports = [
+    ./my-pc-hardware.nix
+    ../profiles/workstation.nix
+    ../modules/nixos/laptop.nix # omit for a desktop PC
+    ../modules/nixos/ssh.nix # key-only SSH; does not open the firewall
+    ../modules/nixos/containers.nix
+  ];
+
+  networking.hostName = "my-pc";
+  system.stateVersion = "26.05"; # set to this machine's initial install version
+  time.timeZone = "Asia/Tokyo";
+  services.xserver.xkb.layout = "us";
+  users.users.gapul.isNormalUser = true;
+  programs.nh.flake = "/home/gapul/.dotfiles/nix";
+}
+```
+
+Build the host with the NixOS nixpkgs input (`nixpkgs-nixos`). Pass `nixpkgsUnstable`
+in `specialArgs` when selecting `workstation` or `workstation-apps`; it supplies the
+agent CLI packages. Other shared modules require only ordinary NixOS arguments.
+ArtCraft's prebuilt Linux applications are included only on x86_64.
+Home Manager is optional: add the appropriate `home/*.nix` modules separately for
+user preferences, keybindings, SKK dictionaries and the custom kana rule. The shared
+desktop uses SKK's built-in rule until a host explicitly selects the custom rule.
+
+Set the bootloader, filesystems, disk encryption, graphics drivers, login user, SSH
+keys and firewall access on the new host. The profile does not copy the HP laptop's
+Intel drivers, TPM enrollment, Wi-Fi interface, VPN exit node, remote builder,
+passwordless sudo or automatic login. The graphical login screen remains enabled;
+Configure the new account's password or another login method separately, and supply
+SSH keys if SSH is selected.
+
+The networking module enables NetworkManager MAC randomisation, strict DNS over TLS
+and Tailscale with `--accept-dns=false`. It uses public resolvers and selects no exit
+node. Override `services.resolved.settings.Resolve.DNS` for another resolver list.
+Captive networks require `captive-portal on` followed by `captive-portal off` after
+login; the helper comes with `workstation-apps`. Exclude `networking.nix` and select
+the other modules individually if a machine needs a different network policy.
+
+`checks.x86_64-linux.nixos-reuse` evaluates a separate x86_64 workstation and an ARM
+laptop without the original host, Home Manager, sops or Lanzaboote. It checks that
+machine identity, autologin, VPN routing and hardware-specific settings do not leak.
+
+---
+
 ## Appendix A: TPM2 with a PIN, replacing a long passphrase with a short one
 
-The configuration is already in place: `nixos-laptop.nix` sets
+The configuration is already in place: `nixos-laptop-boot.nix` sets
 `boot.initrd.systemd.enable = true` and
 `boot.initrd.luks.devices.cryptroot.crypttabExtraOpts = [ "tpm2-device=auto" "tpm2-pin=yes" ]`.
 All that is left is enrolling the key into the TPM, after Secure Boot is on, meaning after phase
@@ -458,4 +520,4 @@ turning Secure Boot on afterwards would leave the disk unopenable. Always enrol 
 | Windows is missing from the menu | Check that the ESP really is mounted at `/mnt/boot`, and that it did not end up on a different ESP |
 | A switch fails because the ESP is full | Lower `boot.lanzaboote.configurationLimit`, or delete old generations with `nix-collect-garbage -d` |
 | Tired of typing the LUKS passphrase | Set up the TPM2 unlock in appendix A |
-| Nothing on screen with the Intel GPU | Check `hardware.graphics` in `nixos-laptop.nix`. Worst case, boot with `nomodeset` and investigate |
+| Nothing on screen with the Intel GPU | Check `hardware.graphics` in `nixos-laptop-power.nix`. Worst case, boot with `nomodeset` and investigate |

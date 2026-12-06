@@ -31,10 +31,14 @@ let
     }:
     {
       ${name} = {
-        href = "https://${key}.gapul.net${path}";
+        href = "https://${sites.${key}.host or "${key}.gapul.net"}${path}";
         inherit description icon;
       }
-      // lib.optionalAttrs monitor { siteMonitor = "http://${sites.${key}.upstream}"; };
+      # Honor the shared monitoring policy: probing a lazy service's socket wakes it.
+      # Opening Homepage must not start every sleeping application at once.
+      // lib.optionalAttrs (monitor && (sites.${key}.monitor or true)) {
+        siteMonitor = "http://${sites.${key}.upstream}";
+      };
     };
   # A tile for something that is not in `sites` (no vhost there), written out in full.
   tile = name: attrs: { ${name} = attrs; };
@@ -182,6 +186,16 @@ let
           description = "@gapul:gapul.net";
           icon = "matrix-light.png";
           siteMonitor = "http://127.0.0.1:8008/_matrix/client/versions";
+        })
+        (site "alby" {
+          name = "Alby Hub";
+          description = "Lightning wallet";
+          icon = "mdi-lightning-bolt";
+        })
+        (site "lnbits" {
+          name = "LNbits Zap";
+          description = "Zap receiving";
+          icon = "mdi-lightning-bolt";
         })
         (site "money" {
           name = "Fava";

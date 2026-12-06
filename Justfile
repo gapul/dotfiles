@@ -48,20 +48,7 @@ _rebuild-macos force="":
 
 [private]
 _rebuild-linux:
-    #!/usr/bin/env bash
-    set -euo pipefail
-    # On a NixOS host with its own nixosConfigurations entry (nixos-laptop), home-manager is a
-    # NixOS module, so there is no standalone homeConfigurations to switch; rebuild the system.
-    host=$(hostname)
-    if [ -e /etc/NIXOS ] && [ "$(nix eval "{{flake}}#nixosConfigurations" --apply "a: a ? \"$host\"" 2>/dev/null || echo false)" = true ]; then
-      echo "━━━ nixos ($host, home-manager included)"
-      nh os switch "{{flake}}" -H "$host" -q -Q --diff never
-      echo "✓ nixos"
-    else
-      echo "━━━ home-manager"
-      nh home switch -q -Q --diff never
-      echo "✓ home-manager"
-    fi
+    @scripts/rebuild-linux.sh "{{flake}}"
 
 [private]
 _rebuild-windows:

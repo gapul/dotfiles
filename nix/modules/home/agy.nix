@@ -8,19 +8,18 @@
 # (one interactive `agy` per machine), which is what the AI Pro subscription applies to.
 #
 # The rolling agents lineage on purpose: Google refuses old clients outright, so pinning this
-# particular tool would only decide in advance the day it stops working.
+# particular tool would only decide in advance the day it stops working. From llm-agents.nix
+# rather than nixos-unstable, which trailed upstream by several releases (1.5.13 vs 1.5.15 on
+# 2026-11-24); llm-agents repackages daily.
 {
   config,
   lib,
   pkgs,
-  nixpkgsUnstable,
+  llmAgents,
   ...
 }:
 let
-  agentPkgs = import ../../lib/unstable-pkgs.nix {
-    inherit nixpkgsUnstable;
-    inherit (pkgs.stdenv.hostPlatform) system;
-  };
+  agentPkgs = llmAgents.packages.${pkgs.stdenv.hostPlatform.system};
 
   # Declared keys only. Flash at its highest effort: on the first real job through this tool — a
   # licensing email to the author of an avatar collection — it read the situation well enough that

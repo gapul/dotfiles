@@ -1,4 +1,4 @@
-_:
+{ pkgs, ... }:
 let
   # Source of truth is gapul/keystats (linux/), checked out via ghq; this only pins a rev.
   # Bump the rev in the URL + sha256 together when the Linux port changes.
@@ -15,6 +15,10 @@ in
 
   services.keystats = {
     enable = true;
+    # The pinned package omits SQLite from its native linker inputs.
+    package = (pkgs.callPackage "${src}/linux/package.nix" { }).overrideAttrs (old: {
+      buildInputs = (old.buildInputs or [ ]) ++ [ pkgs.sqlite ];
+    });
     # linux.json becomes a store symlink; the GUI then shows these without saving them.
     # Unset options keep the module's defaults (password managers excluded, espanso's
     # virtual keyboard ignored, xremap's output picked automatically).

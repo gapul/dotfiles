@@ -63,6 +63,8 @@
         "social.gapul.net" = "http://127.0.0.1:8110";
         "blog.gapul.net" = "http://127.0.0.1:8111";
         "relay.gapul.net" = "http://127.0.0.1:8112";
+        # Only the receive endpoints are exposed by this Caddy gateway.
+        "zap.gapul.net" = "http://127.0.0.1:8127";
         # Forgejo (forgejo.nix). Was left on a tailnet-IP A record from the Proxmox migration,
         # which only ever worked for devices on the tailnet; moved through the tunnel like
         # everything else here so it's actually reachable from outside.

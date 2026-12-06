@@ -270,7 +270,11 @@ in
             active = true;
             newTab = "created";
           };
-          container.removal = 0;
+          container = {
+            removal = 0;
+            # Reuse free display numbers instead of increasing the lifetime counter.
+            numberMode = "reuse";
+          };
           # Keep permanent login containers; don't move their navigation into temporary ones.
           isolation.mac.action = "disabled";
         };
@@ -348,7 +352,10 @@ in
         "@testpilot-containers" = amo "multi-account-containers"; # Firefox Multi-Account Containers
         # Firenvim was dropped on 2026-10-18; blocked so the copies already installed are removed.
         "firenvim@lacamb.re".installation_mode = "blocked";
-        "floccus@handmadeideas.org" = amo "floccus"; # floccus bookmarks sync
+        "floccus@handmadeideas.org" = (amo "floccus") // {
+          # Include the tab/group sync and sync race fixes shipped after 5.11.0.
+          minimum_version = "5.13.0";
+        };
         "headereditor-amo@addon.firefoxcn.net" = amo "header-editor"; # Header Editor
         "sponsorBlocker@ajay.app" = amo "sponsorblock"; # SponsorBlock for YouTube - Skip Sponsorships
         "{7a7a4a92-a2a0-41d1-9fd7-1e92480d612d}" = amo "styl-us"; # Stylus

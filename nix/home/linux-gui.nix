@@ -529,10 +529,14 @@ in
       ../pkgs/pymobiledevice3.nix
       { }
     )
+    (nixpkgsStable.legacyPackages.${pkgs.stdenv.hostPlatform.system}.callPackage ../pkgs/ios-network.nix
+      { }
+    )
     libimobiledevice
     uxplay # iPhone AirPlay receiver
     # iOS apps from Linux: build, sign and install with an SDK made from the mac's Xcode.
     (callPackage ../pkgs/xtool.nix { })
+    (callPackage ../pkgs/ios-probe-tools.nix { }) # Per-extension signing and USB install
     # ... and run them in iOS 16.5 under QEMU (`hackios setup`, `hackios run`, `hackios push`)
     (callPackage ../pkgs/hackios { })
     androidTools # adb; USB permissions are provided by systemd
@@ -543,12 +547,28 @@ in
     # ─── Network ───
     mullvad-vpn
 
+    # ─── Wallets / Nostr ───
+    sparrow # Bitcoin on-chain wallet (PSBT, hardware wallets / SeedSigner, built-in Tor)
+    feather # Monero wallet (built-in Tor)
+    gossip # native nostr client, keeps the nsec out of browser extensions
+
     # ─── Creative / CAD / DTM ───
     blender
     # From stable: unstable's freecad 1.1.4 is uncached and its vtk fails to configure (PEGTL
     # not found, 2026-10-12). Drop back to `freecad` once Hydra builds it again.
     nixpkgsStable.legacyPackages.${pkgs.stdenv.hostPlatform.system}.freecad
     (withPipeWireJack bitwig-studio)
+    # Kvantum is a QWidget theme, not a QML Controls style; QLC+ 5 otherwise opens blank.
+    (symlinkJoin {
+      name = "qlcplus-fusion";
+      paths = [ qlcplus ];
+      nativeBuildInputs = [ makeWrapper ];
+      postBuild = ''
+        wrapProgram $out/bin/qlcplus5 \
+          --set QT_STYLE_OVERRIDE Fusion \
+          --set QT_QUICK_CONTROLS_STYLE Fusion
+      '';
+    })
     (withPipeWireJack reaper)
     # Interactive audio/video sequencing and show control. From stable: unstable's 3.8.2 does
     # not compile against fmt 12 (is_container_adaptor_like, 2026-10-13). Drop back to

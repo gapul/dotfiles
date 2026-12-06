@@ -52,6 +52,8 @@ let
 in
 {
   imports = [
+    ./macmini-mining.nix
+    ./macmini-device-mcp.nix
     ../modules/home/darwin-agent-state-sync.nix
     ./macmini-claude-agent.nix
     ../modules/home/agy.nix
@@ -230,6 +232,50 @@ in
     };
   };
 
+  # Local forward to the private SGLang on the room-136 DGX Spark (a Slurm job, only up while
+  # it runs), so T3 Code's dsh can use it as http://127.0.0.1:30000/v1. The DGX rejects
+  # loopback :30000 from every uid but gapul; the forward lands as gapul, so it passes.
+  # -F /dev/null: the ~/.ssh/config block for this host forces the Enclave key (Touch ID).
+  # No agent: a hung ssh-agent freezes every ssh. KeepAlive restarts it after a drop.
+  launchd.agents.dgx-llm-tunnel = {
+    enable = true;
+    config = {
+      ProgramArguments = [
+        "/usr/bin/ssh"
+        "-F"
+        "/dev/null"
+        "-N"
+        "-o"
+        "BatchMode=yes"
+        "-o"
+        "IdentityAgent=none"
+        "-o"
+        "IdentitiesOnly=yes"
+        "-i"
+        "${config.home.homeDirectory}/.ssh/id_ed25519"
+        "-o"
+        "StrictHostKeyChecking=yes"
+        "-o"
+        "ExitOnForwardFailure=yes"
+        "-o"
+        "ServerAliveInterval=30"
+        "-o"
+        "ServerAliveCountMax=3"
+        "-o"
+        "ConnectTimeout=15"
+        "-L"
+        "127.0.0.1:30000:127.0.0.1:30000"
+        "gapul@100.96.222.49"
+      ];
+      RunAtLoad = true;
+      KeepAlive = true;
+      ThrottleInterval = 30;
+      ProcessType = "Background";
+      StandardOutPath = "/tmp/dgx-llm-tunnel.log";
+      StandardErrorPath = "/tmp/dgx-llm-tunnel.log";
+    };
+  };
+
   # Keep a Claude Code Remote Control server registered for the Claude mobile/web apps.
   # It only opens outbound HTTPS connections to Anthropic; no inbound port is exposed.
   # DO_NOT_TRACK remains the global default, but Remote Control requires feature-flag
@@ -366,6 +412,10 @@ in
         CODEX_HOME = "${config.xdg.dataHome}/codex";
         CODEX_SQLITE_HOME = "${config.xdg.stateHome}/codex/sqlite";
         XDG_CONFIG_HOME = "${config.xdg.configHome}";
+        # launchd agents do not see home.sessionVariables, so repeat the opt-out from
+        # configs/shell/env-vars.json: no product events to ingest.t3.codes, no relay traces to Axiom.
+        T3CODE_TELEMETRY_ENABLED = "false";
+        T3CODE_OTEL_SDK_DISABLED = "true";
       };
       RunAtLoad = true;
       KeepAlive = true;
@@ -537,7 +587,7 @@ in
   # personal-tools/vision-ocr is a small Azure AI Document Intelligence look-alike, which is the
   # only remote OCR engine Paperless 3 speaks. Vision reads Japanese receipts that tesseract
   # garbles (compared on the same scan 2026-09-15). The CLI links Vision/PDFKit, so it is built
-  # with Xcode's swiftc, not nix; the wrapper rebuilds it whenever the source is newer. Exposed
+  # with Command Line Tools' swiftc, not nix; the wrapper rebuilds it whenever the source is newer. Exposed
   # tailnet-only on :8930 through tailscale serve, like Fava.
   launchd.agents.vision-ocr = {
     enable = true;

@@ -33,6 +33,8 @@
   ];
 
   imports = [
+    ./albyhub.nix
+    ./lnbits-zap.nix
     ./ci-runner.nix
     ./blocky.nix
     ./anki.nix
@@ -87,6 +89,7 @@
     ./memory-pressure-alert.nix
     ./mullvad-exit.nix
     ./mullvad-host.nix
+    ./sidestore-reflector.nix # SideStore refresh over Tailscale (no LocalDevVPN)
     ./site-watch.nix # site change monitoring (urlwatch → ntfy); targets are the jobs list in the file
     ./miniflux.nix
     ./navidrome.nix

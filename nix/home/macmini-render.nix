@@ -14,30 +14,8 @@
 #
 #   DaVinci  — the nixpkgs package is x86_64-linux only (verified). Using it on darwin means
 #              installing Blackmagic's dmg by hand, outside the declaration
-#   Adobe    — the Creative Cloud installer is declared as a brew cask. After Effects itself and
-#              its updates are managed by Creative Cloud, so beyond that it's outside Nix
-#
-# The Adobe policy is to install After Effects only (2026-09-01). The goal is aerender, a
-# command that renders comps headless. That is the only reason to have it on the macmini.
-#
-# No Premiere. The only way to trigger exports from outside is Media Encoder's watch folder,
-# which assumes the app is running, so it doesn't suit this headless machine.
-# DaVinci is skipped for the same reason (plus the nixpkgs package is x86_64-linux only).
-#
-# The Creative Cloud installer is declared in hosts/macmini.nix. Sign-in credentials can be
-# entered via the ask MCP's allowlisted native helper, but screen transitions and extra
-# authentication use Screen Sharing:
-#
-#   1. Launch Creative Cloud and sign in via MCP
-#   2. Complete the extra authentication over Screen Sharing
-#   3. Install After Effects only (not Premiere)
-#
-# Once installed, aerender lands here:
-#   /Applications/Adobe After Effects <year>/aerender
-#
-# The main Mac's `macmini-render after-effects` detects this path dynamically. To avoid missing
-# media, it temporarily transfers the whole directory gathered by After Effects' Collect Files,
-# and deletes it when done.
+# Adobe authoring and rendering run locally on the MacBook.
+# DaVinci is outside this headless worker configuration.
 {
   config,
   pkgs,

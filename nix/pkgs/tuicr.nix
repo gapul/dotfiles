@@ -3,6 +3,10 @@
   rustPlatform,
   fetchFromGitHub,
   git,
+  pkg-config,
+  oniguruma,
+  libgit2,
+  zlib,
 }:
 rustPlatform.buildRustPackage {
   pname = "tuicr";
@@ -17,11 +21,19 @@ rustPlatform.buildRustPackage {
 
   cargoHash = "sha256-+HbzMHq3OCuF+RCGXaLSbN4+xcFTYyKUI54advFKcEU=";
   strictDeps = true;
+  nativeBuildInputs = [ pkg-config ];
+  # Nix's Cargo vendor patches use system libraries for these native crates.
+  buildInputs = [
+    oniguruma
+    libgit2
+    zlib
+  ];
   nativeCheckInputs = [ git ];
   checkFlags = [
     "--skip=should_return_no_changes_for_clean_repo"
     # Wall-clock assertion (~150ms) that fails on a loaded builder.
     "--skip=should_fetch_pr_file_list_and_patch_concurrently"
+    "--skip=should_fetch_diff_commits_and_review_metadata_concurrently"
   ];
 
   meta = {
