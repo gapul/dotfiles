@@ -15,7 +15,9 @@ in
       KeepAlive = true;
       ThrottleInterval = 30;
       Nice = 19;
-      ProcessType = "Background";
+      # Background QoS substantially reduced throughput on this Apple Silicon Mac.
+      # Keep Nice=19 and supervisor load gates while allowing idle P-cores.
+      ProcessType = "Standard";
       StandardOutPath = "${state}/supervisor.log";
       StandardErrorPath = "${state}/supervisor-error.log";
     };
