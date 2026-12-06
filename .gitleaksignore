@@ -2,3 +2,6 @@
 # exact commit, path, rule, and line so docs/templates remain fully scanned.
 5d8480d15e4eee16b9b32fec9dba880c70cfb694:templates/web/node-api/README.md:curl-auth-header:155
 e5a420fd4795467ee8cecf18ca661a262acda0f2:slides/docs/BEST_PRACTICES.md:generic-api-key:533
+# SSH public host key of the MacBook Linux builder (not a secret); gitleaks' generic-api-key
+# rule matches its base64. Scoped to the commit that added it.
+d7b8f8665035d8ba26a0d05a5cbcee90e22057e6:nix/lib/macbook-linux-builder.nix:generic-api-key:8
