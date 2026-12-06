@@ -11,7 +11,7 @@
 #
 # Cost, accepted on 2026-10-10: Determinate rolls features out through the same telemetry, so
 # with it off, flags handed out per account (lazy-trees, the native Linux builder) may not be
-# enabled. The Linux builder stays on the FOSS side (macmini-linux-builder.nix) instead.
+# enabled. The Linux builder stays on the FOSS side (macbook-linux-builder.nix) instead.
 let
   label = "systems.determinate.nix-daemon";
   plist = "/Library/LaunchDaemons/${label}.plist";

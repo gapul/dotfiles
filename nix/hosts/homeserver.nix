@@ -82,7 +82,7 @@ in
   #     copied off the box first; the 200GB mount is on the same NVMe and does not count
   #
   # Everything the old box ran is declared: CT101's stacks, the HAOS VM, the four
-  # LXC containers and VM105's L2TP tunnel. The one thing not carried over is
+  # LXC containers. The one thing not carried over is
   # CT106, and only because there was nothing in it — the mullvad and wg binaries
   # are installed but /etc/wireguard is empty and its default route is the plain
   # LAN one, so it has been a tailscale node doing nothing. If a Mullvad exit node
@@ -153,6 +153,10 @@ in
   # The actual replacement for vzdump's nightly per-guest snapshots. Dataset
   # properties in hosts/homeserver-disk.nix decide what is included (/nix is not).
   services.zfs.autoSnapshot.enable = true;
+  services.zfs.autoSnapshot.monthly = 2;
+  # Applied without a full switch while unrelated edits are pending. After a
+  # full switch, remove system.control/zfs-snapshot-monthly.service.d/90-retention.conf
+  # under /etc/systemd and /nix/var/nix/gcroots/zfs-monthly-retention.
 
   networking.hostName = "homeserver";
   networking.useDHCP = lib.mkDefault true;
@@ -191,9 +195,6 @@ in
   # is safe (tailscale picks one as primary), so this can be enabled before CT102 is
   # switched off, and the old one is the fallback while cutting over.
   #
-  # The remote subnet is reachable because of homelab/vpn-relay.nix; advertising it
-  # while the tunnel is down simply means those packets go nowhere, same as before.
-  #
   services.tailscale = {
     enable = true;
     # This used to be pulled from unstable here (the 26.05 series was stuck at 1.98.10 while
@@ -204,17 +205,14 @@ in
     # to run `tailscale up`, which is exactly the step that leaves a headless
     # box unreachable.
     authKeyFile = "/var/lib/secrets/tailscale.key";
-    # The house; the remote network reached over the L2TP tunnel in
-    # homelab/vpn-relay.nix (once advertised by VM105); and UTNET over
-    # homelab/utokyo-vpn.nix. These flags only apply when the node first logs in —
-    # on a running box change the routes with `tailscale set --advertise-routes=...`.
-    extraUpFlags = [
-      "--advertise-routes=192.168.116.0/24,192.168.1.0/24,10.80.1.0/24,130.69.0.0/16,133.11.0.0/16,157.82.0.0/16,192.51.208.0/20"
-    ];
     # The host resolves through its own blocky (homelab/blocky.nix), not MagicDNS. With
     # MagicDNS, 100.100.100.100 forwarded every lookup in plaintext over the tailnet to macmini's
     # blocky (seen with tcpdump, 2026-10-31); the tailnet is not trusted to keep DNS private.
-    extraSetFlags = [ "--accept-dns=false" ];
+    extraSetFlags = [
+      "--accept-dns=false"
+      # Keep the house and UTNET routes in sync on existing nodes as well as first login.
+      "--advertise-routes=192.168.116.0/24,130.69.0.0/16,133.11.0.0/16,157.82.0.0/16,192.51.208.0/20"
+    ];
   };
 
   # --- TLS ---
@@ -249,7 +247,7 @@ in
   services.caddy = {
     enable = true;
     virtualHosts = lib.mapAttrs' (
-      name: site: lib.nameValuePair "${name}.gapul.net" (mkVhost site)
+      name: site: lib.nameValuePair (site.host or "${name}.gapul.net") (mkVhost site)
     ) sites;
   };
 
@@ -446,6 +444,32 @@ in
     defaultNetwork.settings.dns_enabled = true;
   };
   virtualisation.oci-containers.backend = "podman";
+
+  # Updates leave old image layers behind. Prune images only: system prune also
+  # removes stopped containers, and volume prune can discard database data.
+  # `until` is image creation age, not time since it became unused. Referenced
+  # images (including stopped containers) remain protected by Podman.
+  # Initially applied alone to avoid switching unrelated pending host edits:
+  # /etc/systemd/system.attached/podman-image-cleanup.{service,timer}, its
+  # timers.target.wants link, and /nix/var/nix/gcroots/podman-image-cleanup.
+  # Remove those bootstrap files/roots once a full switch installs these units.
+  systemd.services.podman-image-cleanup = {
+    description = "Remove unused Podman images older than seven days";
+    serviceConfig = {
+      Type = "oneshot";
+      ExecStart = "${pkgs.podman}/bin/podman image prune --all --force --filter until=168h";
+      Nice = 19;
+      IOSchedulingClass = "idle";
+    };
+  };
+  systemd.timers.podman-image-cleanup = {
+    wantedBy = [ "timers.target" ];
+    timerConfig = {
+      OnCalendar = "*-*-* 04:30:00 Asia/Tokyo";
+      RandomizedDelaySec = "30m";
+      Persistent = true;
+    };
+  };
 
   # Docker Hub rate-limits anonymous pulls per IP, and this house reaches that
   # limit easily — the workaround on the old host was to pull through mirror.gcr.io

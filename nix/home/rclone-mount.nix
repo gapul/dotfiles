@@ -12,7 +12,6 @@
 # Layout: everything replicated somewhere else lives under ~/Sync (2026-08. ~/Cloud is retired).
 #   ~/Sync/google-drive           <- remote google-drive:           (remote-primary, a mount, personal)
 #   ~/Sync/google-drive-school    <- remote google-drive-school:    (remote-primary, a mount)
-#   ~/Sync/google-drive-sean      <- remote google-drive-sean:      (remote-primary, a mount)
 #   ~/Sync/syncthing              <- Syncthing share                (local-primary, real files)
 # The mount point name is the remote name, so the two never drift apart.
 #
@@ -45,9 +44,6 @@ let
     # two writers racing to refresh it in a single rclone.conf.
     "google-drive"
     "google-drive-school"
-    # Workspace account. My Drive only; its shared drives are not mounted
-    # (that needs its own section with team_drive set).
-    "google-drive-sean"
   ];
 
   # Unprivileged FUSE unmount goes through the setuid wrapper NixOS installs.

@@ -15,6 +15,9 @@ if ! mkdir "$maintenance_lock" 2>/dev/null; then
   mkdir "$maintenance_lock" 2>/dev/null || { echo "failed to acquire maintenance lock" >&2; exit 1; }
 fi
 echo $$ > "$maintenance_lock/pid"
+# Install cleanup before pull: Git failures must also release the maintenance lock.
+# shellcheck disable=SC2154 # rc is assigned inside the trap string
+trap 'rc=$?; rm -rf "$maintenance_lock"; exit $rc' EXIT
 export DOTFILES_MAINTAIN=1
 # To avoid accidentally maintaining with stale config, first bring our own dotfiles up to date.
 # Only on the main branch (do not pull on a feature branch or when detached). Git operations
@@ -26,8 +29,6 @@ if [ "$(git -C "$HOME/.dotfiles" branch --show-current 2>/dev/null)" = "main" ];
   git -C "$HOME/.dotfiles" pull --rebase --autostash
 fi
 just outdated
-# shellcheck disable=SC2154 # rc is assigned inside the trap string
-trap 'rc=$?; rm -rf "$maintenance_lock"; exit $rc' EXIT
 # No `nix flake update` here, as in maintain-macos.sh: the update-flake-lock workflow bumps the
 # lock through a PR that CI builds into cachix. A local bump left flake.lock dirty after every
 # maintain and built inputs nothing had cached; `just update` is there for a bump on purpose.

@@ -160,8 +160,8 @@ let
 in
 {
   # Headless AI/render worker (M4 Mac mini / 24GB). GUI casks are limited to software that
-  # provides a server-side capability: browser automation, Blender rendering, and Adobe's
-  # After Effects installer/runtime. Everyday interactive apps stay on the workstation.
+  # provides a server-side capability: browser automation and Blender rendering.
+  # Adobe applications and everyday interactive apps stay on the MacBook.
 
   # sops at the system level, decrypting with this machine's own SSH host key.
   #
@@ -196,7 +196,7 @@ in
         # Was ~/.config/restic/password, placed by hand. restic-common.nix's default path is the
         # same location, so the module below keeps reading it without knowing it moved.
         "restic_password" = forUser "/Users/${user.username}/.config/restic/password";
-        # Same rclone.conf as the main Mac (home/secrets.nix): the three Drive remotes behind the
+        # Same rclone.conf as the main Mac (home/secrets.nix): the personal and school Drive remotes behind the
         # ~/Sync mounts (home/rclone-mount.nix) and the restic backend. Was a hand-placed file
         # holding google-drive only.
         "rclone_conf" = forUser "/Users/${user.username}/.config/rclone/rclone.conf";
@@ -297,7 +297,6 @@ in
     ./macmini-mail.nix # aerc accounts, rendered by the system sops (host key)
     ./macmini-mullvad.nix # all outbound through Mullvad, with a few exceptions
     ./macmini-presenta.nix
-    ./macmini-linux-builder.nix # x86_64-linux / aarch64-linux builds (the laptop's closure for cachix)
     sopsNix.darwinModules.sops
     # Minecraft servers are generated from the table above. This is a separate module because nix cannot
     # mix `launchd.daemons = {...}` and `launchd.daemons.foo = ...` in the same attrset.
@@ -372,9 +371,8 @@ in
       "tailscale"
     ];
     casks = [
-      # (RustDesk was here for remote GUI. It never got its unattended access or its Screen
-      #  Recording grant, so it had never once been used, while macOS Screen Sharing on :5900
-      #  already covers the same job over the tailnet with nothing to install.)
+      # Remote desktop for clipboard transfer within the active session.
+      "rustdesk"
       # Helium for agent-driven browsing, replacing google-chrome (2026-09-11). Both reasons
       # the Chrome line used to give had expired: the resident Playwright MCP was deleted in
       # #561, and login fills moved to the Safari native helper.
@@ -384,11 +382,6 @@ in
       # LLC), spctl accepts it, and it launched headlessly on this host with the quarantine
       # attribute still attached. The cask is auto_updates, so the app owns its own updates.
       "helium-browser"
-      # Creative Cloud is the supported installer and license runtime for After Effects. Adobe
-      # manages AE itself after this bootstrap, but declaring the CC installer keeps brew's
-      # cleanup=uninstall from removing it on a later rebuild. Login secrets are filled through
-      # the allowlisted ask MCP native helper; only adobe.com credentials can reach this bundle.
-      "adobe-creative-cloud"
       # Blender. brew rather than nix because nix would build it from source.
       # Its dependency manifold crashes with SIGTRAP during tests on macmini (macOS 26.5.2)
       # (GetNormalLegacyContract, exit 133), and there is no aarch64-darwin cache either, so
@@ -398,6 +391,9 @@ in
       # The CLI is inside the .app and can render headless:
       #   /Applications/Blender.app/Contents/MacOS/Blender -b scene.blend -a
       "blender"
+      # KiCad CLI provides PCB validation, STEP export and headless 3D rendering.
+      # Use the signed macOS bundle, matching the workstation cask.
+      "kicad"
     ];
   };
 

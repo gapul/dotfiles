@@ -13,6 +13,7 @@ let
 in
 {
   imports = [
+    ../modules/home/desktop.nix
     nixIndexDatabase.homeModules.default
     agentSkills.homeManagerModules.default
     ../modules/home/git.nix

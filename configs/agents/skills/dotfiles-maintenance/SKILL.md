@@ -27,3 +27,14 @@ before editing.
 
 Do not run destructive Git commands. Do not overwrite generated application
 state unless its source configuration and regeneration path are both clear.
+
+## macOS cleanup
+
+- Before removing Xcode, select Command Line Tools and check running Python and Swift
+  consumers. Preserve any runtime still used by another active session.
+- Remove Simulator caches with `simctl runtime dyld_shared_cache remove --all` and
+  unwanted runtime images with `simctl runtime delete all` while Xcode's `simctl` is
+  still available. Wait for runtime deletion to finish before removing Xcode.
+  Protected Simulator files require these Apple APIs; do not retry direct deletion
+  or weaken system protections.
+- Keep macmini's `_xcode-upgrade` skip guard so maintenance does not reinstall Xcode.

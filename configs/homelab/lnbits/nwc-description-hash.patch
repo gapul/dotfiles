@@ -1,0 +1,11 @@
+--- a/lnbits/wallets/nwc.py
++++ b/lnbits/wallets/nwc.py
+@@ -580,7 +580,7 @@
+                 {
+                     "amount": int(amount * 1000),  # nwc uses msats denominations
+                     "description_hash": desc_hash,
+-                    "description": desc,
++                    "description": "" if desc_hash else desc,
+                 },
+             )
+             checking_id = str(resp["payment_hash"])

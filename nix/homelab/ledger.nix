@@ -33,6 +33,44 @@ let
   book = "${home}/book";
   tools = "${home}/personal-tools";
   incoming = "${home}/incoming"; # files pushed from other machines (Revolut dump from macmini)
+  upload = "/var/lib/ledger-upload";
+  receiveDump = pkgs.writeShellApplication {
+    name = "ledger-receive-dump";
+    runtimeInputs = [ pkgs.coreutils ];
+
+    text = ''
+      case "''${1:-existing}:''${SSH_ORIGINAL_COMMAND:-}" in
+        existing:revolut|existing:suica|existing:jrepoint|existing:biccamera)
+          source="$SSH_ORIGINAL_COMMAND"
+          ;;
+        smbc:smbc) source=smbc ;;
+        *) exit 2 ;;
+      esac
+      umask 027
+      tmp=$(mktemp "${upload}/.upload.XXXXXXXX")
+      trap 'rm -f -- "$tmp"' EXIT
+      timeout 60 head -c 8388609 > "$tmp" || exit 2
+      size=$(wc -c < "$tmp")
+      [ "$size" -gt 0 ] && [ "$size" -le 8388608 ] || exit 2
+      ${pkgs.jq}/bin/jq -e -s 'length == 1 and (.[0] | type == "object")' "$tmp" >/dev/null 2>&1 || exit 2
+      if [ "$source" = smbc ]; then
+        ${pkgs.jq}/bin/jq -e '.source == "smbc" and .version == 1 and (.accounts | type == "array" and length > 0)' \
+          "$tmp" >/dev/null 2>&1 || exit 2
+      fi
+      chmod 0640 "$tmp"
+      mv -fT -- "$tmp" "${upload}/$source.json"
+    '';
+  };
+
+  selectDump = ''
+    select_dump() {
+      if [ -s "${upload}/$1.json" ]; then
+        printf '%s' "${upload}/$1.json"
+      else
+        printf '%s' "${incoming}/$1.json"
+      fi
+    }
+  '';
   py = "${pkgs.python3}/bin/python3";
   beanCheck = "${pkgs.beancount}/bin/bean-check";
 
@@ -139,8 +177,10 @@ let
     bashOptions = [ "nounset" ];
     text = ''
       ${prelude "revolut-sync"}
-      [ -s ${incoming}/revolut.json ] || exit 0
-      out=$(${py} ${tools}/revolut/revolut_beancount.py --dump ${incoming}/revolut.json \
+      ${selectDump}
+      dump=$(select_dump revolut)
+      [ -s "$dump" ] || exit 0
+      out=$(${py} ${tools}/revolut/revolut_beancount.py --dump "$dump" \
         --rules ${book}/rules.toml --out ${book}/revolut.beancount 2>&1) ||
         fail "Revolut の帳簿生成に失敗: $out"
       out=$(${beanCheck} ${book}/main.beancount 2>&1) || fail "bean-check: $out"
@@ -158,12 +198,17 @@ let
     excludeShellChecks = [ "SC2086" ];
     text = ''
       ${prelude "sites-sync"}
-      if [ -s ${incoming}/suica.json ]; then
-        out=$(${py} ${tools}/suica/suica_beancount.py --dump ${incoming}/suica.json --store ${book}/suica-rows.json \
+      ${selectDump}
+      suica=$(select_dump suica)
+      if [ -s "$suica" ]; then
+        out=$(${py} ${tools}/suica/suica_beancount.py --dump "$suica" --store ${book}/suica-rows.json \
           --rules ${book}/rules.toml --out ${book}/suica.beancount 2>&1) || fail "Suica の帳簿生成に失敗: $out"
       fi
       dumps=""
-      for s in jrepoint biccamera; do [ -s ${incoming}/$s.json ] && dumps="$dumps ${incoming}/$s.json"; done
+      for s in jrepoint biccamera; do
+        dump=$(select_dump "$s")
+        if [ -s "$dump" ]; then dumps="$dumps $dump"; fi
+      done
       if [ -n "$dumps" ]; then
         expiring=$(${py} ${tools}/points/sites_points.py --points ${book}/sites-points.beancount --expiring 30 $dumps 2>/dev/null) ||
           fail "会員サイトのポイントの帳簿生成に失敗"
@@ -211,8 +256,10 @@ let
       [ -z "$stale" ] || ${lib.getExe notify} "Zaim の連携が止まっている口座" "$stale"
       # The Revolut dump comes from macmini. Its own failures notify from there, but if macmini
       # is down or the agent is gone, nothing arrives and nothing says so.
-      if [ -z "$(find ${incoming} -maxdepth 1 -name revolut.json -mtime -3 2>/dev/null)" ]; then
-        ${lib.getExe notify} "Revolut の取り込みが 3 日以上届いていない" "macmini の revolut-dump (launchd) か、Revolut のセッション (母艦で revolut_web.py login → プロファイルを rsync) を見る"
+      ${selectDump}
+      dump=$(select_dump revolut)
+      if [ ! -f "$dump" ] || [ -z "$(find "$dump" -mtime -3 -print)" ]; then
+        ${lib.getExe notify} "Revolut の取り込みが 3 日以上届いていない" "macmini の revolut-dump (launchd) と Revolut のログイン状態を確認する"
       fi
     '';
   };
@@ -231,11 +278,22 @@ in
     inherit home;
   };
   users.groups.ledger = { };
+  users.groups.ledger-upload = { };
+  users.users.ledger-upload = {
+    isSystemUser = true;
+    group = "ledger-upload";
+    shell = pkgs.bashInteractive;
+    openssh.authorizedKeys.keys = [
+      ''restrict,command="${lib.getExe receiveDump}" ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIPwKwa2JQWex/+4q4/8oTHqLweHI/HwJw7q6Rdhw0SrI macmini-ledger-upload''
+      ''restrict,command="${lib.getExe receiveDump} smbc" ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIMiJwtyu8DSpZU6KJllJnK6AVZYM8kKw9HepLF7oGuOl macmini-ledger-smbc''
+    ];
+  };
   # Z: the tree tarred over from macmini is still uid 501, so fix the ownership here.
   systemd.tmpfiles.rules = [
     "d ${home} 0750 ledger ledger -"
     "Z ${home} - ledger ledger -"
-    # macmini scp's as root; ownership of what lands there is fixed by the service itself.
+    # Legacy dumps remain readable during cutover.
+    "d ${upload} 2750 ledger-upload ledger -"
     "d ${incoming} 0750 ledger ledger -"
   ];
 
@@ -311,7 +369,10 @@ in
     description = "Revolut の dump が届いたら帳簿にする";
     wantedBy = [ "multi-user.target" ];
     # The sender writes to a temp name and mv's into place, so one trigger per delivery.
-    pathConfig.PathChanged = "${incoming}/revolut.json";
+    pathConfig.PathChanged = [
+      "${incoming}/revolut.json"
+      "${upload}/revolut.json"
+    ];
   };
 
   systemd.services.sites-sync = {
@@ -328,8 +389,11 @@ in
     wantedBy = [ "multi-user.target" ];
     pathConfig.PathChanged = [
       "${incoming}/suica.json"
+      "${upload}/suica.json"
       "${incoming}/jrepoint.json"
+      "${upload}/jrepoint.json"
       "${incoming}/biccamera.json"
+      "${upload}/biccamera.json"
     ];
   };
 

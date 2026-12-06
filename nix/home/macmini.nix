@@ -18,12 +18,6 @@ let
     ".local/share/ai-stack/${name}".source =
       config.lib.file.mkOutOfStoreSymlink "${dotfiles}/configs/macmini/services/${name}";
   };
-  # ssh to sean (192.168.1.36). This machine does not take the tailnet's
-  # subnet routes, so it jumps through homeserver, which does reach sean's network. The key is
-  # id_sean_t3, made on this machine on 2026-10-04 and registered by hand in sean's
-  # authorized_keys. It is not in sops, and it is not the workstation's ssh_sean_sync_key: this way
-  # sean can revoke either one on its own.
-  seanSsh = "/usr/bin/ssh -i ${config.home.homeDirectory}/.ssh/id_sean_t3 -o IdentitiesOnly=yes -o BatchMode=yes -J gapul@100.127.129.31 gapul@192.168.1.36";
   aiWrapper = name: {
     ".local/bin/${name}".source =
       config.lib.file.mkOutOfStoreSymlink "${dotfiles}/configs/macmini/bin/${name}";
@@ -58,6 +52,8 @@ let
 in
 {
   imports = [
+    ./macmini-mining.nix
+    ./macmini-device-mcp.nix
     ../modules/home/darwin-agent-state-sync.nix
     ./macmini-claude-agent.nix
     ../modules/home/agy.nix
@@ -169,17 +165,6 @@ in
         exec "$HOME/.local/bin/t3" auth pairing create --ttl 5m --base-url https://t3.gapul.net "$@"
       '';
     })
-    # The same for the T3 Code server on sean (launchd.agents.t3code-sean-tunnel).
-    (pkgs.writeShellApplication {
-      name = "t3-pair-sean";
-      bashOptions = [ ];
-      # The quoted ~ is for the remote shell to expand.
-      excludeShellChecks = [ "SC2088" ];
-      text = ''
-        exec ${seanSsh} '~/.local/bin/t3 auth pairing create --ttl 5m --base-url https://t3-sean.gapul.net'
-      '';
-    })
-
     # aac-matrix-approve: `aac listen` runs this for each credential request (AAC_APPROVAL_COMMAND,
     # set above) and sends the credential only on the approver's ✅ in the ask approvals room.
     (import ../lib/bun-script.nix { inherit pkgs; } {
@@ -239,6 +224,50 @@ in
       Nice = 10;
       StandardOutPath = "/tmp/glances.log";
       StandardErrorPath = "/tmp/glances.log";
+    };
+  };
+
+  # Local forward to the private SGLang on the room-136 DGX Spark (a Slurm job, only up while
+  # it runs), so T3 Code's dsh can use it as http://127.0.0.1:30000/v1. The DGX rejects
+  # loopback :30000 from every uid but gapul; the forward lands as gapul, so it passes.
+  # -F /dev/null: the ~/.ssh/config block for this host forces the Enclave key (Touch ID).
+  # No agent: a hung ssh-agent freezes every ssh. KeepAlive restarts it after a drop.
+  launchd.agents.dgx-llm-tunnel = {
+    enable = true;
+    config = {
+      ProgramArguments = [
+        "/usr/bin/ssh"
+        "-F"
+        "/dev/null"
+        "-N"
+        "-o"
+        "BatchMode=yes"
+        "-o"
+        "IdentityAgent=none"
+        "-o"
+        "IdentitiesOnly=yes"
+        "-i"
+        "${config.home.homeDirectory}/.ssh/id_ed25519"
+        "-o"
+        "StrictHostKeyChecking=yes"
+        "-o"
+        "ExitOnForwardFailure=yes"
+        "-o"
+        "ServerAliveInterval=30"
+        "-o"
+        "ServerAliveCountMax=3"
+        "-o"
+        "ConnectTimeout=15"
+        "-L"
+        "127.0.0.1:30000:127.0.0.1:30000"
+        "gapul@100.96.222.49"
+      ];
+      RunAtLoad = true;
+      KeepAlive = true;
+      ThrottleInterval = 30;
+      ProcessType = "Background";
+      StandardOutPath = "/tmp/dgx-llm-tunnel.log";
+      StandardErrorPath = "/tmp/dgx-llm-tunnel.log";
     };
   };
 
@@ -378,6 +407,10 @@ in
         CODEX_HOME = "${config.xdg.dataHome}/codex";
         CODEX_SQLITE_HOME = "${config.xdg.stateHome}/codex/sqlite";
         XDG_CONFIG_HOME = "${config.xdg.configHome}";
+        # launchd agents do not see home.sessionVariables, so repeat the opt-out from
+        # configs/shell/env-vars.json: no product events to ingest.t3.codes, no relay traces to Axiom.
+        T3CODE_TELEMETRY_ENABLED = "false";
+        T3CODE_OTEL_SDK_DISABLED = "true";
       };
       RunAtLoad = true;
       KeepAlive = true;
@@ -458,34 +491,6 @@ in
     };
   };
 
-  # T3 Code on sean, where the herdr sessions there moved to. The server
-  # runs on that machine and listens only on its own loopback (configs/bin/remote-bootstrap installs
-  # the units). This tunnel brings it to :3775 here, and clients reach it as
-  # https://t3-sean.gapul.net (homeserver Caddy → :3775), the same way as t3.gapul.net. /usr/bin/ssh
-  # is Apple-signed, so the firewall admits the listener.
-  launchd.agents.t3code-sean-tunnel = {
-    enable = true;
-    config = {
-      ProgramArguments = lib.splitString " " seanSsh ++ [
-        "-N"
-        "-o"
-        "ExitOnForwardFailure=yes"
-        "-o"
-        "ServerAliveInterval=30"
-        "-o"
-        "ServerAliveCountMax=3"
-        "-L"
-        "0.0.0.0:3775:127.0.0.1:3773"
-      ];
-      RunAtLoad = true;
-      KeepAlive = true;
-      ThrottleInterval = 30;
-      ProcessType = "Background";
-      StandardOutPath = "${config.xdg.stateHome}/t3code/sean-tunnel.log";
-      StandardErrorPath = "${config.xdg.stateHome}/t3code/sean-tunnel.log";
-    };
-  };
-
   # geekfeed: every morning, collects geek news and free student campaigns into RSS/ICS; pushing it
   # publishes to Cloudflare Pages (geekfeed.pages.dev). The collector itself lives in a repo under
   # ~/Developer; only the schedule is declared here. --research has claude -p do web research, so it
@@ -536,7 +541,7 @@ in
   # personal-tools/vision-ocr is a small Azure AI Document Intelligence look-alike, which is the
   # only remote OCR engine Paperless 3 speaks. Vision reads Japanese receipts that tesseract
   # garbles (compared on the same scan 2026-09-15). The CLI links Vision/PDFKit, so it is built
-  # with Xcode's swiftc, not nix; the wrapper rebuilds it whenever the source is newer. Exposed
+  # with Command Line Tools' swiftc, not nix; the wrapper rebuilds it whenever the source is newer. Exposed
   # tailnet-only on :8930 through tailscale serve, like Fava.
   launchd.agents.vision-ocr = {
     enable = true;
@@ -743,7 +748,6 @@ in
   xdg.configFile."claude/skills/anki-add".source = agentState "claude/skills/anki-add";
   xdg.configFile."claude/skills/gapul-writing-voice".source =
     agentState "claude/skills/gapul-writing-voice";
-  xdg.configFile."claude/skills/sean-weekly".source = agentState "claude/skills/sean-weekly";
   xdg.configFile."claude/skills/step-by-step-tutor".source =
     agentState "claude/skills/step-by-step-tutor";
 

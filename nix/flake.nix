@@ -56,7 +56,7 @@
 
     nix-darwin.url = "github:nix-darwin/nix-darwin/nix-darwin-26.05";
     nix-darwin.inputs.nixpkgs.follows = "nixpkgs";
-    # FOSS Linux builder on the macmini (hosts/macmini-linux-builder.nix): a Virtualization.framework
+    # FOSS Linux builder on the MacBook (hosts/macbook-linux-builder.nix): a Virtualization.framework
     # VM per build that shares the host /nix/store over VirtioFS, so it keeps no store of its own.
     # Its nixpkgs is left unfollowed: the host binary needs that pin's apple-sdk (25.05) headers.
     nix-linux-builder.url = "github:input-output-hk/nix-linux-builder";
@@ -311,6 +311,7 @@
       darwinWorkstationSpecialArgs = {
         inherit user;
         brewNix = brew-nix;
+        nixLinuxBuilder = inputs.nix-linux-builder;
         mocopiMac = mocopi-mac;
         inherit (commonSpecialArgs) llmAgents nixpkgsUnstable;
         nixpkgsFritzing = inputs.nixpkgs-fritzing;
@@ -336,6 +337,10 @@
           #   sudo sh -c 'ssh-keyscan -H 100.105.135.49 >> /var/root/.ssh/known_hosts'
           builders = "ssh-ng://gapul@100.105.135.49 aarch64-darwin /Users/gapul/.ssh/id_automation 10 1 big-parallel,benchmark";
           builders-use-substitutes = "true";
+          # The MacBook accepts Linux derivations; remote builders require a trusted SSH user.
+          trusted-users = "root ${user.username}";
+          max-jobs = "1";
+          cores = "4";
         };
       };
       darwinWorkstation =
@@ -897,6 +902,11 @@
                 home-manager = home-manager-nixos;
                 inherit commonSpecialArgs;
               };
+              nixos-reuse = import ./tests/nixos-reuse.nix {
+                pkgs = systemPkgs;
+                nixpkgs = nixpkgs-nixos;
+                inherit (commonSpecialArgs) nixpkgsUnstable;
+              };
               # The collector runs on the home server (homelab/freebie-collector.nix).
               freebie-collector = import ./tests/freebie-collector.nix { pkgs = systemPkgs; };
               preservation-smoke = import ./tests/preservation-smoke.nix {
@@ -947,7 +957,6 @@
           inherit (commonSpecialArgs) nixpkgsUnstable;
           claudeAcp = claude-acp.packages.${system}.default;
           sopsNix = sops-nix;
-          nixLinuxBuilder = inputs.nix-linux-builder;
           # The side that receives remote builds from the main Mac. If the connecting user isn't in
           # trusted-users, nix refuses with "can't trust the derivations it was handed".
           #
@@ -961,6 +970,12 @@
           # small. But since the policy is written down, the reason is recorded here.
           nixCustomConf = {
             trusted-users = "root ${user.username}";
+            builders =
+              let
+                builder = import ./lib/macbook-linux-builder.nix;
+              in
+              "ssh-ng://${user.username}@${builder.hostName} ${builtins.concatStringsSep "," builder.systems} /Users/${user.username}/.ssh/id_ed25519 1 1 big-parallel,benchmark - ${builder.publicHostKey}";
+            builders-use-substitutes = "true";
             # darwin-common's max-jobs 4 x cores 2 is sized for the laptop (8 logical cores,
             # 16 GB). Applied here it left one large derivation, the kind this machine exists
             # to take, on two of its ten cores (an Azahar build ran as `make -j2`). 2 x 4 keeps
@@ -980,6 +995,9 @@
         extraSpecialArgs = { inherit (commonSpecialArgs) nixpkgsUnstable; };
         modules = [ ./hosts/droid.nix ];
       };
+
+      # Opt-in modules for additional NixOS machines.
+      nixosModules = import ./modules/nixos;
 
       # Real NixOS machine (Windows dual-boot): sudo nixos-rebuild switch --flake .#nixos-laptop
       # Integrate home-manager as a NixOS module and share the same
@@ -1007,7 +1025,6 @@
             extraHome = [
               ./home/restic-backup-linux.nix # restic (systemd user timer)
               ./home/rclone-mount.nix # Google Drive under ~/Sync, same remotes as the mac (systemd user services)
-              ./home/laptop-remote.nix # SSH tunnel to the avatar viewers (systemd user service)
               sops-nix.homeManagerModules.sops
               ./home/secrets.nix
               ./home/thunderbird.nix # mail accounts as a sops template (needs secrets.nix)

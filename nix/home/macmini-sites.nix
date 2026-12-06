@@ -19,8 +19,7 @@ let
   homeserver = "100.127.129.31"; # tailnet; MagicDNS is off here (blocky)
   ntfyUrlFile = "${home}/.config/ntfy/url";
   ntfyTokenFile = "${home}/.config/ntfy/token";
-  ssh = "/usr/bin/ssh -i ${home}/.ssh/id_ed25519 -o IdentitiesOnly=yes -o BatchMode=yes -o ConnectTimeout=20";
-  scp = "/usr/bin/scp -q -i ${home}/.ssh/id_ed25519 -o IdentitiesOnly=yes -o BatchMode=yes -o ConnectTimeout=20";
+  ssh = "/usr/bin/ssh -i ${home}/.ssh/id_ledger_upload -o IdentitiesOnly=yes -o BatchMode=yes -o ConnectTimeout=20";
 
   dump = pkgs.writeShellApplication {
     name = "sites-dump";
@@ -37,8 +36,7 @@ let
         [ -d "${home}/.local/share/$site/browser-profile" ] || continue # never logged in here
         out=$(mktemp -t "$site.XXXXXX")
         if err=$(/usr/bin/python3 "${tools}/$site/''${site}_web.py" dump --out "$out" 2>&1 >/dev/null); then
-          ${scp} "$out" "root@${homeserver}:/var/lib/ledger/incoming/$site.json.tmp" &&
-            ${ssh} "root@${homeserver}" "chown ledger:ledger /var/lib/ledger/incoming/$site.json.tmp && mv /var/lib/ledger/incoming/$site.json.tmp /var/lib/ledger/incoming/$site.json" ||
+          ${ssh} "ledger-upload@${homeserver}" "$site" < "$out" ||
             failed="$failed $site(homeserver へ渡せない)"
         else
           # Same "one notification per reason" rule as the ledger jobs: remember the last failure.

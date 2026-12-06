@@ -8,9 +8,8 @@
   ...
 }:
 # niri, the default session on nixos-laptop (greetd starts niri-session, hosts/nixos-laptop.nix).
-# Imported from home/hyprland.nix, which stays as the fallback session in the greeter and still
-# owns everything the two sessions share: the bar, hyprlock/hypridle, mako, the launcher, the
-# power menu. Only the compositor's own config is here; desktopScripts (hyprland.nix) and
+# Imported from wayland-desktop.nix, which owns the shared desktop shell.
+# Hyprland stays available as a fallback session. Only the compositor's own config is here; desktopScripts (wayland-desktop.nix) and
 # wlKeyboard (wl-keyboard.nix) are the scripts those modules build, passed in as module args.
 #
 # The keys follow OmniWM on the mac (configs/wm/omniwm/settings.toml), on Super: Mod is niri's
@@ -18,6 +17,8 @@
 # (home/xremap.nix), and which drags and resizes windows with the mouse. What changes from Hyprland is the layout: windows
 # are columns on a strip that scrolls sideways, and workspaces stack vertically.
 let
+  desktop = config.dotfiles.desktop;
+  key = name: desktop.keys.${name};
   c = import ../lib/theme.nix; # hex without the leading #
   mod = "Mod";
   # A KDL string literal (JSON's escaping is a subset of KDL's).
@@ -83,8 +84,8 @@ let
 
   binds = [
     (bind {
-      key = "${mod}+Return";
-      action = spawn [ "ghostty" ];
+      key = "${mod}+${key "terminal"}";
+      action = spawn desktop.apps.terminal;
       title = "Terminal";
     })
     (bind {
@@ -93,12 +94,8 @@ let
       action = "close-window";
     })
     (bind {
-      key = "${mod}+E";
-      action = spawn [
-        "ghostty"
-        "-e"
-        "yazi"
-      ];
+      key = "${mod}+${key "files"}";
+      action = spawn desktop.apps.files;
       title = "Files (yazi)";
     })
     (bind {
@@ -108,7 +105,7 @@ let
     })
     # Super+Space, and thumb Ctrl+Space through xremap, like Cmd+Space on the mac.
     (bind {
-      key = "Super+Space";
+      key = "Super+${key "launcher"}";
       action = spawn [
         (lib.getExe desktopScripts.launcher)
         "toggle"
@@ -129,17 +126,17 @@ let
     })
     (bind {
       key = "${mod}+Shift+Escape";
-      action = spawn [ "hyprlock" ];
+      action = spawn desktop.apps.lock;
       title = "Lock";
     })
     (bind {
-      key = "${mod}+C";
-      action = spawnSh "cliphist list | wofi --dmenu | cliphist decode | wl-copy";
+      key = "${mod}+${key "clipboard"}";
+      action = spawn desktop.apps.clipboard;
       title = "Clipboard history";
     })
     (bind {
-      key = "${mod}+Period";
-      action = spawn [ "wofi-emoji" ];
+      key = "${mod}+${key "emoji"}";
+      action = spawn desktop.apps.emoji;
       title = "Emoji";
     })
     (bind {
@@ -163,12 +160,12 @@ let
       title = "Power menu";
     })
     (bind {
-      key = "${mod}+Comma";
+      key = "${mod}+${key "settings"}";
       action = spawn [ (lib.getExe desktopScripts.settingsMenu) ];
       title = "Settings";
     })
     (bind {
-      key = "${mod}+P";
+      key = "${mod}+${key "screenshotRegion"}";
       action = spawn [ (lib.getExe desktopScripts.screenshotRegion) ];
       title = "Screenshot a region (satty, clipboard)";
     })
@@ -511,7 +508,7 @@ let
     })
     (bind {
       key = "Super+Alt+L";
-      action = spawn [ "hyprlock" ];
+      action = spawn desktop.apps.lock;
       title = "Lock";
     })
     # Leaving niri asks for confirmation first.
@@ -717,10 +714,7 @@ let
 
     screenshot-path "${config.xdg.userDirs.pictures}/Screenshots/%Y-%m-%d_%H-%M-%S.png"
 
-    // Things with no systemd user unit of their own (the bar, idle, notifications, wallpaper and
-    // fcitx5 are started by their units on graphical-session.target, as under Hyprland).
-    spawn-at-startup "${pkgs.wl-clipboard}/bin/wl-paste" "--watch" "${pkgs.cliphist}/bin/cliphist" "store"
-    spawn-at-startup "${pkgs.wl-gammarelay-rs}/bin/wl-gammarelay-rs"
+    // Shared daemons are managed by wayland-services.nix.
 
     window-rule {
         geometry-corner-radius 8

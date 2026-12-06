@@ -56,10 +56,8 @@ let
       if ! err=$(/usr/bin/python3 "${tools}/revolut/revolut_web.py" dump --out "$out" 2>&1 >/dev/null); then
         fail "$err (macmini 上で revolut_web.py login を起動し、画面共有でログインする。プロファイルの rsync は Revolut には効かない)"
       fi
-      ssh="/usr/bin/ssh -i ${home}/.ssh/id_ed25519 -o IdentitiesOnly=yes -o BatchMode=yes -o ConnectTimeout=20"
-      if ! err=$(/usr/bin/scp -q -i ${home}/.ssh/id_ed25519 -o IdentitiesOnly=yes -o BatchMode=yes -o ConnectTimeout=20 \
-            "$out" root@${homeserver}:/var/lib/ledger/incoming/revolut.json.tmp 2>&1 &&
-          $ssh root@${homeserver} 'chown ledger:ledger /var/lib/ledger/incoming/revolut.json.tmp && mv /var/lib/ledger/incoming/revolut.json.tmp /var/lib/ledger/incoming/revolut.json' 2>&1); then
+      if ! err=$(/usr/bin/ssh -i "${home}/.ssh/id_ledger_upload" -o IdentitiesOnly=yes \
+          -o BatchMode=yes -o ConnectTimeout=20 ledger-upload@${homeserver} revolut < "$out" 2>&1); then
         fail "homeserver へ渡せない: $err"
       fi
       rm -f "$state"

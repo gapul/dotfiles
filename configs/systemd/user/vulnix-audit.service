@@ -1,0 +1,10 @@
+[Unit]
+Description=Check Nix runtime packages for known vulnerabilities
+
+[Service]
+Type=oneshot
+ExecStart=@exec@
+UMask=0077
+NoNewPrivileges=yes
+Nice=19
+TimeoutStartSec=2h

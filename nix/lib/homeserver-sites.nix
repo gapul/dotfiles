@@ -8,6 +8,15 @@ rec {
   # Only two upstreams stay remote.
   macmini = "100.105.135.49"; # Mac mini AI node, stays where it is
 
+  privateDesignSite = port: {
+    upstream = "127.0.0.1:${toString port}";
+    monitor = false;
+    pre = ''
+      @outsideTailnet not remote_ip 100.64.0.0/10
+      respond @outsideTailnet 403
+    '';
+  };
+
   gatusPort = 8084;
   autheliaPort = 9092; # keep in sync with homelab/authelia.nix
 
@@ -27,6 +36,30 @@ rec {
     dash = {
       upstream = "127.0.0.1:3000"; # homepage
       monitor = false; # lazy: lazy-http-services.nix reports it to gatus daily
+    };
+    alby = {
+      upstream = "127.0.0.1:8125";
+      # Share the existing :443 listener; a specific bind would shadow other vhosts.
+      pre = ''
+        @outsideTailnet not remote_ip 100.64.0.0/10
+        respond @outsideTailnet 403
+      '';
+    };
+    lnbits = {
+      upstream = "127.0.0.1:8126";
+      pre = ''
+        @outsideTailnet not remote_ip 100.64.0.0/10
+        respond @outsideTailnet 403
+      '';
+    };
+    albyLegacy = {
+      host = "home.gapul.net:8444";
+      upstream = "127.0.0.1:8125";
+      monitor = false;
+      pre = ''
+        bind 100.127.129.31
+        redir https://alby.gapul.net{uri} 308
+      '';
     };
     vault.upstream = "127.0.0.1:8080"; # vaultwarden
     rss.upstream = "127.0.0.1:8081"; # miniflux
@@ -200,6 +233,11 @@ rec {
       upstream = "127.0.0.1:1880";
       auth = true;
     };
+    # macmini forwards these ports over SSH. The apps listen on its loopback
+    # and Bento and AFFiNE are started manually, so skip uptime checks.
+    penpot = privateDesignSite 23450;
+    bento = privateDesignSite 23011;
+    affine = privateDesignSite 23010;
     tools.upstream = "${macmini}:8901";
     # RecallVault's iPhone client authenticates with its own bearer token, so this
     # machine endpoint must not be placed behind the browser-oriented Authelia flow.
@@ -219,9 +257,6 @@ rec {
     # route doesn't take effect in the OS on these devices, so it goes through gapul.net instead.
     # No Authelia on the app itself: the server rejects clients without a paired session.
     t3.upstream = "${macmini}:3773";
-    # T3 Code on sean, which binds it to its own loopback. macmini holds
-    # the ssh tunnel to it (launchd.agents.t3code-sean-tunnel in home/macmini.nix).
-    "t3-sean".upstream = "${macmini}:3775";
     # Its pairing page does mint those sessions, so it sits behind Authelia.
     t3pair = {
       upstream = "${macmini}:3774";

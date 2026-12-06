@@ -82,6 +82,17 @@ macOS 標準の画面共有 (5900) は有効で、母艦から `vnc://macmini` �
 セッションではなく別の仮想セッションを開くので、画面は真っ黒で入力も届かない。コンソールを
 見るにはアカウントの資格情報での認証が要る。
 
-Sunshine (Moonlight で繋ぐ低遅延の配信) も入れてあるが、nixpkgs の macOS ビルドは
-`libx264` しか作らず起動時にエンコーダで失敗する。ディスプレイの検出までは通っているので、
-直すなら VideoToolbox を有効にしたビルドが要る。
+## Moonlight とクリップボード
+
+macmini の Sunshine は VideoToolbox を使う。起動ログでは H.264 と HEVC エンコーダを
+確認済み。NixOS ラップトップからは tailnet の macmini に接続する。未登録の端末では
+Moonlight に表示される PIN を Sunshine 管理画面の PIN メニューで承認してから Desktop
+を起動する。Sunshine の管理画面は macmini の `https://127.0.0.1:47990`。
+Moonlight の Ctrl+Alt+Shift+V は入力欄へのテキスト送信で、共有クリップボードとは別。
+
+共有クリップボードには既存の SyncClipboard を使える。macmini のクライアントは
+ローカルのサーバーへ、NixOS ラップトップは同じサーバーの tailnet HTTPS 入口へ接続する。
+NixOS 側は `syncclipboard-wayland-push.service` と
+`syncclipboard-wayland-pull.service` で Wayland のテキストを扱う。
+2026-12-04 に両クライアントのサーバー認証は HTTP 200 を確認した。
+画面間の貼り付けの確認には、認証情報を含まない短いテスト文字列を使う。

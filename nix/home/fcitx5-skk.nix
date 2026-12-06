@@ -20,10 +20,8 @@ let
   ];
 in
 {
-  # SKK is the only input method, as macSKK is on the mac: it is always on, and its own modes do
-  # the switching (C-j hiragana, l latin, q katakana, L wide latin), the same keys as skkeleton.
-  # Item 0 is what fcitx5 uses when "inactive", so with SKK there it never falls back to a plain
-  # keyboard, and there is no separate on/off toggle to keep track of.
+  # SKK remains the default and handles its own mode switching, with the same keys as skkeleton.
+  # T-Code is available as a second input method for direct character entry.
   #
   # This lives here rather than in i18n.inputMethod.fcitx5.settings (/etc/xdg) because fcitx5
   # writes its in-memory profile back to ~/.config/fcitx5/profile on every exit, and that copy
@@ -41,6 +39,7 @@ in
           DefaultIM = "skk";
         };
         "Groups/0/Items/0".Name = "skk";
+        "Groups/0/Items/1".Name = "tcode";
         GroupOrder."0" = "Default";
       };
       onChange = ''
