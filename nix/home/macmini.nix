@@ -52,6 +52,7 @@ let
 in
 {
   imports = [
+    ./macmini-mining.nix
     ../modules/home/darwin-agent-state-sync.nix
     ./macmini-claude-agent.nix
     ../modules/home/agy.nix
