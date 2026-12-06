@@ -186,11 +186,6 @@ _brew-formula-upgrade:
 _xcode-upgrade:
     #!/usr/bin/env bash
     set -u
-    host=$(cat "${XDG_CONFIG_HOME:-$HOME/.config}/dotfiles/host" 2>/dev/null || hostname)
-    if [ "$host" = macmini ]; then
-      echo "– Xcode stays on the MacBook; macmini uses Command Line Tools"
-      exit 0
-    fi
     command -v xcodes >/dev/null || { echo "– xcodes not installed, skip"; exit 0; }
     echo "━━━ Xcode (xcodes)"
     aid="$HOME/.config/xcodes/apple_id"; pw="$HOME/.config/xcodes/password"
