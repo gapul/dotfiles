@@ -47,10 +47,12 @@ if ! switch; then
   # wrappers), miss store paths (initrd), or cannot resolve localhost (calibre's tests).
   # Build whatever is still missing here, natively, then switch again with nothing left to
   # build. A real breakage fails this pass too and shows its error.
-  # max-jobs and builders are root-only settings while trusted-users = root, so the build is
-  # elevated; the derivation is evaluated as the user so root never reads this checkout.
+  # Evaluate as the user with one local job for imports from derivations. A missing source
+  # during evaluation would otherwise stop the fallback with the system's max-jobs = 0.
+  # Elevate the build to override the daemon's remote builder list.
   echo "━━━ build locally what the remote builder could not"
-  drv=$(nix path-info --derivation "$flake#nixosConfigurations.$host.config.system.build.toplevel")
+  drv=$(nix path-info --derivation --max-jobs 1 --fallback \
+    "$flake#nixosConfigurations.$host.config.system.build.toplevel")
   sudo /run/current-system/sw/bin/nix build --out-link "$workdir/result" --keep-going \
     --fallback --max-jobs auto --builders '' "$drv^*"
   nh os switch "$(readlink -f "$workdir/result")" -q -Q --diff never
