@@ -18,6 +18,8 @@ Windows/EFI partition to disko.
 
 ```console
 git clone https://github.com/gapul/dotfiles.git ~/.dotfiles
+# If GitHub is unreachable, use the homeserver mirror (docs/GITHUB_OUTAGE.md):
+#   git clone https://git.gapul.net/gapul/dotfiles.git ~/.dotfiles
 cd ~/.dotfiles
 less docs/NIXOS_DUALBOOT.md
 ```
