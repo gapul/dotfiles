@@ -160,9 +160,9 @@ map mkCraft [
   }
   {
     name = "FilmCraft";
-    version = "0.21.0";
-    hash = "sha256-ndKV1Hlv2mG98e5ESG7oq5N/eNlyCHkC4GIRAJ595I4=";
-    linuxHash = "sha256-QCP4yGTuK/m2YxnNW25xnmbF9JuJJyCueL9iJTr4050=";
+    version = "0.21.1";
+    hash = "sha256-mGOISvLkyz7zV9Xd03P2LGJNYvj+yfMdCaE2skPVM8M=";
+    linuxHash = "sha256-iZ6ILgsJ7Lt/OQOzurxh53T7nFFwdOPwxHr7G5G5oXI=";
   }
   {
     name = "LightCraft";
@@ -190,9 +190,9 @@ map mkCraft [
   }
   {
     name = "WordCraft";
-    version = "0.20.1";
-    hash = "sha256-dynGoui83ZWRk/StMeVIm5juwYNZllGNEy+oNDb4bQ8=";
-    linuxHash = "sha256-NG7zlE8jh4Ovuv9etPSM2hoBokKVBbO0EEpbQO64z7I=";
+    version = "0.20.2";
+    hash = "sha256-UeSs9Huxv35S3duS2qsWYks0o2/71HSoXEMkP5qQc2I=";
+    linuxHash = "sha256-kAUsM7GL7fu7HHZ7GiqWIb4hCu+hOATyyliVkbZZM5o=";
   }
   {
     name = "GridCraft";
