@@ -148,9 +148,9 @@ in
 map mkCraft [
   {
     name = "PhotoCraft";
-    version = "0.24.1";
-    hash = "sha256-QvghYlNisz2ciHfor2YC78ivG6kSlj2+jcCxaMJiMQ0=";
-    linuxHash = "sha256-T7PFSMjBWQJS4XRzBlkljAO6MfEnKjP/FGaF03NyDU8=";
+    version = "0.24.2";
+    hash = "sha256-0jVlBt8VMswvUOb2csl8zMXNhKI9jIDaXLbghQKncYY=";
+    linuxHash = "sha256-7E3Q1Rq76Jkhzupa935tFPF5nsusCB3zDQ60NnChJ2s=";
   }
   {
     name = "VectorCraft";
