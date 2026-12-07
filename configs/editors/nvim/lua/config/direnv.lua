@@ -18,8 +18,9 @@ local function apply(dir)
     return
   end
   last_dir = dir
-  local res = vim.system({ "direnv", "export", "json" }, { cwd = dir, text = true }):wait()
-  if res.code ~= 0 or res.stdout == nil or res.stdout == "" then
+  -- A cold Nix evaluation must not block opening the editor indefinitely.
+  local res = vim.system({ "direnv", "export", "json" }, { cwd = dir, text = true }):wait(2000)
+  if res == nil or res.code ~= 0 or res.stdout == nil or res.stdout == "" then
     return
   end
   local ok, env = pcall(vim.json.decode, res.stdout)

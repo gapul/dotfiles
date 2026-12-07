@@ -102,8 +102,15 @@ let
       # stray untracked copy of a file that upstream later adds ("would be overwritten by merge")
       # stopped every sync until someone cleaned it by hand. reset --hard overwrites such files;
       # untracked files upstream doesn't know about are left alone.
-      out=$(git -C ${tools} fetch -q 2>&1 && git -C ${tools} reset -q --hard '@{u}' 2>&1) \
-        || fail "personal-tools の更新に失敗: $out"
+      #
+      # A failed fetch (GitHub down, docs/GITHUB_OUTAGE.md) keeps running the checkout we already
+      # have instead of stopping the job: the sync only needs *a* working copy of the code, and a
+      # stale one is better than a ledger that stops updating. A failed reset still fails.
+      if out=$(git -C ${tools} fetch -q 2>&1); then
+        out=$(git -C ${tools} reset -q --hard '@{u}' 2>&1) || fail "personal-tools の更新に失敗: $out"
+      else
+        echo "personal-tools の fetch に失敗、既存の checkout で続行: $out" >&2
+      fi
     else
       out=$(git clone -q git@github.com:gapul/personal-tools.git ${tools} 2>&1) || fail "personal-tools の clone に失敗: $out"
     fi

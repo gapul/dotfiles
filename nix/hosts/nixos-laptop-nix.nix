@@ -1,7 +1,10 @@
 { lib, user, ... }:
 {
-  imports = [ ../modules/nixos/nix-maintenance.nix ];
-  # Build Linux derivations on the MacBook; the laptop still downloads runtime closures.
+  imports = [
+    ../modules/nixos/nix-maintenance.nix
+    ../modules/nixos/nix-network-recovery.nix # recover downloads after source IP changes
+  ];
+  # Build Linux derivations on the MacBook; scripts/rebuild-linux.sh handles local fallback.
   nix.distributedBuilds = true;
   nix.buildMachines = [
     (

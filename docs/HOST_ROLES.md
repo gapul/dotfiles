@@ -7,19 +7,17 @@ stay with the machine that owns the workload.
 | Host | Owns | Does not own |
 |---|---|---|
 | MacBook | GUI editing, Simulator/device testing, interactive debugging, current small working files, Adobe authoring and rendering, Linux Nix distributed builds (`nix-linux-builder` on `MacBook-Mini` / SSH `macbook-mini`, Apple Silicon 16 GiB: `aarch64-linux` native VM and `x86_64-linux` via Rosetta, 1 job at a time in a 4 GiB / 4 vCPU guest) | Long-running services, bulk asset libraries, unattended non-Adobe batch jobs |
-| Mac mini | Personal native macOS builds, Blender/ffmpeg batch jobs, AI inference and audio processing | Primary documents, general storage, Adobe installations or After Effects rendering, Linux builder VM |
+| Mac mini | Personal native macOS builds, hourly NixOS laptop prebuilds in its own Linux builder, Blender/ffmpeg batch jobs, AI inference and audio processing | Primary documents, general storage, Adobe installations or After Effects rendering |
 | homeserver | Stateful services, databases, backups, CI orchestration, persistent Linux/container services and long-term storage | Interactive desktop work, macOS-only builds |
 
 ## Routing rules
 
-- Build on the target platform: native macOS release work goes to the Mac mini; Linux Nix
-  derivations from the NixOS laptop and Mac mini dispatch to the MacBook (`macbook-mini`,
-  `MacBook-Mini`) via `nix-linux-builder` (`aarch64-linux` native VM and `x86_64-linux` via
-  Rosetta, one build at a time in a 4 GiB guest with four vCPUs), while runtime closures still
-  download directly on the target hosts; persistent Linux/container services and data stay on the
-  homeserver.
-- The MacBook must be awake and reachable for Linux Nix builds; `nixos-laptop` sets `max-jobs = 0`
-  and has no local compile fallback.
+- Native macOS release work goes to the Mac mini. Interactive Linux Nix builds from the NixOS
+  laptop dispatch to the MacBook (`macbook-mini`, `MacBook-Mini`) via `nix-linux-builder`.
+  The laptop's rebuild script compiles missing outputs locally if the remote build fails.
+- The Mac mini prebuilds the NixOS laptop configuration from `main` hourly in its own Linux
+  builder and pushes eligible outputs to Cachix. Persistent Linux/container services and data
+  stay on the homeserver.
 - Keep Simulator, GUI authoring, and all Adobe authoring and rendering on the MacBook. Signing
   prompts for Mac mini iOS builds use the development identity on the Mac mini.
 - Use Git for source code. Clone on the execution host instead of synchronizing a working tree.

@@ -302,6 +302,7 @@ in
     ./macmini-mail.nix # aerc accounts, rendered by the system sops (host key)
     ./macmini-mullvad.nix # all outbound through Mullvad, with a few exceptions
     ./macmini-presenta.nix
+    ./macmini-linux-builder.nix # Linux builds for the hourly laptop prebuild
     sopsNix.darwinModules.sops
     # Minecraft servers are generated from the table above. This is a separate module because nix cannot
     # mix `launchd.daemons = {...}` and `launchd.daemons.foo = ...` in the same attrset.

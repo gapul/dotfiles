@@ -466,6 +466,7 @@
           ./home/macmini-imessage.nix
           # Heavy rendering, so it doesn't tie up the main Mac.
           ./home/macmini-render.nix
+          ./home/macmini-laptop-prebuild.nix # nixos-laptop closure -> cachix, hourly from main
           # Voice models and synthesis. Clients use the API over the tailnet.
           ./home/macmini-aivisspeech.nix
           ./home/rclone-mount.nix # Google Drive under ~/mnt, same remotes as the main Mac (rclone_conf from hosts/macmini.nix)
@@ -930,6 +931,7 @@
           inherit (commonSpecialArgs) nixpkgsUnstable;
           claudeAcp = claude-acp.packages.${system}.default;
           mapsMcp = inputs.maps-mcp;
+          nixLinuxBuilder = inputs.nix-linux-builder;
           sopsNix = sops-nix;
           # The side that receives remote builds from the main Mac. If the connecting user isn't in
           # trusted-users, nix refuses with "can't trust the derivations it was handed".
@@ -944,12 +946,8 @@
           # small. But since the policy is written down, the reason is recorded here.
           nixCustomConf = {
             trusted-users = "root ${user.username}";
-            builders =
-              let
-                builder = import ./lib/macbook-linux-builder.nix;
-              in
-              "ssh-ng://${user.username}@${builder.hostName} ${builtins.concatStringsSep "," builder.systems} /Users/${user.username}/.ssh/id_ed25519 1 1 big-parallel,benchmark - ${builder.publicHostKey}";
-            builders-use-substitutes = "true";
+            # The hourly laptop prebuild uses the Mac mini's own Linux builder, independent
+            # of the MacBook's builder for interactive laptop rebuilds.
             # darwin-common's max-jobs 4 x cores 2 is sized for the laptop (8 logical cores,
             # 16 GB). Applied here it left one large derivation, the kind this machine exists
             # to take, on two of its ten cores (an Azahar build ran as `make -j2`). 2 x 4 keeps

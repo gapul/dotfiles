@@ -8,9 +8,9 @@ let
   wine = pkgs.wineWow64Packages.stableFull;
   affinityInstaller = pkgs.fetchurl {
     url = "https://downloads.affinity.studio/Affinity%20x64.exe";
-    hash = "sha256:9e05d95a27d5e1249a9ba1e8b3ea5731988c2ab481f31aea1df13c88a025018b";
+    hash = "sha256-YY97GPmRduVJKiJTr3Ukt/1wLf5gREA8oifNRPx2M20=";
   };
-  affinityMsi = pkgs.runCommand "affinity-3.3.1.4940.msi" { nativeBuildInputs = [ pkgs._7zz ]; } ''
+  affinityMsi = pkgs.runCommand "affinity-3.3.3.5004.msi" { nativeBuildInputs = [ pkgs._7zz ]; } ''
     7zz e ${affinityInstaller} -tpe .rsrc/2057/BIN/135
     cp 135 "$out"
   '';
@@ -111,10 +111,10 @@ in
   cavalry = mkApp {
     name = "cavalry";
     title = "Cavalry";
-    version = "2.8.0";
+    version = "2.8.1";
     installer = pkgs.fetchurl {
       url = "https://cavalry.studio/downloads/latest/Cavalry.msi";
-      hash = "sha256:5409d19515665be1c3f27f247d5a31df36657048d1df448b1327a4eb8e04aaeb";
+      hash = "sha256-t50IKQtvEyAVS5/sRs7htLuoGpZwr2NmEfTFPoBXQgo=";
     };
     appDir = "Program Files/Cavalry";
     exe = "Cavalry.exe";
@@ -124,7 +124,7 @@ in
   affinity = mkApp {
     name = "affinity";
     title = "Affinity";
-    version = "3.3.1.4940";
+    version = "3.3.3.5004";
     installer = affinityMsi;
     appDir = "Program Files/Affinity/Affinity";
     exe = "Affinity.exe";
