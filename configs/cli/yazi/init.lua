@@ -1,6 +1,9 @@
 require("git"):setup()
 require("full-border"):setup()
 
+-- In file pickers, Enter confirms the selection built with Space.
+require("smart-enter"):setup({ open_multi = rt.args.chooser_file ~= nil })
+
 -- yamb: persistent bookmarks. Jump/add via the `u` leader (see keymap.toml).
 local home = os.getenv("HOME")
 require("yamb"):setup {
