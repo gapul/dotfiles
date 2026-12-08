@@ -34,9 +34,9 @@
   })
   # modrinth:KOHu7RCS moonrise-opt optional
   (fetchurl {
-    name = "Moonrise-Fabric-1.2.2+35bacce.jar";
-    url = "https://cdn.modrinth.com/data/KOHu7RCS/versions/RBT6pK8I/Moonrise-Fabric-1.2.2%2B35bacce.jar";
-    hash = "sha512-tDIo4MA+k3PaOTgpVrC/1av/D0JaUymvLXidAPVAfWklTLfaXJhHO7hK0kfsen72JdEmlaxNwSmlwFnjCJtgnQ==";
+    name = "Moonrise-Fabric-1.2.3+67ddf0d.jar";
+    url = "https://cdn.modrinth.com/data/KOHu7RCS/versions/uMWzffdw/Moonrise-Fabric-1.2.3%2B67ddf0d.jar";
+    hash = "sha512-cAjiWtwKDypXPJkwYKK4x2lyHe7YKRMVV9I3NF2ERo+4pfGATZvETUFtjWGTBdpwTloQ61DnZstKJuYRnRElSg==";
   })
   # modrinth:bWrNNfkb floodgate optional
   (fetchurl {

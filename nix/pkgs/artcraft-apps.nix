@@ -148,15 +148,15 @@ in
 map mkCraft [
   {
     name = "PhotoCraft";
-    version = "0.24.2";
-    hash = "sha256-0jVlBt8VMswvUOb2csl8zMXNhKI9jIDaXLbghQKncYY=";
-    linuxHash = "sha256-7E3Q1Rq76Jkhzupa935tFPF5nsusCB3zDQ60NnChJ2s=";
+    version = "0.24.3";
+    hash = "sha256-1tpiiiajXEWHTCWR7IwyvrnHkBkGGLCcyKn3PV0ZaFM=";
+    linuxHash = "sha256-uDRL18e5j9s841iulzs5q9Mdp+lECJRqYi5ynDsqblc=";
   }
   {
     name = "VectorCraft";
-    version = "0.25.2";
-    hash = "sha256-sZ8U1KYbkw8jXe5/UZ5z0O/UdqJhGDaR5Yr9/54fIiE=";
-    linuxHash = "sha256-QdYHl5vb4BL4zWAeojdiEjAmpNsO1EcarugtEUYzEDc=";
+    version = "0.25.3";
+    hash = "sha256-FAAkzi8hrUZyB/TYeqfoFQJM/B5Jw+SrJtGalCE1xvE=";
+    linuxHash = "sha256-58MxsmYnN5KEMUS7vaWJrZXNvLecIQ/zPV4Q/zU5lfE=";
   }
   {
     name = "FilmCraft";
