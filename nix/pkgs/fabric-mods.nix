@@ -10,15 +10,15 @@
 [
   # modrinth:P7dR8mSH fabric-api
   (fetchurl {
-    name = "fabric-api-0.168.0+26.3.jar";
-    url = "https://cdn.modrinth.com/data/P7dR8mSH/versions/MkVuWdxf/fabric-api-0.168.0%2B26.3.jar";
-    hash = "sha512-VjfcLK62scOXNA+AZrTsPbRCuhsaSAGhCo926UZrL9e64NqFb9fMONHzLQtA1TDj5bGDleTrJvn1TIYInnceIQ==";
+    name = "fabric-api-0.169.0+26.3.jar";
+    url = "https://cdn.modrinth.com/data/P7dR8mSH/versions/nhe4QKNC/fabric-api-0.169.0%2B26.3.jar";
+    hash = "sha512-3jzwbXEFmur1f44k7zLKMjFu8Nl7SZmYeXgHww2HUJho2tIh11JljVDwpJQDQs1NvhHe06p6BLjJw8LCyGtncg==";
   })
   # modrinth:gvQqBUqZ lithium
   (fetchurl {
-    name = "lithium-fabric-0.26.5+mc26.3.jar";
-    url = "https://cdn.modrinth.com/data/gvQqBUqZ/versions/rdd6X1L9/lithium-fabric-0.26.5%2Bmc26.3.jar";
-    hash = "sha512-KRsFhnPWNNymzGTBNCkj513+l2TlHOgrd4Vj+AYnz3UFEMKDTPoEgM+7fVtbQJYnwnzDETljlVE4yu2y4wXYDw==";
+    name = "lithium-fabric-0.26.6+mc26.3.jar";
+    url = "https://cdn.modrinth.com/data/gvQqBUqZ/versions/W9og9eYF/lithium-fabric-0.26.6%2Bmc26.3.jar";
+    hash = "sha512-TGB6YIiGe0JNOxraMp3AcwkMYX+Fyk64MRv0FeV6SZ1MCwLW++OlTK2+V7Nsym4WhxNxmC3EMWvzcHX6lVWEAw==";
   })
   # modrinth:uXXizFIs ferrite-core
   (fetchurl {
