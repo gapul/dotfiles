@@ -14,9 +14,8 @@
     # T3 Code's update button cannot write to the store. llm-agents.nix repackages it daily.
     # No nixpkgs follows: its binary cache (cache.numtide.com) only hits on its own nixpkgs pin.
     llm-agents.url = "github:numtide/llm-agents.nix";
-    # Build plumbing only (module system and formatter), so sharing them doesn't touch the cache.
+    # Build plumbing only (module system), so sharing them doesn't touch the cache.
     llm-agents.inputs.flake-parts.follows = "flake-parts";
-    llm-agents.inputs.treefmt-nix.follows = "treefmt-nix";
 
     # For the real NixOS machines (homeserver, and the Windows dual-boot HP laptop).
     # Separated from the darwin channels to hit the nixos cache cleanly.
