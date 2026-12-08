@@ -5,11 +5,11 @@
 # this pin to the newest build without downloading anything.
 { fetchurl }:
 let
-  version = "2.12.1";
-  build = "1325";
+  version = "2.12.2";
+  build = "1326";
 in
 fetchurl {
   name = "geyser-standalone-${version}-${build}.jar";
   url = "https://download.geysermc.org/v2/projects/geyser/versions/${version}/builds/${build}/downloads/standalone";
-  sha256 = "807e752ee7ac4586755eb16987fe5b9b762e23d224da403863cd3701e9ca611f";
+  sha256 = "e94a89f82ebc249d364a7393a147c5bc95be0782144b04e74a2318ba8aba2931";
 }
