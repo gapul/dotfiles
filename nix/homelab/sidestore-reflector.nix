@@ -2,8 +2,16 @@
 let
   hostPkgs = pkgs;
   reflector = pkgs.callPackage ../pkgs/sidestore-reflector.nix { };
-  # Container-internal address of the reflector TUN's far end. Never leaves the container.
-  reflectAddr = "10.7.0.1";
+  # Two reflectors, because the reflected packet alone cannot tell which path it
+  # came in on, and only one of them must be SNATed:
+  #   route: apps that hardcode LocalDevVPN's 10.7.0.1 (Feather, StikDebug's
+  #          default). This node advertises 10.7.0.1/32 to the tailnet; the
+  #          reflected packet keeps 10.7.0.1 as its source, as LocalDevVPN would.
+  #   dnat:  apps that take a device IP (SideStore's Remote Endpoint). Traffic to
+  #          this node's own tailnet address is DNATed to 10.7.0.3, and reflected
+  #          packets get that address back as their source.
+  routeAddr = "10.7.0.1";
+  dnatAddr = "10.7.0.3"; # container-internal only
   tailscalePort = 41642; # the host's own tailscaled already holds 41641
 in
 {
@@ -11,10 +19,12 @@ in
   # connected instead of being swapped out for LocalDevVPN (iOS allows one VPN).
   #
   # SideStore (Settings → Connection Config: "Use Local VPN" off, Device IP = this
-  # node's Tailscale IP, RemotePair Port empty) dials this node. Everything arriving
-  # here on tailscale0 is DNATed into a TUN whose only job is to swap src/dst, so
-  # the packet goes straight back to the device, which then talks to its own
-  # lockdownd/RSD. Based on github.com/shiqi917/sidestore-vpn-tailscale; the
+  # node's Tailscale IP, RemotePair Port empty) dials this node; apps hardcoding
+  # 10.7.0.1 reach it through the advertised subnet route (approve 10.7.0.1/32 for
+  # sidestore-reflector in the Tailscale admin console once). Either way the packet
+  # lands in a TUN whose only job is to swap src/dst, so it goes straight back to
+  # the device, which then talks to its own lockdownd/RSD. Works for every device
+  # on the tailnet (iPad and iPhone alike): the reply goes to whoever sent it. Based on github.com/shiqi917/sidestore-vpn-tailscale; the
   # device still has to be on Wi-Fi, because iOS closes those ports on cellular.
   #
   # A separate Tailscale node is required: the DNAT takes over every port of the
@@ -37,6 +47,20 @@ in
 
     config =
       { lib, pkgs, ... }:
+      let
+        reflect = tun: addr: {
+          description = "Reflect tailnet packets to ${addr} back to the sending iOS device";
+          wantedBy = [ "multi-user.target" ];
+          after = [ "tailscaled.service" ];
+          wants = [ "tailscaled.service" ];
+          environment.REFLECT_ADDR = addr;
+          serviceConfig = {
+            ExecStart = "${reflector}/bin/sidestore-vpn --tun-name ${tun}";
+            Restart = "always";
+            RestartSec = 5;
+          };
+        };
+      in
       {
         nixpkgs.pkgs = hostPkgs;
 
@@ -61,26 +85,12 @@ in
             # Required. Tailscale's MASQUERADE would rewrite the source before the
             # reflector sees it and bounce the reflected packet into this container.
             "--snat-subnet-routes=false"
+            "--advertise-routes=${routeAddr}/32"
           ];
         };
 
-        systemd.services.sidestore-reflector = {
-          description = "Reflect tailnet packets back to the sending iOS device";
-          wantedBy = [ "multi-user.target" ];
-          after = [ "tailscaled.service" ];
-          wants = [ "tailscaled.service" ];
-          path = [
-            pkgs.tailscale
-            pkgs.iptables
-            pkgs.coreutils
-          ];
-          environment.REFLECT_ADDR = reflectAddr;
-          serviceConfig = {
-            ExecStart = "${reflector}/bin/sidestore-vpn";
-            Restart = "always";
-            RestartSec = 5;
-          };
-        };
+        systemd.services.sidestore-reflector = reflect "sidestore" routeAddr;
+        systemd.services.sidestore-reflector-dnat = reflect "sidestore-dnat" dnatAddr;
 
         # Wait for the tailnet address (it only exists after the one-time login),
         # then steer it into the TUN and give reflected packets that source back.
@@ -89,8 +99,8 @@ in
         systemd.services.sidestore-reflector-nat = {
           description = "DNAT this node's tailnet address into the reflector";
           wantedBy = [ "multi-user.target" ];
-          after = [ "sidestore-reflector.service" ];
-          requires = [ "sidestore-reflector.service" ];
+          after = [ "sidestore-reflector-dnat.service" ];
+          requires = [ "sidestore-reflector-dnat.service" ];
           path = [
             pkgs.tailscale
             pkgs.iptables
@@ -102,11 +112,17 @@ in
           };
           script = ''
             until node=$(tailscale ip -4 2>/dev/null) && [ -n "$node" ]; do sleep 5; done
-            iptables -t nat -C PREROUTING -i tailscale0 -d "$node" -j DNAT --to-destination ${reflectAddr} 2>/dev/null \
-              || iptables -t nat -A PREROUTING -i tailscale0 -d "$node" -j DNAT --to-destination ${reflectAddr}
-            iptables -t nat -C POSTROUTING -s ${reflectAddr} -j SNAT --to-source "$node" 2>/dev/null \
-              || iptables -t nat -A POSTROUTING -s ${reflectAddr} -j SNAT --to-source "$node"
-            echo "reflecting tailnet address $node"
+            # Own chains, rebuilt from scratch on every start.
+            for c in SIDESTORE-PRE SIDESTORE-POST; do iptables -t nat -N "$c" 2>/dev/null || iptables -t nat -F "$c"; done
+            iptables -t nat -C PREROUTING -j SIDESTORE-PRE 2>/dev/null || iptables -t nat -A PREROUTING -j SIDESTORE-PRE
+            iptables -t nat -C POSTROUTING -j SIDESTORE-POST 2>/dev/null || iptables -t nat -A POSTROUTING -j SIDESTORE-POST
+            # Rules of the first version, which DNATed straight to 10.7.0.1 (2026-12-07).
+            # Left in place they would SNAT the route path too.
+            while iptables -t nat -D PREROUTING -i tailscale0 -d "$node" -j DNAT --to-destination ${routeAddr} 2>/dev/null; do :; done
+            while iptables -t nat -D POSTROUTING -s ${routeAddr} -j SNAT --to-source "$node" 2>/dev/null; do :; done
+            iptables -t nat -A SIDESTORE-PRE -i tailscale0 -d "$node" -j DNAT --to-destination ${dnatAddr}
+            iptables -t nat -A SIDESTORE-POST -s ${dnatAddr} -j SNAT --to-source "$node"
+            echo "reflecting $node (dnat) and ${routeAddr} (route)"
           '';
         };
 
