@@ -425,7 +425,8 @@ in
   # entry calls whatever `claude` is on PATH. force: Claude Code may rewrite it on its own.
   # RQuickShare listens on a random port unless .settings.json names one, and the firewall only
   # opens a fixed one (networking.firewall.interfaces.wlp0s20f3 in hosts/nixos-laptop.nix).
-  # The app rewrites the file itself and fills missing keys with defaults, so only "port" is set.
+  # The app rewrites the file itself and fills missing keys with defaults, so only "port" and
+  # "startminimized" are set. Its own autostart entry opens the window on login otherwise.
   home.activation.rquickshare-port =
     let
       jq = lib.getExe pkgs.jq;
@@ -434,9 +435,9 @@ in
       cfg="${config.xdg.dataHome}/dev.mandre.rquickshare/.settings.json"
       run mkdir -p "$(dirname "$cfg")"
       if [ -f "$cfg" ]; then
-        new=$(${jq} '.port = 41200' "$cfg")
+        new=$(${jq} '.port = 41200 | .startminimized = true' "$cfg")
       else
-        new='{"port":41200}'
+        new='{"port":41200,"startminimized":true}'
       fi
       if [[ ! -v DRY_RUN ]]; then printf '%s\n' "$new" >"$cfg"; fi
     '';
