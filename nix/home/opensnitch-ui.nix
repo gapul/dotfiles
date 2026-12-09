@@ -44,6 +44,15 @@ in
     else
       pkgs.opensnitch-ui;
 
+  # The UI opens its main window when it finds no system tray. At login it starts alongside
+  # waybar, before waybar registers the StatusNotifier host, so the tray check failed and the
+  # window came up on every boot. Start after waybar's tray, and pass --background so a missed
+  # tray still leaves it hidden.
+  systemd.user.services.opensnitch-ui = {
+    Unit.After = [ "tray.target" ];
+    Service.ExecStart = lib.mkForce "${config.services.opensnitch-ui.package}/bin/opensnitch-ui --background";
+  };
+
   home.activation.opensnitchUiDefaults = lib.hm.dag.entryAfter [ "writeBoundary" ] ''
     run mkdir -p "$(dirname "${settings}")"
     ${set "global" "default_action" "1"}
