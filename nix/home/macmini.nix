@@ -669,6 +669,10 @@ in
           fi
           export BW_SESSION="$session"
           bw sync >/dev/null 2>&1 || true
+          # aac listen reads bw's local cache and never syncs, so an item added or renamed after
+          # start is "No credential found" until the next restart. Keep the cache fresh from the
+          # pane; the loop dies with the tmux session (SIGHUP) when the listener is replaced.
+          (while sleep 120; do bw sync >/dev/null 2>&1; done) &
           export AAC_APPROVAL_COMMAND=aac-matrix-approve
           exec aac listen
         '';
