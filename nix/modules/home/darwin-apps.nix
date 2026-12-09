@@ -29,6 +29,12 @@
     executable = true;
   };
 
+  # ipad: the same for the iPad (its own UDID, addresses and state directory).
+  home.file.".local/bin/ipad" = {
+    source = ../../../configs/bin/ipad;
+    executable = true;
+  };
+
   # droid: the Android half of the same idea. adb does the whole job here, so this is
   # a thin wrapper rather than a server to babysit.
   home.file.".local/bin/droid" = {

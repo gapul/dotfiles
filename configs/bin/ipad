@@ -1,0 +1,9 @@
+#!/usr/bin/env bash
+# iPad 版の ios。WDA の操作は ios と同じで、端末と状態ディレクトリだけ差し替える。
+#   ipad start / ipad shot / ipad tap X Y ...  (サブコマンドは `ios` を参照)
+# iPad の座標スケールは 2 (スクリーンショットのピクセルを 2 で割る)。
+export IOS_UDID="${IPAD_UDID:-00008132-000420381421801C}"
+# tailnet (ipad168) を先に、届かなければ自宅 LAN。
+export IOS_HOSTS="${IPAD_HOSTS:-100.94.0.7 192.168.116.67}"
+export IOS_STATE="$HOME/.local/state/ios-automation/ipad"
+exec "$(dirname "$0")/ios" "$@"

@@ -41,7 +41,8 @@ HOSTS="${IOS_HOSTS:-100.107.156.128 192.168.1.54}"
 
 ROOT="$HOME/.local/share/ios-automation"
 PROJ="$ROOT/WebDriverAgent"
-STATE="$HOME/.local/state/ios-automation"
+# 端末ごとに分ける (ipad ラッパーは IOS_STATE に別ディレクトリを渡す)。
+STATE="${IOS_STATE:-$HOME/.local/state/ios-automation}"
 LOG="$STATE/wda.log"
 mkdir -p "$STATE"
 
@@ -103,13 +104,14 @@ case "${1:-}" in
       echo "ios: $PROJ が無い。'ios bootstrap' を先に実行" >&2
       exit 1
     }
-    pgrep -f "xcodebuild -project $PROJ/WebDriverAgent.xcodeproj" > /dev/null && {
+    # 端末ごとに判定する。iPhone と iPad の WDA は同時に動かせる。
+    pgrep -f "xcodebuild .*-destination id=$UDID" > /dev/null && {
       echo "ios: すでに起動している"
       exit 0
     }
     rm -f "$STATE/sid"
     (cd "$PROJ" && nohup xcodebuild -project WebDriverAgent.xcodeproj -scheme WebDriverAgentRunner \
-      -destination "id=$UDID" -allowProvisioningUpdates \
+      -destination "id=$UDID" -derivedDataPath "$STATE/DerivedData" -allowProvisioningUpdates \
       -authenticationKeyPath "$ASC_KEY" -authenticationKeyID "$ASC_KEY_ID" -authenticationKeyIssuerID "$ASC_ISSUER" \
       DEVELOPMENT_TEAM="$TEAM" PRODUCT_BUNDLE_IDENTIFIER=net.gapul.WebDriverAgentRunner \
       test > "$LOG" 2>&1 &)
@@ -125,7 +127,7 @@ case "${1:-}" in
     exit 1
     ;;
   stop)
-    pkill -f "xcodebuild -project $PROJ/WebDriverAgent.xcodeproj" 2> /dev/null
+    pkill -f "xcodebuild .*-destination id=$UDID" 2> /dev/null
     rm -f "$STATE/sid"
     echo "ios: stopped"
     ;;

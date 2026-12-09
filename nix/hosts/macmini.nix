@@ -400,6 +400,15 @@ in
       # KiCad CLI provides PCB validation, STEP export and headless 3D rendering.
       # Use the signed macOS bundle, matching the workstation cask.
       "kicad"
+      # No "altserver" cask on purpose. The official AltServer (1.8.5) cannot sign in:
+      # its anisette client info claims a 2016 MacBook Pro on macOS 10.12, so Apple
+      # skips trusted-device 2FA and refuses the SMS fallback with HTTP 403
+      # (altstoreio/AltStore#1889). ~/Applications/AltServer-patched.app is a local
+      # build of `classic` + PR #1864 (AltServer) + PR #1894 (the bundled AltStore),
+      # built on macbook-mini (~/Developer/github.com/altstoreio/AltStore, branch
+      # `patched`; notes in ~/altbuild), ad-hoc signed, Sparkle off, launched at login
+      # from its own menu. A cask here would put the broken build back. Drop the
+      # patched app for the cask once both PRs ship in an official release. 2026-12-10.
     ];
   };
 
