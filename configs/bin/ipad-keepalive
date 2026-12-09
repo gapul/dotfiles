@@ -1,0 +1,25 @@
+#!/bin/sh
+# iPad の WDA が落ちていて、xcodebuild から iPad に届くなら `ipad start` で起こし直す。
+# launchd (darwin-apps.nix の ipad-wda-keepalive) から 5 分ごとに呼ばれる。
+# launchd から走らせるのは、SSH のセッションではログインキーチェーンの署名鍵に触れず、
+# WDA の codesign が errSecInternalComponent で落ちるため。
+# 止めたいときは ~/.local/state/ios-automation/ipad/KEEPALIVE_OFF を作る。
+set -u
+PATH="$HOME/.local/bin:/opt/homebrew/bin:/etc/profiles/per-user/$USER/bin:/run/current-system/sw/bin:/usr/bin:/bin:/usr/sbin:/sbin"
+export PATH
+UDID="${IPAD_UDID:-00008132-000420381421801C}"
+STATE="$HOME/.local/state/ios-automation/ipad"
+LOG="$STATE/keepalive.log"
+mkdir -p "$STATE"
+[ -e "$STATE/KEEPALIVE_OFF" ] && exit 0
+for h in ${IPAD_HOSTS:-100.94.0.7 192.168.116.67}; do
+  curl -s --max-time 6 "http://$h:8100/status" > /dev/null 2>&1 && exit 0
+done
+# DeviceHub でペアリング済みで、USB か同じ LAN にいるときだけ起動を試みる。
+xcrun devicectl list devices 2> /dev/null | grep "$UDID" | grep -qE 'available|connected' || {
+  echo "$(date '+%F %T') wda down, ipad unreachable" >> "$LOG"
+  exit 0
+}
+pgrep -f "xcodebuild .*-destination id=$UDID" > /dev/null && exit 0
+echo "$(date '+%F %T') wda down, starting" >> "$LOG"
+ipad start >> "$LOG" 2>&1

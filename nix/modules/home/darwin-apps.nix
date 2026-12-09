@@ -35,6 +35,27 @@
     executable = true;
   };
 
+  # Bring the iPad's WDA back whenever it is down and the iPad is reachable (USB or the
+  # home LAN). A LaunchAgent rather than anything started over SSH: only a GUI-session
+  # job can use the login keychain's signing key, and from SSH the WDA codesign fails
+  # with errSecInternalComponent. The iPad has to be paired once in Xcode's DeviceHub
+  # (Pair Nearby Device; USB trust alone does not reach CoreDevice on iOS 27).
+  home.file.".local/bin/ipad-keepalive" = {
+    source = ../../../configs/bin/ipad-keepalive;
+    executable = true;
+  };
+  launchd.agents.ipad-wda-keepalive = {
+    enable = true;
+    config = {
+      ProgramArguments = [ "${config.home.homeDirectory}/.local/bin/ipad-keepalive" ];
+      StartInterval = 300;
+      RunAtLoad = true;
+      ProcessType = "Background";
+      StandardOutPath = "${config.home.homeDirectory}/.local/state/ios-automation/ipad/keepalive.out";
+      StandardErrorPath = "${config.home.homeDirectory}/.local/state/ios-automation/ipad/keepalive.err";
+    };
+  };
+
   # droid: the Android half of the same idea. adb does the whole job here, so this is
   # a thin wrapper rather than a server to babysit.
   home.file.".local/bin/droid" = {
